@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@ve/schema";
 import { createEmptyProject } from "@ve/timeline-core";
@@ -186,8 +186,7 @@ describe("Clip properties", () => {
     const p = { ...props(), onZoom, onZoomPreview, playheadFrame: () => playhead };
     const view = render(<ClipProperties {...p} />);
     fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
-    // jsdom queues the details toggle event.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await waitFor(() => expect(screen.getByText("Zoom", { selector: "summary" }).closest("details")!.open).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Add zoom" }));
     const added = { version: 1, startPercent: 25, endPercent: 75, startScale: 1, endScale: 1.5 };
     expect(onZoom).toHaveBeenLastCalledWith("c", added);
