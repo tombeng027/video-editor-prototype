@@ -6,6 +6,55 @@
 
 ## Screens
 
+**Editable Text tracks (implemented locally; desktop acceptance pending):**
+Add text track creates an independent row above all visual/audio rows.
+`+ Text` adds a three-second object at the playhead. Text rows have rename,
+show/hide, lock, up/down ordering and empty-row removal. Text properties
+provides a multiline draft, common fonts, size, color, bold/italic, alignment,
+exact frame timing, destination Text row and position/scale/opacity/width.
+Apply saves; Cancel restores saved content. Preview permits position/resize.
+Main-timeline Split/Delete/Copy/Paste and Undo/Redo include text objects.
+Same-row overlaps reject without ripple; paste has the existing Cancel/new-row
+conflict choice. SRT remains a separate subtitle workspace.
+
+Text selections use a lightly padded, dashed accent border and a larger,
+screen-size-compensated resize handle. Selection controls remain opaque when
+text opacity is reduced; locked/temporarily read-only selections use a muted
+dashed border without a resize handle. Properties groups font size/color in
+one row. Bold/Italic are labelled toggle buttons beside each rich-text editing
+surface, with pressed, mixed, keyboard-focus and disabled states.
+
+Double-click an unlocked Preview textbox to edit text in place with a native
+caret and word selection. Enter inserts a newline; Ctrl+Enter/Command+Enter or
+clicking outside commits one undoable edit; Escape discards it. Invalid content
+keeps the editor open with guidance. Movement/resize and Properties edits are
+disabled while typing; native text clipboard/Undo shortcuts stay in the textbox.
+Seeking outside the clip, changing the project/selection, or disabling editing
+cancels the inline draft.
+
+Both canvas and Properties use the maintained Lexical editor for caret, selection
+and local text Undo/Redo. Bold/Italic affect highlighted words; a collapsed caret
+toggles formatting for subsequent typing. Select all to format the entire text.
+Mixed selections use a dashed pressed-state border. Paste retains supported
+bold/italic and discards unsupported styling. Font/size/color/alignment remain
+whole-object controls. Properties formats preview as drafts until Apply; inline
+text and formatting commit together as one project Undo step. Saved format 4
+stores validated plain-text runs rather than HTML or editor-specific state.
+
+Background, Outline and Shadow have separate fieldsets with aligned enable checkboxes.
+Enabled Outline exposes color/width; enabled Shadow exposes color, opacity,
+blur and signed horizontal/vertical offsets in paired fields. These are
+whole-object effects, independent of highlighted-word Bold/Italic. Valid drafts
+preview immediately; Apply saves one Undo step, Cancel restores saved effects.
+Disabling removes the effect; re-enabling starts from defaults. Locked/inline-
+editing states disable the controls. Saved format 5 preserves optional effects;
+format 6 preserves content-fitted backgrounds.
+
+Background exposes color, opacity and padding (0-80 project pixels; default 8).
+It fits content rather than filling the configured Text box width, and wraps
+each text line in a rectangular box. Saved format 6 preserves this optional
+whole-object style.
+
 1. **Landing:** recent projects list, Create New Project, Open Project. Shows a missing-project state for moved folders. The create dialog sets name, location, resolution and frame rate (a preset, or "use the first imported video's frame rate").
 2. **Editor:** four panes plus a top bar (project name, save status, export).
 
@@ -73,8 +122,13 @@ Captions are separate from media tracks in a collapsed-by-default panel below
 the media timeline. The expanded lane shares its zoom, scroll and playhead, with
 a chronological text list and selected-cue form. Add/edit/delete, move/edge-retime,
 split and merge use confirmed commands and Undo/Redo. Selecting captions does not
-change the selected media clip. Saved cues appear in Preview with fixed styling;
-SRT/burn-in and generation remain planned. See [Captions](./15-captions-concept.md).
+change the selected media clip. Saved cues appear in Preview with fixed styling.
+Import SRT validates before confirmed replacement of existing cues; Export SRT
+downloads saved cues separately. Apply/cancel drafts before either action.
+Export's off-by-default Burn in captions option renders saved cues into video
+and extends later cues over black; the option locks with the other settings
+during active/unconfirmed exports. Generation and styling controls remain planned.
+See [Captions](./15-captions-concept.md).
 
 ## Status and diagnostics
 

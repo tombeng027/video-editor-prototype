@@ -18,6 +18,19 @@ describe("ipc guard", () => {
     expect(isRevealablePath(5)).toBe(false);
   });
 
+  it("trusts only the exact production scheme and host, never shared opaque origins", () => {
+    const production = "ve-app://editor/";
+    expect(isTrustedSender("ve-app://editor/index.html", production)).toBe(true);
+    for (const sender of [
+      "ve-app://other/index.html", "other-app://editor/", "file:///index.html",
+      "data:text/html,test", "ve-app://editor:8000/", "ve-app://user@editor/",
+      "https://editor/", "ve-app://editor.evil/",
+    ]) {
+      expect(isTrustedSender(sender, production), sender).toBe(false);
+    }
+    expect(isTrustedSender("file:///a.html", "file:///b.html")).toBe(false);
+  });
+
   it("sanitises dialog titles", () => {
     expect(sanitizeTitle("  Open  ", "x")).toBe("Open");
     expect(sanitizeTitle(42, "fallback")).toBe("fallback");

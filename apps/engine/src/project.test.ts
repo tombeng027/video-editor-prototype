@@ -8,6 +8,7 @@ import { createEmptyProject } from "@ve/timeline-core";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { exitWhenParentGone } from "./parentWatch.js";
+import { Importer } from "./importer.js";
 import {
   BACKUP_FILE,
   PROJECT_FILE,
@@ -280,6 +281,54 @@ describe("media relinking", () => {
       const media = await app.inject({ url: "/project/media-status", headers });
       expect(media.json().offline).toEqual([]);
     } finally { await app.close(); }
+  });
+
+  it("keeps a relink committed and returns one correlated warning when proxy reconciliation fails", async () => {
+    const sourcePath = path.join(tmp, "replacement.mp4");
+    await writeFile(sourcePath, "owned replacement fixture");
+    const project = sample();
+    project.assets = [{
+      id: "video", name: "video.mp4", kind: "video", mediaMode: "reference",
+      sourcePath: path.join(tmp, "missing.mp4"), contentHash: await quickHash(sourcePath),
+      durationFrames: 30, fps: { num: 30, den: 1 }, width: 1920, height: 1080, hasAudio: false, proxyPath: null,
+    }];
+    const folder = path.join(tmp, "relink-warning");
+    await createProjectFolder(folder, project);
+    let rejectReconcile!: (reason?: unknown) => void;
+    const reconcileGate = new Promise<void>((_resolve, reject) => { rejectReconcile = reject; });
+    const reconcile = vi.spyOn(Importer.prototype, "reconcileProxies")
+      .mockResolvedValueOnce()
+      .mockReturnValueOnce(reconcileGate);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const app = await buildApp(loadConfig({ ENGINE_DATA_DIR: tmp, ENGINE_TOKEN: "secret" }));
+    const headers = { "x-engine-token": "secret" };
+    const attemptId = "00000000-0000-4000-8000-000000000022";
+    try {
+      await app.inject({ method: "POST", url: "/project/open", headers, payload: { folder } });
+      const commandRequest = app.inject({ method: "POST", url: "/project/commands", headers, payload: {
+        attemptId, commands: [{ type: "RelinkAsset", assetId: "video", sourcePath }],
+      } });
+      await vi.waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
+      const pendingStatus = await app.inject({ url: `/project/command-operations/${attemptId}`, headers });
+      expect(pendingStatus.json()).toEqual({ state: "pending", attemptId });
+      rejectReconcile(new Error("Injected private preparation failure"));
+      const result = await commandRequest;
+      expect(result.statusCode).toBe(200);
+      expect(result.json().warnings).toContainEqual(expect.objectContaining({ code: "PROJECT_PREPARATION_FAILED" }));
+      expect(result.body).not.toContain("Injected private preparation failure");
+      expect((await readProject(folder)).project.assets[0]).toMatchObject({ sourcePath, mediaMode: "reference" });
+      const status = await app.inject({ url: `/project/command-operations/${attemptId}`, headers });
+      expect(status.json()).toMatchObject({ state: "done", attemptId, response: result.json() });
+      expect(log).toHaveBeenCalledOnce();
+      const record = JSON.parse(log.mock.calls[0]![0]);
+      expect(record.code).toBe("PROJECT_PREPARATION_FAILED");
+      expect(result.json().warnings[0].message).toContain(record.diagnosticId);
+      expect(JSON.stringify(record)).not.toContain("Injected private preparation failure");
+    } finally {
+      await app.close();
+      reconcile.mockRestore();
+      log.mockRestore();
+    }
   });
 });
 

@@ -23,10 +23,16 @@ const select = (name: string, value: string) => fireEvent.change(screen.getByRol
 const settingsGroup = () => screen.getByText(/^(Output settings|Next export settings)$/).closest("fieldset")!;
 
 describe("export settings form", () => {
-  it("warns that saved captions are Preview-only and do not extend exported media duration", () => {
+  it("keeps saved captions out of export by default and explains opt-in burn-in", () => {
     render(<ExportDialog config={config} projectSettings={projectSettings} captionCount={2} onClose={vi.fn()} />);
-    expect(screen.getByRole("status").textContent).toContain("will not include subtitles");
-    expect(screen.getByRole("status").textContent).toContain("not available yet");
+    const notice = screen.getByRole("status");
+    expect(notice.textContent).toContain("Captions are not included unless Burn in captions is enabled.");
+    expect(notice.textContent).toContain("Export SRT separately from the caption workspace.");
+    const burnCaptions = screen.getByRole("checkbox", { name: "Burn in captions" }) as HTMLInputElement;
+    expect(burnCaptions.checked).toBe(false);
+    fireEvent.click(burnCaptions);
+    expect(screen.getByRole("status").textContent).toContain("Saved captions will be burned into the video.");
+    expect(screen.getByRole("status").textContent).toContain("Later cues extend the video over black");
     expect(api.startExport).not.toHaveBeenCalled();
   });
   it("defaults to project settings and standard quality", () => {

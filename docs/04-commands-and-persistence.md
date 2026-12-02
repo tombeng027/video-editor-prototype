@@ -10,7 +10,11 @@ Every project change is a typed command applied by a single pure reducer in `tim
 
 | Command | Effect |
 |---------|--------|
-| `SetProjectFps` | Set the project frame rate (only while there are no media clips or caption cues) |
+| `SetProjectFps` | Set the project frame rate (only while there are no media, Text clips or caption cues) |
+| `AddTextTrack` / `RemoveTextTrack` | Add/remove an empty Text row, preserving exact array insertion order for Undo |
+| `UpdateTextTrack` | Rename, show/hide or lock/unlock a Text row |
+| `SwapTextTrackOrder` | Swap two unlocked Text tracks without crossing media layers; inverse preserves sparse order values |
+| `AddTextClip` / `SetTextClip` / `RemoveTextClip` | Add, replace/move or remove a text object, restoring exact data/array positions through inverse commands |
 | `AddCaptionCue` | Add a plain-text cue to the independent caption lane; optional `index` restores exact saved order during Undo |
 | `SetCaptionCue` | Replace an existing cue by the same ID, updating its text and/or start/end atomically |
 | `RemoveCaptionCue` | Remove a cue by ID; inverse restores its data and original index |
@@ -36,9 +40,29 @@ Every project change is a typed command applied by a single pure reducer in `tim
 
 Rules:
 
+- Text-clip commands also preserve version-4 bold/italic runs atomically. Run text
+  must concatenate exactly to the saved plain text; malformed formatting rejects
+  the command rather than dropping styles. Saved version-3 projects migrate in
+  memory without rewriting; their existing whole-text style remains the fallback.
+  Version-5 outline/shadow and version-6 background settings use the same
+  complete-clip commands and exact inverses; Apply commits one edit. Clipboard,
+  split and render snapshots deep-copy nested settings. Older projects migrate
+  without adding backgrounds.
 - Commands are validated against the invariants in [Data Model](./03-data-model.md). Invalid commands return a typed error and change nothing.
+- Text commands use the same atomic autosave/history and uncertain-response
+  receipt recovery as media commands. Split shortens the original and adds an
+  independent text copy in one batch. Paste snapshots saved text/typography and
+  transform, creates a fresh ID at the playhead on the original unlocked row,
+  and never ripples. An overlap offers Cancel or a new Text row inheriting the
+  original visibility; track plus paste is one Undo step. `INVALID_TEXT` covers
+  invalid text/style data; `OVERLAP`, `TRACK_LOCKED`, `DUPLICATE_ID`,
+  `DUPLICATE_ORDER`, `INVALID_RANGE` and `NOT_FOUND` retain their specific meanings.
 - Caption cue commands are exposed in the manual caption workspace, with saved
-  cues drawn in Preview. SRT/burn-in and generation remain unavailable.
+  cues drawn in Preview and optionally burned into exports. SRT replacement
+  validates the entire file, confirms replacing a nonempty lane, then removes
+  old/adds new cues in one atomic, undoable batch. Media commands are not involved.
+  The command route has an 8 MiB request limit to accommodate JSON overhead for
+  a UTF-8 SRT import capped at 2 MiB. Automatic generation remains unavailable.
   They require nonblank plain text up to 2000 characters, safe whole-frame timing
   with start before exclusive end, and no overlap with another cue. Cue IDs share
   the global entity namespace. Invalid values/overlaps return `INVALID_CAPTION`;

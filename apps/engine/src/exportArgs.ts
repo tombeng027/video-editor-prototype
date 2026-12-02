@@ -34,7 +34,7 @@ const gain = (volume: number | undefined) => volume === undefined || volume === 
  * Gaps are black and silent. Every visual layer's own sound is mixed unless split away or its track is muted.
  */
 export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, ExportAsset>, outFile: string,
-  settings: ResolvedExportSettings = resolveExportSettings(plan)): string[] {
+  settings: ResolvedExportSettings = resolveExportSettings(plan), captionFile?: string): string[] {
   const width = even(plan.width);
   const height = even(plan.height);
   const rate = `${plan.fps.num}/${plan.fps.den}`;
@@ -167,10 +167,19 @@ export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, Ex
   }
 
   let videoOutput = "vout";
+  if (plan.captionCues?.length || plan.textClips?.length) {
+    if (!captionFile || !/^[A-Za-z0-9._-]+$/.test(captionFile)) {
+      throw new ExportPlanError("MISSING_ASSET", "The caption rendering file is unavailable.");
+    }
+    // One centisecond per frame avoids ASS timing quantization, including short cues at high/NTSC rates.
+    chains.push(`[vout]settb=expr=1/100,setpts=N,ass=filename=${captionFile},` +
+      `settb=expr=${plan.fps.den}/${plan.fps.num},setpts=N[captionVideo]`);
+    videoOutput = "captionVideo";
+  }
   if (settings.width !== width || settings.height !== height ||
     settings.fps.num * plan.fps.den !== plan.fps.num * settings.fps.den) {
     const outputFrames = Math.max(1, Math.round(framesToSeconds(plan.totalFrames, plan.fps) * settings.fps.num / settings.fps.den));
-    chains.push(`[vout]scale=${settings.width}:${settings.height},setsar=1,` +
+    chains.push(`[${videoOutput}]scale=${settings.width}:${settings.height},setsar=1,` +
       `tpad=stop_mode=clone:stop_duration=${settings.fps.den / settings.fps.num},` +
       `fps=${settings.fps.num}/${settings.fps.den},trim=end_frame=${outputFrames},setpts=PTS-STARTPTS[exportVideo]`);
     videoOutput = "exportVideo";

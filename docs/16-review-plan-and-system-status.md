@@ -2,6 +2,679 @@
 
 [Back to index](./README.md)
 
+## Latest readiness snapshot - 2026-12-01
+
+**Decision: continue bounded polishing toward a public test release; do not
+declare release readiness or begin AI expansion from this review alone.**
+This snapshot supersedes older priority/feature-status statements below where
+they conflict. Historical evidence remains dated, not a current certification.
+
+Baseline: Windows, `main` at `22d388d`. The contribution/versioning workflow,
+session checklist, documentation entry points and public test release plan are
+local/uncommitted. The read-only runtime review was followed by the owner-approved
+polishing slice below. No commit, push, tag or publication has been performed.
+Remote refs and hosted CI were not refreshed.
+
+### Current priority - return to features, 2026-12-01
+
+Owner paused release/compliance investigation and supplier outreach to resume
+feature development. Preserve the existing inventory, linked-license snapshot,
+confirmation reminder and publication holds; none is erased or declared cleared.
+User-installed FFmpeg/ffprobe with setup instructions was
+[noted as a future distribution option](./22-third-party-inventory.md#development-priority-update---2026-12-01),
+not approved for implementation. No bundled-tool/runtime behavior changed.
+The owner then approved single-clip timeline copy/paste ahead of captions and
+accepted its basic desktop flow. SRT interchange/optional burn-in was approved
+next and is implemented locally as described below. Editable Text tracks were
+approved afterwards and supersede the older "media-only default" statements
+below: default output now includes visible Text, without enabling SRT burn-in.
+
+### Editable Text tracks - 2026-12-01
+
+Implemented locally, with native desktop acceptance pending:
+
+- Separate saved Text tracks above all video/images, ordered only among Text;
+  rename, visibility, lock and empty-track removal.
+- Timed multiline objects with common fonts, size, color, bold/italic,
+  alignment, box width, center/scale/opacity and exact frame timing/destination.
+  Valid Properties drafts preview without saving; Apply/Cancel is explicit.
+- Timeline move/trim, Split/Delete and internal saved-setting Copy/Paste.
+  Same-row overlap rejects without ripple. Paste offers Cancel/new Text row;
+  new-row creation and paste share one confirmed Undo/Redo step.
+- Canvas position and proportional resize, pointer/Escape cancellation.
+  Fractional canvas coordinates remain valid in Properties after a drag.
+- Default visible-Text export over media or a black/silent text-only bed.
+  SRT remains separate and optionally renders above Text. Hidden Text does not
+  draw, but its timing remains in playback/export duration.
+- Schema 3 with explicit in-memory v1/v2 migration and unchanged open-time
+  files/validated-backup safety. Old-version files labelled with Text data
+  reject instead of dropping it; keep separate copies before upgrading saves.
+
+**Evidence:** 72 selected tests passed across 13 files, with 216 unrelated cases
+excluded. After the browser check found a fractional-number input constraint,
+the fix and all three focused Text gesture/Properties regressions passed.
+Affected schema/timeline-core/client/engine typechecks, changed-file lint and
+whitespace checks passed. Isolated client/desktop/engine production compilation
+passed; the final client build retains the existing chunk advisory (612.72 kB).
+Synthetic FFmpeg checks verify actual text-only frames, exclusive timing,
+color/placement, hidden rows and layer order. Shared text/subtitle cleanup tests
+cover success/failure/cancel without changing saved projects.
+
+An isolated built-client/browser plus temporary engine check created/saved Text,
+changed font/size/content, moved/resized in Preview, reopened saved data, applied
+an edit after fractional movement and cancelled a drag with Escape. Desktop
+font fallback, wrapping and owner acceptance remain separate; browser/libass
+layout is not claimed pixel-perfect. At that baseline, backgrounds, outlines,
+shadows and Text animation controls were deferred; outline/shadow work is
+recorded below.
+
+Help, model/command/UI/caption/export docs and manual steps are updated.
+`INVALID_TEXT` has specific cause/action guidance; existing edit recovery is
+reused. The animation catalog is unchanged. Dedicated unknown-error review and
+release/compliance work remain explicitly deferred. No dependency installation,
+full suite, agents, CI monitoring, commit/publication, production staging/ZIP
+rebuild or native app relaunch was performed for this slice.
+
+**Owner testing launch:** subsequently, at the owner's request, the production
+stage was rebuilt and the app launched with its existing alpha profile.
+A responsive native window and owned listening engine were verified. Build
+passed with the existing chunk advisory (612.96 kB); the ZIP is unchanged.
+Native feature acceptance remains pending.
+
+**Text UI polish:** the owner reported the initial Text feature "looks good"
+and requested cleaner borders/handles and checkbox placement. A scoped
+presentation pass adds a padded rounded selection border, screen-size-compensated
+12px resize handle with a larger hit area, opaque selection controls independent
+of text opacity, muted dashed read-only outlines, and aligned native Bold/Italic
+checkbox options beside paired size/color fields. Four focused component/editor
+tests, client typecheck/lint and an isolated client build passed (existing
+613.77 kB chunk advisory). Browser checks verified 16px aligned checkboxes,
+approximately 12px handles across changed canvas/text scales, transparent-text
+selection visibility, actual resize saves and locked/disabled states.
+The existing development preview returned missing modules; it was left unchanged
+and the checks used a separate temporary built preview/backend instead.
+Help, schema/export, error/animation catalogs and deferred developer follow-ups
+need no changes for this presentation-only pass. Native re-acceptance is pending;
+the production editor was later rebuilt/restarted at the owner's request, and
+the owner reported it "looks better".
+
+**Inline Text editing:** the next approved slice adds dashed selection borders
+and double-click plain-text editing with a native caret/word selection. Enter
+adds a newline; Ctrl+Enter/Command+Enter or an outside click saves one confirmed
+Undo step; Escape cancels. Invalid content remains editable with guidance.
+Typing keeps clipboard/Undo/arrow keys inside the textbox, and temporarily
+disables Properties edits. Project/selection changes, editing disablement and
+seeking outside the clip cancel unfinished inline drafts. Browser testing found
+that capturing pointers on the SVG swallowed native double-click targeting;
+capture now stays on the Text box, preserving both drag and double-click.
+Eight focused component/editor tests pass (86 unrelated cases excluded), with
+client typecheck/lint and isolated browser checks of caret, native word selection,
+wrapping/trailing newlines, outside-click commit, cancellation, validation and
+locks. Isolated client production compilation also passes with the existing
+large-chunk advisory (616.51 kB). Schema/export/animation/error catalogs are unchanged; Help/manual guidance
+is updated. Whole-text Bold/Italic remain unchanged; rich-text formatting and
+native acceptance remains pending. At the owner's request, the production app
+was rebuilt/relaunched with inline editing, and its responsive native window and
+owned listening engine were verified. The ZIP remains unchanged.
+
+**Word-level Text formatting:** after basic inline-editing acceptance, the owner
+approved highlighted-word Bold/Italic and a maintained editor dependency.
+Lexical now supplies both editable surfaces, local caret/selection and text
+Undo/Redo. Buttons/keyboard shortcuts format selected words or the next typed
+characters at a collapsed caret; select all for object-wide formatting.
+Font/size/color/alignment remain object-wide. Supported paste formatting is
+bold/italic only. Validated schema-4 runs preserve text exactly without saving
+HTML or editor-specific JSON. Versions 1/2/3 migrate in memory without rewriting;
+old Text styles remain the fallback. Commands/inverses, clipboard/split and
+deep render snapshots retain formatting, and ASS export escapes run text before
+emitting its own formatting overrides. At the owner's request, production was
+then rebuilt/relaunched with rich text; its responsive native window and owned
+listening engine were verified. Native acceptance remains pending; the ZIP is
+unchanged. The production notices collector reports 66 package locations and
+zero missing license texts; this is not distribution clearance.
+Focused browser checks cover selected words, subsequent typing, local Undo/Redo,
+Properties draft/Apply/Cancel, newline/soft-break stability, supported paste and
+no-op edits. The owner approved one test-only jsdom layout shim and focused rerun
+after repeated DOM-compatibility failures; no full suite or broad review is approved.
+The shim resolved those failures. The remaining old textarea newline assertion
+was corrected and rechecked with separate owner approval. All 34 distinct
+selected cases now pass across those runs (105 unrelated cases were excluded
+from the combined selection), including saved v3 migration/backup preservation,
+run validation, exact inverses, clipboard/split isolation, deep render snapshots
+and actual FFmpeg bold/italic rendering. Schema/core/client/engine typechecks,
+affected-file lint and isolated client production compilation pass. The compiled
+client is 864.04 kB with the existing large-chunk advisory; adding the approved
+editor increases the bundle. Temporary browser services/fixtures/build output
+are removed. Help/data-model/commands/export/UI/manual guidance are updated;
+error/animation catalogs and deferred developer follow-ups need no changes.
+
+**Whole-text outline/shadow:** after positive basic desktop rich-text feedback
+("this looks awesome"), the owner approved these two effects, leaving background
+boxes for later. Properties has whole-object outline color/width and shadow
+color/opacity/blur/signed offsets; valid drafts preview before one Apply edit,
+Cancel restores saved settings, and locked/inline-editing states disable fields.
+Effects follow text scale/opacity without styling selection chrome or the inline
+formatting toolbar. Preview uses CSS; ASS exports a sharp foreground outline
+and a separate alpha/blur shadow behind its own text on the same Text layer.
+Browser/libass edges and blur are not certified pixel-identical.
+Schema 5 validates bounded optional settings; v1-v4 migrate without rewriting
+on open. Commands/inverses, clipboard/split and deep render snapshots preserve
+effects. Keep separate pre-upgrade copies and never reopen new saves in older
+builds. All 41 selected cases pass (130 unrelated cases excluded), including
+actual FFmpeg colored pixels, signed shadow placement, transparency, foreground
+fill, zero-shadow opacity, scaled tags and frame boundaries, plus effect
+validation, migration/save/reopen/backups, history and copy isolation.
+Affected schema/core/client/engine typechecks and affected-file lint pass.
+The isolated production client compiles (existing 867.06 kB chunk advisory).
+Browser checks confirm live effects, Apply/Cancel, saved rich marks, approximately
+12px handles under scale/zero opacity and inline effect/toolbar isolation.
+Two synthetic harness issues occurred (unstable fixture props and a wrong toolbar
+selector); neither reproduced a product failure. After pausing for budget
+guidance, the owner approved one final targeted check, which passed.
+Temporary services/routes/fixtures/build output are removed. Help, technical
+docs and manual steps are updated. Existing `INVALID_TEXT` recovery suffices;
+error/animation catalogs and deferred diagnostics require no changes.
+The active production app remains the previous rich-text build; no native
+relaunch, ZIP rebuild, full suite, agents, CI monitoring, commit or publication
+was performed. Native effect acceptance and explicit rich-text save/reopen/
+export acceptance remain outstanding.
+
+**Effect testing launch:** subsequently, at the owner's request, the previous
+production window closed gracefully with its owned engine, production rebuilt
+and the format-5 outline/shadow build launched with the existing alpha profile.
+The native window responds and its owned engine listens locally and returns
+the expected authentication-required HTTP response. Build passes with the
+existing 867.06 kB chunk advisory; notices report 66 package locations and zero
+missing license texts (not distribution clearance). The ZIP is unchanged.
+native effect acceptance is pending.
+
+**Content-fitted Text backgrounds:** the owner approved rectangular boxes behind
+each wrapped text line, with color, opacity and padding, rather than a full-width
+panel. The implementation uses schema 6 with optional validated background
+settings; versions 1-5 migrate in memory without adding a background or rewriting
+on open. Saved Preview uses cloned inline decoration for each wrapped line.
+During canvas editing, a background-only overlay tracks the interactive
+Lexical lines, separate from the caret editor's layout.
+ASS uses a transparent-glyph opaque box followed by the normal foreground so
+outline/shadow layering remains separate. Background color alpha combines with
+object opacity in export; padding follows text scale. Clipboard/split/history and
+render-plan snapshots preserve nested settings.
+A focused actual-FFmpeg test verifies the background color/alpha, foreground,
+centered content-fit bounds and scaled padding. The first run exposed an overly
+strict test threshold; after the owner approved one final targeted run, it passed.
+The other selected schema, migration, Properties, Preview, persistence, history
+and snapshot cases passed; affected schema/core/client/engine typechecks and
+affected-file lint pass. The isolated production client build passes with the
+existing 869.18 kB chunk advisory. Browser checks verify content-fit Preview
+fragments, draft/Apply/Cancel, formatting retention and the background-only
+inline editing overlay. The schema-6 production build was subsequently
+rebuilt/relaunched and its production smoke passed. On an isolated project,
+background color (RGB 32/64/96), opacity (0.4) and padding (14 px) remained
+saved after navigating away and reopening the project. Broader owner desktop
+acceptance remains pending. The ZIP remains unchanged; no full suite, agents,
+commit or publication was performed.
+
+### Caption SRT interchange and optional burn-in - 2026-12-01
+
+Owner-approved behavior: replace an existing lane only after confirmation,
+burn-in off by default, and black/silent output extension through trailing cues
+when enabled. UTF-8 SRT import (2 MiB cap) validates the entire file, rounds
+times to project frames and rejects raw/rounded overlaps or collapsed cues.
+One atomic command batch replaces the lane with normal autosave/Undo/Redo;
+media clips stay unchanged. The command route's bounded 8 MiB request allowance
+accommodates JSON overhead. Saved-cue SRT download is separate from MP4 export.
+
+Burn-in uses a per-attempt ASS file and frame-index timestamp mapping before
+final output-rate conversion. Literal braces/backslash sequences do not become
+ASS controls. The file is cleaned before publication and after failure/cancel;
+cleanup errors prevent a successful result. Fixed white bottom-centered text
+follows Preview's presentation; native font fallback/wrapping may differ.
+Default video export stays media-only; captions alone still need a media clip.
+No new project format, AI runtime, dependency installation or style controls.
+
+**Validation:** 132 focused tests passed across 8 files (86 unrelated cases
+intentionally excluded by selectors), affected schema/timeline-core/client/engine
+typechecks and changed-file lint passed, and isolated client/desktop/engine
+production compilation passed. Synthetic FFmpeg checks verify actual rendered
+start/exclusive-end frames at 30, 30000/1001 and 120 fps, plus 30-to-60 output
+conversion, black tails and literal-text escaping. Lifecycle tests cover subtitle
+file cleanup on success/failure/cancel and explicit cleanup failure; UI tests
+cover SRT confirmation, one-step Undo/Redo, download preparation and locked
+export options. A stale Preview-only assertion was updated for the intentional
+new behavior. The existing large-chunk advisory remains (589.28 kB client JS).
+
+Help, model/command/UI/caption/export docs and manual acceptance steps are updated.
+Existing local validation messages and export error definitions are reused;
+no new catalog code is needed. Native file-picker/download/font/layout acceptance
+remains pending. The app/production stage and tested ZIP were not rebuilt or
+restarted for this slice; validation output was isolated. Work remains local and
+uncommitted on `fix/audio-preview-continuity`. Release/compliance work and the
+dedicated unknown-error inbox review remain deferred; no publication occurred.
+
+### Single-clip copy/paste - 2026-12-01
+
+Implemented locally with an internal clipboard scoped to the open project.
+Copy captures saved clip settings; paste shares the asset, creates a new identity
+at the playhead on the original unlocked track, selects it on confirmed completion,
+and does not move the playhead. Toolbar, Ctrl/Command+C/V and timeline right-click
+actions are available; text entry keeps native shortcuts and right-click does not
+seek. Split-video copies remain silent and do not duplicate the separate audio clip.
+
+Overlaps prompt Cancel or Paste on a new compatible track. No ripple, overwrite
+or automatic repositioning is permitted. A new visual track can cover pictures;
+audio can sum with other tracks. New tracks inherit the original track's mute
+setting, and track creation plus paste share one confirmed Undo/Redo step.
+Existing engine commands/schema/error catalog and receipt recovery are reused.
+Multiple-clip, cross-project, system-clipboard and ripple paste remain out of scope.
+
+Focused validation passed: **5 affected files / 167 tests**, client typecheck,
+changed-file lint and an isolated client production build. Coverage includes
+snapshot preservation, exact-frame non-ripple paste, compatibility/locks/stale
+context, conflict cancellation/new-track creation, atomic Undo/Redo, text shortcut
+guards, context-menu dismissal and uncertain-response selection without duplicate
+submission. The build retains the existing large-chunk advisory (581.81 kB JS);
+this is not runtime-performance certification. Help and the manual acceptance
+checklist are updated.
+
+At the owner's request, production staging was subsequently rebuilt and the app
+launched with the existing alpha profile. The window responded and its owned
+engine was listening. The owner then reported copy/paste working as expected:
+basic desktop flow accepted on 2026-12-01. Individual edge-case checks were not
+enumerated and remain separate. The tested ZIP was not rebuilt. No supplier
+outreach, publication or deferred unknown-error review occurred.
+
+### FFmpeg supplier-source check - 2026-12-01
+
+The owner approved a bounded check of the selected `9.0.2 essentials` supplier's
+source/distribution route. Official release/tag/build records and public owner
+responses establish an official-email inquiry process, **not** a verified
+complete matching source/build-material package. R3-B remains open; see the
+[supplier-source assessment and next decision](./22-third-party-inventory.md#bounded-supplier-source-check---2026-12-01).
+The recommendation is an owner-reviewed supplier request before distribution;
+no request was sent and no complete-source availability/violation claim is made.
+Do not silently expand the investigation or change suppliers/encoders.
+No application/source compilation, dependency/tool change, ZIP rebuild, runtime
+test, restart, commit, push or publication occurred. The existing pinned build
+and tested ZIP remain unchanged. Documentation-only; Help/error catalog and
+deferred diagnostics are unaffected.
+
+### Application-notices follow-up - 2026-12-01
+
+Owner approved bounded application tracing/notices work, leaving FFmpeg/Electron
+investigations separate. Client final-output/source tracing, esbuild input/output
+evidence and original-text collection are implemented; an isolated analysis build
+identified **54 package locations**. All now have collected license material:
+**53 local license sets plus the approved author-linked snapshot** for
+`abstract-logging@2.0.1`. The complete linked text is retained unchanged with
+retrieval/hash/version/README provenance; no historical year was invented.
+Full Lucide/Feather and helper aggregate notices are retained. ZIP assembly
+still blocks missing texts or changed application/
+notice bytes before media-tool preparation/Forge; other R3 gates remain open.
+See the [evidence and limitations](./22-third-party-inventory.md#application-notices-follow-up---2026-12-01).
+
+**Four focused notice tests**, client typecheck and affected lint passed; final
+isolated compilation completed with the explicit missing-text warning. The
+owner approved the final focused validation after a budget pause during trace
+implementation. The tested ZIP and its existing stage are unchanged. No runtime
+acceptance, full suite, dependency installation, editor restart, commit, push or
+publication was performed. Help/error catalog and deferred unknown-error records
+are unaffected by this build-only change. Work remains local on
+`fix/audio-preview-continuity`.
+
+The subsequent owner-approved snapshot pass used notice-only regeneration from
+retained traces, **without recompiling or rebuilding a ZIP**. All six focused
+notice tests, affected lint/syntax and captured-text/output/aggregate/ZIP hash
+checks passed. The text collector now passes; attribution/new-archive review and
+separate FFmpeg/Electron gates remain open. The
+[maintainer-confirmation reminder](./22-third-party-inventory.md#maintainer-confirmation-follow-up)
+is pending, not automatically sent or erased when collection succeeds.
+
+### Fresh validation and scope
+
+With owner approval, ran the JavaScript gate once: **49 files / 795 tests passed**,
+workspace typecheck and lint passed, and the client production build passed.
+Environment: Node `24.14.0`, pnpm `12.9.1`, FFmpeg `9.0.2`. The build retains the
+556.03 kB minified-JavaScript chunk advisory; this is not a measured runtime
+performance failure. The diagnostic-sink initialization warning matches the
+existing intentional failure-path fixture.
+
+The review sampled current implementation and used maintained regressions across
+the subsystem groups below; it was not exhaustive line-by-line certification.
+No new Python tests, Windows launcher/retention integration runs, native UI or
+clean-machine acceptance, security audit or distribution clearance was performed.
+The local unknown-error inbox was not loaded during the restart review; its later
+read-only inspection is recorded in the polishing follow-up below.
+Budget rules in the session checklist remain in force: focused checks for fixes,
+approval before broad validation/CI monitoring/subagents, and no repeated full
+gate solely to resume work.
+
+| Subsystems | Current evidence and remaining boundary |
+|---|---|
+| S01-S02 schema/persistence | Schema v2 with explicit v1 migration, relational validation, queued saves and validated backup preservation exist. Fresh tests pass; power-loss and multi-engine guarantees are not established. |
+| S03-S04 import/proxies | Import serialization/generation guards, optional proxy preparation and stale-project rejection remain. Fresh JS coverage is not broad media-format or native-picker acceptance. |
+| S05-S08 editing/preview/export/UI | Multi-track editing, confirmed history, crop/motion, audio gain, layered export and manual Preview captions exist. Audio continuity finding below and native/modal/long-media acceptance remain relevant. |
+| S09-S12 API/diagnostics/desktop/lifecycle | Recovery and diagnostic regressions pass in JS. Desktop still launches the development client; launcher/retention source and prior evidence were reviewed, not freshly integration-tested. K21/K24/K26 are not closed by this gate. |
+| S13 AI/vision | Assistant remains a UI placeholder and vision remains a health stub. No chat, transcription or inference was verified. |
+| S14 docs/contributions/distribution | Contributor and release guidance exists locally. Marketing and key backlog entries were reconciled in the polishing slice below; the older subsystem matrix is explicitly historical. Distribution and fresh-install evidence remain outstanding. |
+
+### Findings and next bounded work
+
+1. **Dedicated audio preview continuity: corrected locally after review.**
+   [AudioPreviewLayer](../apps/client/src/components/Preview.tsx) retains a
+   retained a track-keyed media element and only sought when
+   [needsSeek](../apps/client/src/playback.ts) exceeds normal drift tolerance
+   (250 ms while playing). Unlike the video layer, it did not force a seek when
+   the source mapping changes between adjacent clips of the same asset.
+   At 30 fps, a cut from source frame 30 to 33 asks for 1.1 s while the element
+   can still be at 1.0 s; the 100 ms difference does not trigger a seek.
+   Two dedicated-audio regressions reproduced missed 100 ms forward/backward
+   jumps before the correction. The layer now forces source-mapping changes
+   after metadata readiness and preserves contiguous splits. This is separate
+   from the earlier export-loop failure; native listening acceptance is pending.
+2. **Current release claims reconciled in the affected entry points.**
+   Marketing and key backlog entries now identify migration, Undo/Redo and
+   multi-track compositing as implemented with explicit acceptance limits.
+   The older matrix is historical, not a current work queue. No broader issue
+   acceptance was blanket-closed. The new
+   [public test release plan](./21-public-test-release-plan.md) owns the release
+   checklist, not a second issue backlog.
+3. **Remaining manual and distribution gates.** The owner accepted the short
+   audio workflow and idle Export Tab/Escape checks after the correction.
+   Broader native modal/input behavior and representative long-media performance
+   still need recorded outcomes. Before a downloadable alpha, choose the
+   distribution method, verify clean setup and review the exact shipped
+   artifacts/configuration and applicable R1-R5 obligations. R1 source licensing
+   remains documented; R2 claims need reconciliation, R3 binary checks remain
+   open, R4 applies before model integration/distribution and R5 applies to each
+   demo/support collection. No legal clearance is implied.
+
+The existing export source-tail and intentional-loop regressions passed in this
+gate. Summed overlapping audio can still clip; no limiter or loudness guarantee
+was added. Captions remain Preview-only, and session-local Undo/Redo is not
+persistent history.
+
+### Owner-approved immediate polishing
+
+Created `fix/audio-preview-continuity` from `22d388d`, preserving all pending
+documentation. The dedicated-audio mapping correction and three regressions
+are local/uncommitted. The two discontinuity cases failed before the fix; all
+**42 Preview component tests** pass afterward, including the continuous-split
+case. Client typecheck, changed-code lint and client production build pass; the
+existing chunk-size advisory remains (556.19 kB after this correction).
+The full 795-test gate above
+predates this correction and was not repeated. The manual guide now includes a
+short audio-cut/mute/delete/Undo/reopen/export walkthrough.
+
+Help and the executable error catalog were reviewed: no controls, messages,
+error codes, persistence format or export behavior changed, so no updates were
+needed for the audio fix.
+At the owner's request, the owned-process launcher stopped/restarted the editor;
+the launcher reported an open window and the client returned HTTP 200. No user
+project was opened or edited by the assistant.
+
+Owner feedback on 2026-12-01: the audio cut/repeat/contiguous-split walkthrough,
+mute/delete/Undo and short export comparison work as expected; idle Export Tab
+containment and Escape dismissal also work. This is acceptance of those reported
+local checks, not all codecs, long projects or every modal/native path.
+
+The local unknown-error inbox was inspected read-only after the owner's report:
+one `EXPORT_FAILED:job:failed:export` group contains five occurrences from
+2026-11-19. Its sanitized grouping does not establish a unique originating cause.
+No record was cleared, no generic definition was added to hide it and no verified
+resolution fingerprint was registered. The Load local follow-ups button is
+expected to remain available.
+
+The owner also reported a migration notice while reordering audio tracks.
+Investigation found that opening notices remain in `opened.warnings` throughout
+the session and were all rendered with error styling; the existing App key
+separates project sessions. No cross-project leak was established.
+With owner approval, `PROJECT_MIGRATED` now appears as project-named format
+information with a session-local Dismiss migration notice action. Other warnings,
+project files and migration behavior are unchanged. Reopening a still-v1 project
+shows the notice again. Two App-level cases verify project isolation and reopening
+with/without dismissal; both failed before the new notice and pass afterward.
+All **82 Editor/modal tests** and **6 Help tests**, client typecheck, changed-code
+lint and client production build pass; the existing chunk advisory remains.
+Help and model/manual docs reflect the new action; the error catalog needs no
+new definition. Native acceptance of this notice remains pending.
+
+### Developer-tools visibility slice - 2026-12-01
+
+The owner approved visibility first, with traceability/manual reporting documented
+as later slices. Help > Errors & troubleshooting now offers Show developer tools,
+off by default and persisted in local browser-profile storage. It reveals the
+renamed Developer diagnostics and follow-ups section, explicitly for maintainers
+and contributors rather than a list of confirmed current defects.
+
+Normal recovery messages and unknown-error recording remain active while hidden;
+recording failures stay visible. Preference read/write failures are explicit,
+not silently treated as a saved setting. Hiding does not delete or resolve records,
+and no data is uploaded. Help includes current select/copy/manual-sharing steps.
+At this visibility handoff, identifiers/history were still planned; the next
+slice below implements those. The [remaining reporting plan](./18-error-catalog-and-recovery.md#deferred-fix-references-and-synchronization)
+covers stored fix references and manual local creation/sharing without presenting
+them as available controls.
+
+Focused validation: **91 tests across Editor/modal and Help pass**, client
+typecheck, changed-code lint and client production build pass; existing chunk
+advisory remains (559.74 kB). The first focused run caught a duplicated
+recording-failure alert introduced while wiring visibility; that duplicate was
+removed and the same focused gate passed. No full-suite rerun, engine/storage
+schema change, resolved-inbox entry, commit or push. Native acceptance of the
+visibility control remains pending; this client-only slice needs no engine
+relaunch.
+
+Visual follow-up: replaced the stretched checkbox with a labeled On/Off switch,
+thumb position and keyboard focus indication. The same 91 focused tests,
+typecheck, changed-code lint and build pass (559.93 kB chunk advisory). Browser
+Help verification confirmed a 36 x 22 px track, 44 px button height, Space/Enter
+toggling and restoration of the original setting; the Off state was visually
+inspected. This does not substitute for native desktop acceptance.
+
+### Follow-up IDs and bounded occurrence history - 2026-12-01
+
+The owner selected IDs/history before manual creation. Every automatic context
+group now has a durable follow-up UUID; its latest five observations each have
+their own occurrence UUID, timestamp, recorded engine version and optional
+diagnostic reference. Full occurrence count and first/last timestamps remain
+separate from the bounded history. The developer inbox and copyable JSON expose
+these fields without implying that one group is one diagnosed cause.
+
+Legacy inbox entries are atomically enriched at first read/record, preserving
+counts, timestamps and available references without inventing earlier events.
+Migration errors are surfaced before IDs are returned. The 100-group/256-KiB
+limits remain, with an explicit write-byte guard. Requests still reject private
+or server-owned fields; no verified resolution was added and no real inbox or
+user project was modified during this slice.
+
+Focused validation: **103 tests** pass across catalog/privacy, engine inbox/API
+and Editor/modal regressions, including restart identity, safe legacy migration,
+blocked migration, corrupt history rejection, five-event retention and fully
+populated 100-group storage within the byte limit. Schema/engine/client typechecks
+and changed-code lint pass. Client production build and final whitespace/diff
+checks pass; the existing chunk advisory remains (561.83 kB). Changes remain local
+and uncommitted on `fix/audio-preview-continuity`; earlier work was preserved.
+No new full-suite run, subagents or CI monitoring.
+
+Owner-requested relaunch completed using the owned stop/start scripts. The new
+desktop window is open, client returns HTTP 200 and authenticated engine health
+reports healthy API status (version 0.1.0). Restart verification did not request
+an inbox read or clear records; live migration/ID-display acceptance remains
+pending. Older engines reject the enriched diagnostic
+inbox; this is not a saved-project format change. Exact source build IDs, stored
+fix links and manual report creation remain deferred.
+
+Owner acceptance after relaunch (2026-12-01): the On/Off switch is clear, the
+follow-up ID is visible and reloading shows a consistent ID. This accepts those
+three native checks, not every history/migration failure path.
+
+New owner feedback is recorded in the [local-to-maintainer workflow](./18-error-catalog-and-recovery.md#current-local-to-maintainer-workflow)
+and [future backlog](./10-future-features.md#cross-project-error-tracking-and-synchronization-deferred):
+cross-project tracking/synchronization is a separate deferred concern, and known
+error Help should explain actual constraints and useful next actions. The
+reported track-order raw message comes from the audio-track guard, not an
+overlap check; UI-routing diagnosis and catalog changes are not claimed fixed.
+No private page content or media URLs were copied into these notes.
+
+### Manual local problem reports - 2026-12-01
+
+The owner selected browser-profile storage with a ten-report capacity. Help >
+Report a problem now offers bounded title/description/reproduction/expected/actual
+fields, Save report locally, saved-report reopening, editable sharing text and
+explicit confirmed deletion. It is available without developer mode or the
+engine, never creates automatic error contexts and does not send anything.
+
+Each report has a stable manual ID, creation time and available app-version
+metadata; unavailable engine/source-build information remains unknown. No project
+data, media, logs or attachments are collected. Free text is not automatically
+sanitized: privacy warnings and review/redaction instructions are explicit.
+Sharing-text edits do not change the stored original. Profile clearing removes
+reports, while leaving Help/the tab discards unsaved drafts. Capacity refuses
+new saves without eviction. Invalid/read/write failures are explicit and do not
+silently replace reports; failed saves retain the draft.
+
+Validation: **99 focused tests** pass across report storage, Help and Editor/modal
+behavior, including stable reopening, manual/automatic separation, ten-report
+capacity, damaged storage, failed writes, draft retention and confirmed deletion.
+Client typecheck, changed-code lint and production build pass; existing chunk
+advisory remains (571.15 kB). An offline-browser walkthrough verified create/save,
+tab reopen with the same ID, sharing redaction without changing the saved original,
+cancelled/confirmed deletion and form fit within the narrow Help panel. The
+synthetic browser report was deleted afterward. The previously shared page handle
+had expired; opening a new local page resolved that check without code changes.
+
+Docs and in-app Help describe the actual usage and separate planned tracker/sync/
+known-error guidance work. The error catalog and automatic engine inbox were not
+changed by this slice. No full-suite rerun, subagents, CI monitoring, dependency
+changes, commit, push or engine relaunch. Changes remain local on
+`fix/audio-preview-continuity`. The owner subsequently reported manual reporting
+works (2026-12-01); this is general workflow acceptance, not independent
+certification of each storage/capacity/failure path. Next priority: stop expanding
+diagnostic tooling and choose the alpha distribution/setup scope from the public
+test release plan.
+
+### Downloadable Windows alpha path - 2026-12-01
+
+The owner selected a downloadable Windows alpha as the direction and wants to
+evaluate small feature candidates after establishing that path. The
+[release plan](./21-public-test-release-plan.md#focused-packaging-assessment---2026-12-01)
+now records the focused source assessment, owner-selected extract-and-run x64 ZIP,
+production-launch proof, artifact assembly, isolated setup and publication gates.
+OS support, packaging tool and exact FFmpeg
+distribution remain subject to decisions and verification; no release is approved.
+
+The pre-implementation assessment found: desktop loads Vite, the engine starts TypeScript
+through `tsx`, default project paths are source-relative and media tools depend
+on configured paths/PATH. Production also needed a stable client origin/profile
+for locally saved reports/preferences and deliberate IPC/CORS/media behavior.
+The following local slice addresses startup/origin/profile/resource paths, not
+media distribution or public packaging. Small additions will be assessed against
+alpha value, focused validation cost and packaging/compatibility impact, not
+automatically included or ruled out by a blanket freeze.
+
+### Production-launch slice - 2026-12-01
+
+Owner-approved option 1: a separate persistent production/alpha profile, without
+automatic development-data migration. Production now loads static client assets
+from `ve-app://editor/`, runs a bundled engine entry through Electron's runtime,
+keeps profile/engine data in stable user storage and defaults new projects to
+Windows Documents > Video Editor Projects. Development startup is preserved.
+The [run guide](./13-run-and-manual-testing.md#production-launch-proof-not-a-downloadable-release)
+documents exact commands, paths and contributor isolation; Help/contribution/release
+guidance disclose the profile boundary and project compatibility.
+
+Focused checks: **4 files / 25 tests** (desktop launch, IPC, resource/data paths
+and Help), desktop/client typechecks, affected lint and production build pass.
+The existing >500 kB client-chunk advisory remains. The isolated two-launch
+Electron smoke passed: built HTML/JS/CSS outside the checkout; secure-context
+manual report creation; actual Chromium profile location; stable report ID and
+preference storage after restarting from a relocated app directory; authenticated
+API/CORS and missing-token rejection; actual preload/IPC with stubbed picker
+cancellation; synthetic media import/decode/playback; saved-project reopening;
+and idle engine exit on window close. It uses temporary data, not user projects.
+
+Still local/uncommitted on `fix/audio-preview-continuity`; no dependencies,
+packager, commit, push or release added. The owner's running development editor
+was not restarted. No full suite, CI, dedicated unknown-inbox review, clean-machine,
+real picker UI, export/active-job shutdown or distribution/license certification
+was performed by this slice. Remaining next decisions: artifact assembly and exact
+FFmpeg tool strategy, followed by isolated Windows artifact acceptance and release gates.
+
+### Local Forge ZIP slice - 2026-12-01
+
+The owner approved Forge, bundled media tools and manual updates. The subsequent
+slice adds pinned Forge core/maker-zip 8.0.1 development dependencies and
+`pnpm make:zip`, using the existing production stage without ASAR or a runtime
+node_modules crawl. Forge's default `/out/` ignore is overridden for the compiled
+entry; build configuration/development dependencies are stripped from the runtime
+manifest. The ZIP includes Electron/Chromium notices, the original-code license,
+FFmpeg vendor material and an obvious local-preview notice.
+
+Bundled FFmpeg/ffprobe candidate: versioned Gyan 9.0.2 essentials, provider
+SHA-256 verified, with per-file hashes and full vendor version/configuration output.
+The build is GPLv3 with libx264; no nonfree flag was observed. Production uses
+these tools explicitly and refuses missing packaged executables rather than
+falling back to PATH. The complete source/build materials, dependency notices,
+license/patent/distribution review and remaining R3 work are **not cleared**.
+The local ZIP is not approved for upload/distribution, even as a public alpha.
+
+The extracted ZIP smoke passes using its actual executable outside the checkout,
+a temporary profile, no system tool paths, deliberately invalid system tool
+overrides and unreachable optional AI services. It covers built UI, token/CORS
+behavior, real Help manual-report creation, synthetic import/decoding/playback,
+API-driven timeline edits, ffprobe-verified 160x90 approximately one-second
+H.264/AAC export, saved project/report ID after full app relocation, owned direct
+child exit and idle engine-port closure. Initial smoke harness timing/Windows
+file-lock issues were corrected; these did not require a change to working
+project/media behavior.
+
+Final focused checks: **4 files / 25 tests** (desktop plus Help), desktop/client
+typechecks, affected lint, whitespace checks, production client/desktop/engine
+build, local ZIP assembly and final extracted-ZIP smoke pass. The existing client
+chunk advisory remains. The local ZIP is approximately 236 MB, with a SHA-256
+sidecar; this is packaging evidence, not an approved release/version.
+No full suite, CI, user-editor restart, commit, push or publication. User projects
+and deferred unknown-error records are untouched. Next: finish the bounded R3
+source/notices inventory and plan clean-Windows/native/manual acceptance for the
+eventual release candidate. [Run/build guide](./13-run-and-manual-testing.md#local-windows-x64-zip-not-approved-for-distribution).
+
+### Owner acceptance and documentation/R3 inventory - 2026-12-01
+
+The owner reports all five requested local-ZIP manual checks seem fine: native
+Create/Open/Import and cancellation, short edit/audio/export comparison,
+close/reopen, export cancellation and manual-report ID persistence. Recorded as
+owner-reported basic acceptance, not independent exhaustive verification.
+The locally inspected package-validation host is Windows 11 Pro x64, OS
+10.0.26300/build 26300. No clean-machine or Windows 10 result was supplied.
+
+The owner selected GitHub Issues and volunteer/best-effort support without
+response/fix guarantees or implementation commitments. README/contribution/run/
+Help instructions now use the repository's issue destination, confirmed public
+with Issues enabled. Source Help no longer suggests an unspecified email
+destination. A canonical local-preview read-me now replaces the inline packaging
+string, retaining the release hold and distinguishing original-code and
+third-party licenses. Source/doc changes have not been rebuilt into the tested ZIP.
+
+The [bounded inventory](./22-third-party-inventory.md) records that ZIP's exact
+checksum, Electron/Chromium/Node versions, runtime/media assets, 47 engine package
+instances and five client dependency candidates. It identifies incomplete app
+notice coverage/client build tracing, abstract-logging's license-text provenance
+gap, Lucide/Feather attribution, separate Electron ffmpeg.dll obligations and
+unverified matching source/build materials for Gyan's GPLv3 static CLI binaries.
+R3 remains open; no license text was rewritten and no distribution clearance is
+claimed. The exact provider release's attached assets contain binary archives,
+not an established complete-source package. Further supplier/source arrangements
+are a bounded next task, not an assumed finding that no sources exist anywhere.
+
+No dependency installation, app rebuild/restart, packaged/manual retest, full
+suite, CI, commit, push or publication in this pass. The original tested ZIP is
+unchanged. Validation passed: **12 focused Help tests**, client typecheck,
+changed-source/script lint, packaging-script syntax, **214 relative documentation
+links/anchors**, all **47 engine inventory rows**, canonical read-me copy wiring,
+archive/bundle hash reconciliation and whitespace checks. These are source/
+documentation checks, not a new packaged-runtime gate. Existing unknown-error
+reports remain preserved/deferred.
+
 **Still-image export compatibility (2026-11-19, local):** the demo export reported
 `Error opening input files: Option not found`. The same failure was reproduced
 with a synthetic GIF on local FFmpeg: its demuxer rejects the exporter’s `-loop`
@@ -330,6 +1003,10 @@ When sections disagree, resolve the shared contract rather than letting one pers
 ## Subsystem review matrix
 
 Snapshot: **2026-10-12, Windows local working tree**. "Implemented" means capability exists, not production certification.
+
+**Historical matrix:** use the latest dated snapshot at the top of this document,
+the current backlog and milestones for present feature status. Planned/missing
+capabilities in these older rows are not instructions to reimplement them.
 
 | ID / subsystem | Current capability | Review entry points | Required checks and present gaps | Next gate |
 |---|---|---|---|---|
@@ -875,13 +1552,54 @@ No new licensing decision, code scope or distribution activity is needed for rou
 
 ### Prioritized next slices
 
-1. **K24 uncertain import outcome and refresh ownership:** introduce bounded import response recovery with operation identity/status; never repeat a possibly committed import blindly. Prove success/failure/unknown, navigation/same-folder reopen, copied-file cleanup and reconciliation against current engine/project state.
-2. **K24 media/proxy/SSE/preview failures:** typed visible refresh/retry states, event reconnection or authoritative refresh, malformed-event handling and rejected play/decode behavior; guard stale responses by project/asset generation. Verify actual UI outcomes, not helpers alone.
-3. **K26 integration:** migrate expected/background-job failure reporting and useful health/UI correlation selectively; preserve safe allowlists and avoid raw messages/request logging. Add stderr capture/privacy assertions for each path; do not claim universal redaction until audited.
-4. **K29 before K21 cleanup UI:** return accurate partial/failed cleanup results, remeasure after partial deletion, commit metadata safely and inject failure windows while preserving active-writer protections. This prerequisite is now locally implemented and validated; K21 periodic nonblocking warnings/controls remain a separate future slice.
-5. **M3 remains gated:** K12 before Undo/Redo; K13 before drag editing; K28 viewport constraints and relevant UI/manual acceptance before layout-dependent scope.
+1. **K24 remaining media/proxy/SSE/preview failures:** typed visible refresh/retry states, event reconnection or authoritative refresh, malformed-event handling and rejected play/decode behavior; guard stale responses by project/asset generation. Verify actual UI outcomes, not helpers alone.
+2. **K26 integration:** migrate expected/background-job failure reporting and useful health/UI correlation selectively; preserve safe allowlists and avoid raw messages/request logging. Add stderr capture/privacy assertions for each path; do not claim universal redaction until audited.
+3. **K29 before K21 cleanup UI:** return accurate partial/failed cleanup results, remeasure after partial deletion, commit metadata safely and inject failure windows while preserving active-writer protections. This prerequisite is now locally implemented and validated; K21 periodic nonblocking warnings/controls remain a separate future slice.
+4. **M3 remains gated:** K12 before Undo/Redo; K13 before drag editing; K28 viewport constraints and relevant UI/manual acceptance before layout-dependent scope.
 
 **Gate:** proceed with bounded remaining K24 recovery and continued K26 integration, not M3 expansion. The import outcome-recovery slice is locally validated; K24 remains partial alongside K26. K29's prerequisite is met locally; K12/K13 gate dependent editing work.
+
+**K24 stale project refresh follow-up (2026-12-02):** a proxy-triggered project refresh discarded after a newer confirmed edit now reports a retryable reconciliation error without replacing the edit. The focused regression in `apps/client/src/components/modal.test.tsx` passed; the related modal and proxy-status selection passed **15 tests across 2 files** (85 unrelated cases skipped). Client typecheck and ESLint on the changed client files passed. K24 remains partial; broader media/API edges and manual platform acceptance are still open.
+
+**K24 proxy completion-cycle follow-up (2026-12-02):** completion notifications are deduplicated while a proxy remains done, then re-armed by a non-done state so a later successful cycle refreshes the project again. The focused `apps/client/src/useProxyStatus.test.tsx` suite passed **11 tests**; client typecheck and changed-file ESLint passed. K24 remains partial.
+
+**K24 close recovery verification (2026-12-02):** the existing App flow blocks navigation while close is pending, surfaces typed failures, and requires authoritative status checking before retrying an ambiguous close. Same-project retries are permitted; a different active project is adopted without sending it a close. Engine close retries after post-commit cleanup failure are idempotent and preserve saved work. Focused client tests passed **4 tests** (86 skipped); engine close-contract tests passed **2 tests** (36 skipped); client typecheck and App/modal ESLint passed. No source changes were needed; K24 remains partial for other gaps.
+
+**K18/K24 export recovery verification (2026-12-02):** the existing ExportDialog covers ambiguous-start confirmation by attempt ID, matching-status retry, busy-job adoption, non-overlapping polling, poll-error retry, cancellation uncertainty and terminal recovery. Focused export-dialog tests passed **30 tests**; export-settings tests passed **5/6**, with the remaining captions-copy assertion expecting older wording than the current working-tree ExportDialog. That mismatch is outside export recovery and was left untouched. No export-recovery source change was needed; manual platform acceptance was not performed.
+
+**K24 import-reconciliation freshness follow-up (2026-12-02):** when an unknown import is reconciled through the saved asset list, the UI now rejects a returned snapshot if the displayed project changed while the read was pending. It keeps the newer project, returns to explicit reconciliation, and leaves the uncertain import locked rather than enabling a duplicate submission. The focused regression failed before the guard; the full `apps/client/src/components/assetsPane.test.tsx` suite passed **41 tests** after the fix. Client typecheck and changed-file ESLint passed; no full suite or manual app acceptance was run.
+
+**K24 command receipt correlation follow-up (2026-12-02):** both the initial status lookup after an ambiguous command response and later manual checks now require the returned attempt ID to match the submitted edit. Mismatches remain unconfirmed and keep editing locked; a later matching receipt completes normally without resubmitting. The focused command-recovery selection passed **13 tests**; client typecheck and changed-file ESLint passed. No full suite or manual app acceptance was run.
+
+**K24 import receipt correlation follow-up (2026-12-02):** import status responses now must match the active import attempt before pending, done, failed, or unknown states are accepted. Mismatches remain unconfirmed and keep import locked; a later matching receipt can recover without resubmitting. The focused regression failed before the guard; all **42 AssetsPane tests** passed afterward, along with client typecheck, changed-file ESLint, and diff check. No full suite or manual app acceptance was run.
+
+**K24 owner manual check (2026-12-02):** after relaunching the development app, the owner reported that a normal import and one **Refresh status** check worked as expected in a disposable project. This is a limited smoke check; it does not exercise uncertain/mismatched receipts, failure recovery, broad media formats, or complete K24 platform acceptance.
+
+**K26 relink preparation warning follow-up (2026-12-02):** after a relink was committed, a failing proxy/media reconciliation hook previously caused a generic HTTP 500 despite the command already being saved. The route now waits for reconciliation to settle, returns the committed result with one safe `PROJECT_PREPARATION_FAILED` warning, and retains that warning/diagnostic ID in operation status; the client displays it inline. The new engine regression failed before the fix; afterward, **3 focused tests across 2 files** passed, along with engine/client typechecks, changed-file ESLint and diff check. Other expected-domain failures and broad privacy/capture coverage remain open; no full suite or manual error injection was run.
+
+**K26 diagnostic sink append-failure follow-up (2026-12-02):** a focused test injects an append failure carrying a private message/path and `EACCES`; `reportDiagnostic` still returns the server ID and emits the structured record plus one safe sink-failure warning, while excluding private details. The initialization-failure test now also asserts its stderr warning. All **8 diagnostics tests** passed, along with engine typecheck, changed-file ESLint and diff check. No production code changed; other K26 coverage remains open.
+
+**K26 expected preview-source failure follow-up (2026-12-02):** synthetic engine/API regressions cover a missing source, a path replaced with a directory, and injected `EACCES`/`EPERM`/`ENOTDIR` errors carrying private detail. Each returns HTTP 422 `PROBE_FAILED` without exposing the path/error or a diagnostic ID and without starting proxy work. All **28 tests in `media.test.ts`** passed, along with engine typecheck, changed-file ESLint and diff check; no production code changed. Other expected-domain failures and broad privacy/capture coverage remain open.
+
+**K26 unexpected preview diagnostic-correlation follow-up (2026-12-02):** a synthetic source-stat `EIO` through the preview route returns `ENGINE_UNEXPECTED_ERROR`; its response ID matches the structured stderr record and persisted JSONL. The private source path, exception message and token are absent, and proxy encoding does not start. The focused `media.test.ts` test passed **1 test** (28 other tests filtered); broad privacy/capture coverage remains open.
+
+**K26 preview request-validation follow-up (2026-12-02):** malformed preview-job actions return the stable HTTP 400 `INVALID_REQUEST` envelope; stale project identities return HTTP 409 `PROJECT_CHANGED` with refresh guidance. Neither response echoes the submitted project path, and neither starts proxy work. The focused `media.test.ts` case passed **1 test** (27 other tests filtered); no production code changed. Broader expected-error inventory and privacy/capture coverage remain open.
+
+**K26 unsupported preview frame-rate follow-up (2026-12-02):** a video with unknown frame-rate metadata now receives a specific `UNSUPPORTED` message instead of the misleading “Choose a video asset” text. The preview error catalog recommends a video with readable frame-rate information. **3 focused tests**, including the missing and non-file source cases, across the engine and schema catalog passed (32 other tests filtered); engine/schema typechecks, changed-file ESLint and diff check passed. Other expected-domain failures and broad privacy/capture coverage remain open.
+
+**K26 proxy-status privacy follow-up (2026-12-02):** failed background proxy jobs now expose a generic status message while preserving the `BACKGROUND_JOB_FAILED` diagnostic ID; runner errors and cleanup paths/messages stay out of the preview status. Regression coverage includes an injected private FFmpeg error and a cancellation cleanup failure. The failed-status regression reproduced the raw error before the fix; all **29 tests in `media.test.ts`** passed afterward, along with engine typecheck, changed-file ESLint and diff check. The legacy-log review confirmed that the Windows launcher captures component stdout/stderr without redaction; broader component output remains unsanitized. No full suite or app relaunch was run; broader expected-error coverage and privacy/capture guarantees remain open.
+
+**K26 desktop error-log privacy follow-up (2026-12-02):** Electron client-resource load failures now log only an allowlisted error class and I/O code instead of the raw error object; the HTTP 500 response is unchanged. Two focused tests verify private messages/paths, custom error names and unknown codes are excluded. Both tests passed, along with desktop typecheck and changed-file ESLint. The launcher still captures other component stdout/stderr without redaction; no full suite or app relaunch was run.
+
+**K26 launcher error-record privacy follow-up (2026-12-02):** `Write-LauncherError` and `Write-LauncherWarning` now write generic messages to `errors.jsonl` while preserving stable codes and warning severity; raw caller-supplied exception text is omitted. Fatal locations retain only the script filename and line number when available, not the absolute path; interactive stderr output remains detailed. The isolated PowerShell regression reproduced raw record details before the fixes, then passed with coverage for coded/fallback errors, warning privacy and sanitized locations. No launcher app test or full suite was run.
+
+**Full local system review and JavaScript gate (2026-12-02):** progress remains aligned with the owner's local feature-development priority; M3 Text/caption capabilities are implemented locally, while native acceptance is still partial. The approved full `pnpm test` first surfaced three stale expectations/docs: proxy status expected the previous raw message, the executable error-catalog index omitted `INVALID_TEXT` and retained an obsolete caption-UI note, and the export test asserted pre-burn-in copy. Those assertions/docs were aligned with current behavior. The final gate passed: **58 test files, 909 tests**, workspace typecheck, workspace lint and repository-wide `git diff --check`. The worktree remains local and uncommitted (82 modified entries, 31 untracked). The automated-gate pass itself did not refresh hosted CI; the subsequent native smoke and inbox review are recorded in [the manual test guide](./13-run-and-manual-testing.md). K24/K26 remain partial and R3 remains open; this is not release readiness.
+
+**Owner deferral (2026-12-02):** preserve the five-occurrence `EXPORT_FAILED` inbox group as pending and non-blocking. Do not void or resolve it without root-cause evidence; defer investigation unless it recurs with useful occurrence/build details. The successful local smoke export is evidence for that run only and does not close the historical follow-up or broader K24/K26 gates.
+
+**K24 targeted regressions (2026-12-02):** added focused Editor tests proving that a media-status response started under an old engine configuration cannot alter state after the new engine's successful snapshot, and that a failed refresh preserves the last-known offline badge while exposing a retry that clears the error. Both selected tests passed (2 tests; 91 skipped in the modal test file). No production behavior changed. K24 remains partial pending broader media/API edge review and platform acceptance.
+
+**Commit-preparation content review (2026-12-02):** corrected stale Preview-only caption claims in the source README, participation guide, documentation index and public-test release plan. The source now accurately describes SRT import/export and optional burn-in; the previously reviewed local ZIP remains unchanged and retains its older limitations. Verify any future candidate build before making packaged-app claims.
 
 ## Priority and next acceptance gates
 
@@ -889,7 +1607,7 @@ No new licensing decision, code scope or distribution activity is needed for rou
 
 1. **Test ownership and project/job isolation (P1): passed locally.** K33/K22/K16/K8/K25/K31 have maintained regressions. Preserve them when changing persistence, job callbacks or shutdown. This is not hosted-CI or all-filesystem acceptance.
 2. **Persistence integrity: passed locally.** K23/K27 regressions cover invalid saved relationships, backup preservation on failed save and recent bookkeeping/core outcome separation. No saved-schema migration was needed.
-3. **User-visible recovery:** K17/K30 modal/input integrity passed locally. K24 import outcomes have bounded operation status and explicit reconciliation; proxy state now refreshes from the authoritative engine snapshot on connect/reconnect/focus with a manual refresh, offline-media refresh failures have visible retry controls, and preview play/decode errors stop retry loops and offer explicit recovery. K32 clip-boundary handling is already verified locally. K26 proxy-job failures now receive safe diagnostic IDs surfaced with the preview-failure badge. Remaining K18/K19/K24/K26 work includes export retry states, close failure, broader media-refresh/mutation recovery and other background-error integration. Focused regressions passed locally; do not describe all editor errors as covered by the launcher's catalog.
+3. **User-visible recovery:** K17/K30 modal/input integrity passed locally. K24 import outcomes have bounded operation status and explicit reconciliation; proxy state now refreshes from the authoritative engine snapshot on connect/reconnect/focus with a manual refresh, offline-media refresh failures have visible retry controls, close failures have status-check/retry recovery, and preview play/decode errors stop retry loops and offer explicit recovery. K18/K19 export recovery has focused local coverage for start, status polling, cancellation and used-media policy; manual platform acceptance remains distinct. K32 clip-boundary handling is already verified locally. K26 proxy-job failures now receive safe diagnostic IDs surfaced with the preview-failure badge. Remaining K24/K26 work includes broader media-refresh/mutation recovery and other background-error integration. Focused regressions passed locally; do not describe all editor errors as covered by the launcher's catalog.
 4. **Finish diagnostics scope:** K29 then K21 in-app nonblocking alerts, periodic checks, usage/target/protected reporting and Open logs / Preview cleanup / Retry. Reuse the verified retention policy rather than duplicating deletion logic. Decide alert interval/deduplication and drive scope before implementation.
 5. **Preserve a reviewed baseline:** approved commit/push, hosted JS/vision/Windows checks and any pending manual acceptance. Never commit or publish as a side effect of a review.
 6. **M3-A:** serialized client planning/history and Undo/Redo (K12); then M3-B gesture/save strategy (K13), then M3-C relink/tracks with a defined preview/export media contract.

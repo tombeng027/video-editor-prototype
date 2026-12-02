@@ -8,7 +8,7 @@ describe("export settings", () => {
     const before = { ...project, fps: { ...project.fps } };
     expect(StartExportRequestSchema.parse({})).toEqual({});
     expect(resolveExportSettings(project)).toEqual({
-      format: "mp4", codec: "h264", width: 1920, height: 1080, fps: project.fps, quality: "standard", crf: 20,
+      format: "mp4", codec: "h264", width: 1920, height: 1080, fps: project.fps, quality: "standard", crf: 20, burnCaptions: false,
     });
     expect(project).toEqual(before);
   });
@@ -36,7 +36,7 @@ describe("export settings", () => {
   });
   it.each([
     { codec: "hevc" }, { format: "webm" }, { frameRate: "120" }, { resolution: "8k" },
-    { quality: "lossless" }, { width: 200 }, null,
+    { quality: "lossless" }, { burnCaptions: "yes" }, { width: 200 }, null,
   ])("rejects unsupported settings %j", (settings) => {
     expect(ExportSettingsSchema.safeParse(settings).success).toBe(false);
     expect(StartExportRequestSchema.safeParse({ settings }).success).toBe(false);

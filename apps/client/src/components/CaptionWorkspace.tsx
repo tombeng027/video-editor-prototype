@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { captionCuesError, type CaptionCue, type Command, type Project } from "@ve/schema";
-import { formatTimecode } from "@ve/timeline-core";
+import { formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
 import { useClockTick } from "../useClock.js";
+import { Modal } from "./Modal.js";
 
 type Props = {
   project: Project;
@@ -29,6 +30,18 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const [fields, setFields] = useState<Fields>({ start: "0", end: "1", text: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [importCandidate, setImportCandidate] = useState<{ project: Project; cues: CaptionCue[] } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const currentProject = useRef(project);
+  currentProject.current = project;
+  const readGeneration = useRef(0);
+  useEffect(() => () => { readGeneration.current++; }, [project, disabled]);
+  useEffect(() => {
+    if (reading || importCandidate) setError("SRT import was cancelled because the project or editing availability changed. Import the file again.");
+    setReading(false); setImportCandidate(null);
+  }, [project, disabled]);
   const submitting = useRef(false);
   const drag = useRef<Drag | null>(null);
   const [dragCue, setDragCue] = useState<CaptionCue | null>(null);
@@ -36,7 +49,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const selected = project.captionCues.find((cue) => cue.id === selectedId);
   const cues = [...project.captionCues].sort((a, b) => a.start - b.start);
   const fps = project.settings.fps;
-  const locked = disabled || busy;
+  const locked = disabled || busy || reading;
   const savedStart = selected?.start;
   const savedEnd = selected?.end;
   const savedText = selected?.text;
@@ -131,6 +144,53 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const nextCue = selected && cues[cues.findIndex((cue) => cue.id === selected.id) + 1];
   const dirty = Boolean(newId || selected && (fields.start !== String(selected.start) ||
     fields.end !== String(selected.end) || fields.text !== selected.text));
+  const replaceCaptions = (candidate: { project: Project; cues: CaptionCue[] }) => {
+    setImportCandidate(null);
+    if (candidate.project !== currentProject.current || disabled || dirty) {
+      setError("The project or caption draft changed. Import the SRT file again after applying or cancelling drafts.");
+      return;
+    }
+    void submit([
+      ...project.captionCues.map((cue): Command => ({ type: "RemoveCaptionCue", cueId: cue.id })),
+      ...candidate.cues.map((cue): Command => ({ type: "AddCaptionCue", cue })),
+    ], () => { setSelectedId(null); setNewId(null); setNotice(`Imported ${candidate.cues.length} captions. Undo restores the previous lane.`); });
+  };
+  const importSrt = async (file: File) => {
+    const owner = project;
+    const generation = ++readGeneration.current;
+    setReading(true); setError(null); setNotice(null);
+    try {
+      if (file.size > MAX_SRT_BYTES) throw new Error("Choose a UTF-8 SRT file no larger than 2 MiB.");
+      const buffer = await file.arrayBuffer();
+      const result = parseSrt(new TextDecoder("utf-8", { fatal: true }).decode(buffer), fps, () => `caption_${crypto.randomUUID()}`);
+      if (generation !== readGeneration.current) return;
+      if (!result.ok) { setError(result.message); return; }
+      const candidate = { project: owner, cues: result.cues };
+      if (owner.captionCues.length) setImportCandidate(candidate);
+      else replaceCaptions(candidate);
+    } catch (failure) {
+      if (generation === readGeneration.current) setError(`SRT import failed: ${failure instanceof Error ? failure.message : "The file could not be read."} Existing captions were not changed.`);
+    } finally {
+      if (generation === readGeneration.current) setReading(false);
+    }
+  };
+  const exportSrt = () => {
+    setError(null); setNotice(null);
+    try {
+      const content = serializeSrt(project.captionCues, fps);
+      const url = URL.createObjectURL(new Blob([content], { type: "application/x-subrip;charset=utf-8" }));
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${project.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 60) || "captions"}.srt`;
+        document.body.append(link);
+        try { link.click(); } finally { link.remove(); }
+        setNotice("SRT download requested. Check your downloads; the project was not changed.");
+      } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    } catch (failure) {
+      setError(`SRT export failed: ${failure instanceof Error ? failure.message : "The download could not be prepared."}`);
+    }
+  };
   const mutateSelected = (action: "delete" | "split" | "merge") => {
     if (!selected) return;
     if (action === "delete") {
@@ -164,7 +224,17 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
       }}>{expanded ? "Collapse captions" : "Expand captions"}</button>
       <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>
       {expanded && <button disabled={locked} onClick={newCue}>New caption at playhead</button>}
-      {expanded && <span className="muted">Preview only - not included in exports yet</span>}
+      {expanded && <>
+        <button disabled={locked || dirty} onClick={() => fileInput.current?.click()}>Import SRT</button>
+        <input ref={fileInput} type="file" accept=".srt,application/x-subrip" hidden aria-label="Import SRT file"
+          disabled={locked || dirty} onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file && !locked && !dirty) void importSrt(file);
+          }} />
+        <button disabled={locked || dirty || !cues.length} onClick={exportSrt}>Export SRT</button>
+        <span className="muted">Video export: enable Burn in captions to include saved cues.</span>
+      </>}
     </div>
     <div className={`caption-axis${expanded ? "" : " density"}`} aria-label="Caption timeline"
       onWheel={(event) => {
@@ -248,7 +318,17 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
           </div>
         </> : <p className="muted">Select a cue to edit its text and timing.</p>}
         {error && <p role="alert" className="error">{error}</p>}
+        {reading && <p role="status">Reading SRT...</p>}
+        {notice && <p role="status">{notice}</p>}
       </form>
     </div>}
+    {importCandidate && <Modal label="Replace captions" dismissible={!busy} onClose={() => setImportCandidate(null)}>
+      <h2>Replace existing captions?</h2>
+      <p>Replace {project.captionCues.length} saved captions with {importCandidate.cues.length} imported cues?
+        Media clips will not change. Times are rounded to the nearest project frame; markup stays literal text.
+        This is one Undo step.</p>
+      <button data-modal-initial-focus onClick={() => setImportCandidate(null)}>Cancel</button>
+      <button disabled={locked || dirty} onClick={() => replaceCaptions(importCandidate)}>Replace captions</button>
+    </Modal>}
   </section>;
 }

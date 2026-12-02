@@ -159,8 +159,9 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
     <Modal label="Export video" dismissible={!running && !starting && !unknownStart && !checkingStart} onClose={close}>
         <h2>Export video</h2>
         <p className="muted">Renders the whole timeline from original media. Output settings do not change your project or clip speed.</p>
-        {captionCount > 0 && <p role="status">Captions are Preview-only in this build. This export will not include subtitles
-          or extend past the last media clip to include later cues. SRT and burned-in captions are not available yet.</p>}
+        {captionCount > 0 && <p role="status">{summary?.burnCaptions
+          ? "Saved captions will be burned into the video. Later cues extend the video over black, with silence after media ends."
+          : "Captions are not included unless Burn in captions is enabled. Export SRT separately from the caption workspace."}</p>}
         {summary
           ? <p aria-label="Export settings summary">{state.state === "idle" ? "Selected output" : "This attempt"}: MP4 / H.264, {summary.width} x {summary.height}, {exportFrameRateLabel(summary.fps)} fps, {summary.quality} quality (CRF {summary.crf}).</p>
           : <p>Output settings for this attempt are unavailable. Do not infer them from the form.</p>}
@@ -195,6 +196,10 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
               </select>
             </label>
             <p className="muted">Higher quality usually produces larger files. File size is not guaranteed.</p>
+            <label><input type="checkbox" checked={settings.burnCaptions}
+              onChange={(event) => setSettings({ ...settings, burnCaptions: event.target.checked })} />Burn in captions</label>
+            <p className="muted">Off by default. Uses saved plain captions, not text drafts. Rendering is permanent;
+              turn this off for a clean video. Font layout may differ slightly from Preview.</p>
           </fieldset>
         </details>
         {state.state !== "idle" && !settingsLocked && <p>The form above applies only to your next explicit export.</p>}

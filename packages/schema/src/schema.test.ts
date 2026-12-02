@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CommandSchema, ProjectSchema, HealthResponseSchema, TrackSchema } from "./index.js";
+import { CommandSchema, ProjectSchema, HealthResponseSchema, TrackSchema, SCHEMA_VERSION } from "./index.js";
 
 describe("schemas", () => {
   it("accepts forward clip speeds from 0.25x to 4x and rejects invalid speeds", () => {
@@ -56,18 +56,19 @@ describe("schemas", () => {
 
   it("rejects projects with a wrong schema version or invalid fps", () => {
     const base = {
-      schemaVersion: 2,
+      schemaVersion: SCHEMA_VERSION,
       id: "p",
       name: "n",
       settings: { fps: { num: 30, den: 1 }, width: 1920, height: 1080, fpsFromFirstImport: false },
       assets: [],
       tracks: [],
       captionCues: [],
+      textTracks: [],
       createdAt: "t",
       updatedAt: "t",
     };
     expect(ProjectSchema.safeParse(base).success).toBe(true);
-    expect(ProjectSchema.safeParse({ ...base, schemaVersion: 3 }).success).toBe(false);
+    expect(ProjectSchema.safeParse({ ...base, schemaVersion: SCHEMA_VERSION + 1 }).success).toBe(false);
     expect(
       ProjectSchema.safeParse({ ...base, settings: { ...base.settings, fps: { num: 30, den: 0 } } }).success,
     ).toBe(false);

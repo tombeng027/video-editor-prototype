@@ -12,6 +12,17 @@ const key = (k: string, code = k, mods: Partial<{ ctrlKey: boolean; metaKey: boo
 });
 
 describe("resolveShortcut", () => {
+  it("copies/pastes on either platform without intercepting text entry or modified variants", () => {
+    for (const modifier of ["ctrlKey", "metaKey"] as const) {
+      expect(resolveShortcut(key("c", "KeyC", { [modifier]: true }), "BODY")).toBe("copy");
+      expect(resolveShortcut(key("V", "KeyV", { [modifier]: true }), "BUTTON")).toBe("paste");
+      for (const tag of ["INPUT", "TEXTAREA", "SELECT"]) {
+        expect(resolveShortcut(key("c", "KeyC", { [modifier]: true }), tag)).toBeNull();
+        expect(resolveShortcut(key("v", "KeyV", { [modifier]: true }), tag)).toBeNull();
+      }
+      expect(resolveShortcut(key("v", "KeyV", { [modifier]: true, shiftKey: true }), "BODY")).toBeNull();
+    }
+  });
   it("maps the editor keys on a neutral target", () => {
     expect(resolveShortcut(key(" ", "Space"), "BODY")).toBe("toggle-play");
     expect(resolveShortcut(key("s"), "BODY")).toBe("split");

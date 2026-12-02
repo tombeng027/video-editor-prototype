@@ -12,7 +12,8 @@ export function saveLabel(status: SaveStatus): string {
 }
 
 export function timelineHasClips(project: Project): boolean {
-  return project.tracks.some((t) => t.kind !== "audio" && t.clips.length > 0);
+  return project.tracks.some((t) => t.kind !== "audio" && t.clips.length > 0) ||
+    project.textTracks.some((track) => track.visible && track.clips.length > 0);
 }
 
 export function exportDisabledReason(project: Project, offline: ReadonlySet<string>): string | null {

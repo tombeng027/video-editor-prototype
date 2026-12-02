@@ -1,12 +1,70 @@
-import type { Asset, Command, Project } from "@ve/schema";
-import { assetDurationInProjectFrames, clipEnd } from "@ve/timeline-core";
+import type { Asset, Clip, Command, Project, TrackKind } from "@ve/schema";
+import { assetDurationInProjectFrames, clipDuration, clipEnd } from "@ve/timeline-core";
 import { activeClipAt } from "./playback.js";
 
 export type IdFactory = (prefix: string) => string;
 
 export const randomId: IdFactory = (prefix) => `${prefix}_${crypto.randomUUID()}`;
 
-export type Plan = { ok: true; commands: Command[]; clipId?: string } | { ok: false; message: string };
+export type Plan = { ok: true; commands: Command[]; clipId?: string; selectClipId?: string } | { ok: false; message: string };
+
+export type CopiedClip = {
+  projectId: string;
+  trackId: string;
+  trackKind: TrackKind;
+  fps: Project["settings"]["fps"];
+  clip: Clip;
+};
+
+export function copyTimelineClip(project: Project, clipId: string | null):
+  { ok: true; copied: CopiedClip } | { ok: false; message: string } {
+  const track = project.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === clipId));
+  const clip = track?.clips.find((candidate) => candidate.id === clipId);
+  if (!track || !clip) return { ok: false, message: "Select a timeline clip to copy." };
+  return { ok: true, copied: {
+    projectId: project.id, trackId: track.id, trackKind: track.kind,
+    fps: { ...project.settings.fps }, clip: structuredClone(clip),
+  } };
+}
+
+export function planPasteClip(
+  project: Project, copied: CopiedClip | null, frame: number, newTrack = false, newId: IdFactory = randomId,
+): Plan | { ok: false; message: string; conflict: true } {
+  if (!copied) return { ok: false, message: "Copy a timeline clip first." };
+  if (copied.projectId !== project.id) return { ok: false, message: "Copy a clip from the current project before pasting." };
+  if (copied.fps.num !== project.settings.fps.num || copied.fps.den !== project.settings.fps.den) {
+    return { ok: false, message: "The project frame rate changed. Copy the clip again before pasting." };
+  }
+  if (!Number.isSafeInteger(frame) || frame < 0 || !Number.isSafeInteger(frame + clipDuration(copied.clip))) {
+    return { ok: false, message: "The pasted clip would be outside the supported timeline range." };
+  }
+  const source = project.tracks.find((track) => track.id === copied.trackId);
+  if (!source || source.kind !== copied.trackKind) return { ok: false, message: "The original track is no longer available. Copy a clip from an existing track." };
+  if (source.locked) return { ok: false, message: "Unlock the original track before pasting." };
+  if (!project.assets.some((asset) => asset.id === copied.clip.assetId)) {
+    return { ok: false, message: "The copied clip's media was removed from this project. Import it and copy a clip again." };
+  }
+  const end = frame + clipDuration(copied.clip);
+  if (!newTrack && source.clips.some((clip) => clip.timelineStart < end && clipEnd(clip) > frame)) {
+    return { ok: false, conflict: true, message: "The copied clip would overlap another clip on its original track." };
+  }
+  const commands: Command[] = [];
+  let trackId = source.id;
+  if (newTrack) {
+    const order = project.tracks.reduce((max, track) => Math.max(max, track.order + 1), 0);
+    if (!Number.isSafeInteger(order)) return { ok: false, message: "Another track would exceed the supported track order." };
+    trackId = newId("track");
+    commands.push({ type: "AddTrack", track: {
+      id: trackId, kind: source.kind === "audio" ? "audio" : "overlay",
+      order, muted: source.muted, locked: false, clips: [],
+    } });
+  }
+  const clip = { ...structuredClone(copied.clip), id: newId("clip"), timelineStart: frame };
+  // A single-clip paste must not link the new copy to another existing clip.
+  delete clip.linkedClipId;
+  commands.push({ type: "AddClip", trackId, clip, ripple: false });
+  return { ok: true, commands, clipId: clip.id, selectClipId: clip.id };
+}
 
 /** Places media at the playhead on the selected compatible track or a compatible free track. */
 export function planAddToTimeline(
@@ -29,6 +87,9 @@ export function planAddToTimeline(
   let track = selectedTrackId
     ? project.tracks.find((candidate) => candidate.id === selectedTrackId)
     : project.tracks.filter(compatible).sort((a, b) => a.order - b.order).find(available);
+  if (selectedTrackId && project.textTracks.some((track) => track.id === selectedTrackId)) {
+    return { ok: false, message: "Text tracks accept text only. Select a compatible visual or audio track before adding media." };
+  }
   if (selectedTrackId && !track) return { ok: false, message: "The selected track no longer exists." };
   if (track && !compatible(track)) {
     return { ok: false, message: `This ${asset.kind} asset cannot be placed on the selected ${track.kind} track.` };

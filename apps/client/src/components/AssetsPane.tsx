@@ -79,6 +79,8 @@ export function AssetsPane({
   const pending = useRef(false);
   const attempt = useRef<string | null>(null);
   const generation = useRef(0);
+  const projectRef = useRef(project);
+  projectRef.current = project;
   const [typedPath, setTypedPath] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   type ImportProblem = { context: ErrorContext; detail: string; fileName?: string };
@@ -268,6 +270,14 @@ export function AssetsPane({
       showImportProblem(result.code, result.message, "status", "unconfirmed", result.diagnosticId);
       return;
     }
+    if (result.data.attemptId !== attemptId) {
+      setOperationPhase("unknown");
+      onSaveStatusChange?.("unknown");
+      showImportProblem("OPERATION_UNKNOWN",
+        "The engine returned status for a different import attempt. This import remains unconfirmed. Check status again or load the saved project for review.",
+        "status", "unconfirmed");
+      return;
+    }
     if (result.data.state === "pending") {
       onSaveStatusChange?.("saving");
       setOperationPhase("pending");
@@ -292,6 +302,7 @@ export function AssetsPane({
     if (!enabled || operationPhase !== "unknown" || !attempt.current) return;
     const owner = generation.current;
     const attemptId = attempt.current;
+    const projectAtStart = projectRef.current;
     setOperationPhase("refreshing");
     const result = await getProject(config);
     if (owner !== generation.current || !attemptId || attempt.current !== attemptId) return;
@@ -303,6 +314,13 @@ export function AssetsPane({
     if (result.data.project.id !== project.id || (projectFolder !== undefined && result.data.folder !== projectFolder)) {
       setOperationPhase("unknown");
       showImportProblem("PROJECT_CHANGED", "A different project is open; this asset list was not replaced.", "refresh", "unconfirmed");
+      return;
+    }
+    if (projectRef.current !== projectAtStart) {
+      setOperationPhase("unknown");
+      showImportProblem("PROJECT_CHANGED",
+        "The project changed while loading the saved asset list. Current edits were kept; load the asset list again to reconcile.",
+        "refresh", "unconfirmed");
       return;
     }
     onProject(result.data.project);

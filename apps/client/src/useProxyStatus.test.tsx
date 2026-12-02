@@ -65,6 +65,19 @@ describe("proxy status reconciliation", () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
+  it("reconciles each new proxy completion after a running state", async () => {
+    const onDone = vi.fn();
+    vi.mocked(api.getProxyStates).mockResolvedValueOnce({ ok: true, data: { proxies: [done] } });
+    render(<Fixture onDone={onDone} />);
+    await waitFor(() => expect(screen.getByLabelText("proxy state").textContent).toBe("done"));
+    expect(onDone).toHaveBeenCalledOnce();
+
+    act(() => FakeEventSource.latest.emit("proxy", new MessageEvent("proxy", { data: JSON.stringify(running) })));
+    act(() => FakeEventSource.latest.emit("proxy", new MessageEvent("proxy", { data: JSON.stringify(done) })));
+
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
   it("refreshes authoritative proxy states after EventSource reconnects", async () => {
     vi.mocked(api.getProxyStates)
       .mockResolvedValueOnce({ ok: true, data: { proxies: [running] } })

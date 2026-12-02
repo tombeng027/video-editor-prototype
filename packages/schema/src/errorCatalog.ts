@@ -68,6 +68,7 @@ const editDefinitions: readonly ErrorDefinition[] = [
     "Only a video clip with a sound track, whose audio has not already been split, can split its audio onto an audio track.",
     "Select a video clip that still plays its own sound. If its audio was already split, edit the clip on the audio track instead."),
   rejected("TRACK_LOCKED", "This track is locked", "Locked tracks cannot be edited.", "Unlock the track, then try the edit again."),
+  rejected("INVALID_TEXT", "This text edit is not valid", "Text needs nonblank content, supported typography and valid whole-frame timing.", "Check the text, font, size, color and duration, then apply again."),
   rejected("INVALID_SPEED", "This clip speed is not supported", "Video and audio clips support forward speeds from 0.25x to 4x. Still images stay at 1x.", "Choose a speed within that range.", ["clip-speed", "edit", "undo", "redo"]),
   rejected("INVALID_TRANSFORM", "These appearance values are not supported", "Appearance applies to visual clips only, with bounded position, zoom and opacity.", "Use position -1000 to 1000%, zoom 1 to 1000%, and opacity 0 to 100%."),
   rejected("INVALID_RANGE", "The clip would extend outside its valid range", "Source bounds or the resulting timeline position are invalid.", "Keep source In before Out and within the video source. Shorten the edit or choose another position."),
@@ -81,7 +82,7 @@ const editDefinitions: readonly ErrorDefinition[] = [
   rejected("INVALID_TRACK_NAME", "This track name is not valid", "Track names must contain 1 to 80 characters.", "Enter a shorter non-empty track name."),
   rejected("ASSET_IN_USE", "This media is still used on the timeline", "Removing it would leave clips without their source.", "Remove its timeline clips first, or keep the asset."),
   rejected("TRACK_NOT_EMPTY", "This track still contains clips", "Only empty tracks can be removed.", "Move or remove the clips before removing the track."),
-  rejected("PROJECT_NOT_EMPTY", "The frame rate cannot change yet", "A project's frame rate can only change while its timeline has no media clips or caption cues.", "Keep this frame rate or use an empty project."),
+  rejected("PROJECT_NOT_EMPTY", "The frame rate cannot change yet", "A project's frame rate can only change while its timeline has no media, text clips or caption cues.", "Keep this frame rate or use an empty project."),
   rejected("RELINK_INVALID_FILE", "This replacement file cannot be used", "The selected replacement is not a valid source file.", "Choose the original media file from an accessible location."),
   rejected("RELINK_MISMATCH", "This is not the expected source file", "The replacement does not match the imported media fingerprint.", "Locate the matching original file instead."),
   rejected("SAVE_FAILED", "Your last edit was not saved", "The engine confirmed that saving failed without applying this edit.", "Check free disk space and project-folder permissions, then use Retry edit."),
@@ -204,7 +205,7 @@ const previewDefinitions: readonly ErrorDefinition[] = [
     "Refresh preview status and relink offline media. Check file permissions before preparing again.", ["preview-prepare"]),
   previewDefinition("UNSUPPORTED", "This asset cannot be optimized as a video",
     "Optimized preview preparation requires a video asset with usable frame-rate information.",
-    "Select a video asset. Images and audio do not use video optimization.", ["preview-prepare"]),
+    "Choose a video asset with readable frame-rate information. Images and audio do not use video optimization.", ["preview-prepare"]),
   previewDefinition("PROJECT_CHANGED", "The project changed during preview work",
     "The engine's active project no longer matches this editor's preview request.",
     "Confirm the intended project before refreshing its status or preparing again.", previewOperations),
@@ -359,7 +360,7 @@ export function editErrorCopy(context: ErrorContext) {
   };
 }
 
-export const UnknownErrorRecordSchema = ErrorContextSchema.extend({
+export const LegacyUnknownErrorRecordSchema = ErrorContextSchema.extend({
   fingerprint: z.string().max(180),
   appVersion: z.string().regex(/^[A-Za-z0-9.+_-]{1,40}$/),
   firstSeen: z.iso.datetime(),
@@ -367,6 +368,22 @@ export const UnknownErrorRecordSchema = ErrorContextSchema.extend({
   count: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   task: z.literal("pending-catalog-update"),
 }).strict();
+export const UNKNOWN_ERROR_HISTORY_LIMIT = 5;
+export const UnknownErrorOccurrenceSchema = z.object({
+  occurrenceId: z.uuid(),
+  seenAt: z.iso.datetime(),
+  appVersion: LegacyUnknownErrorRecordSchema.shape.appVersion,
+  diagnosticId: z.uuid().optional(),
+}).strict();
+export const UnknownErrorRecordSchema = LegacyUnknownErrorRecordSchema.extend({
+  followUpId: z.uuid(),
+  occurrences: z.array(UnknownErrorOccurrenceSchema).max(UNKNOWN_ERROR_HISTORY_LIMIT),
+}).superRefine((record, ctx) => {
+  if (record.occurrences.length > record.count ||
+    new Set(record.occurrences.map((entry) => entry.occurrenceId)).size !== record.occurrences.length) {
+    ctx.addIssue({ code: "custom", message: "Invalid unknown-error occurrence history." });
+  }
+});
 export type UnknownErrorRecord = z.infer<typeof UnknownErrorRecordSchema>;
 export const UnknownErrorListSchema = z.object({
   records: z.array(UnknownErrorRecordSchema).max(100),

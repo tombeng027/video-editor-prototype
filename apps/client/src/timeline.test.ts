@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Asset, Project } from "@ve/schema";
+import type { Asset, Clip, Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock, type Scheduler } from "./clock.js";
 import { activeAudioClipsAt, activeClipAt, audioSourceSeconds, clampToProxy, needsSeek, proxyUrl, sourceSeconds, timelineDuration } from "./playback.js";
 import {
   planAddAudioTrack, planAddToTimeline, planAddVisualTrack, planDelete, planReorderAudioTrack, planSplitAudio,
   planRemoveAsset, planRemoveTrack, planReorderVisualTrack, planSetTrackMuted, planSplit, planTrim,
+  copyTimelineClip, planPasteClip,
 } from "./timelineOps.js";
 import { MIN_ZOOM, clampZoom, framesToPx, pxToFrame, rulerTicks, snapClipFrame } from "./timelineMath.js";
 
@@ -68,6 +69,87 @@ const apply = (project: Project, commands: Parameters<typeof applyCommands>[1]):
   if (!result.ok) throw new Error(result.error.message);
   return result.project;
 };
+
+describe("single-clip clipboard", () => {
+  const original: Clip = {
+    id: "original", assetId: asset.id, timelineStart: 0, sourceIn: 10, sourceOut: 70, speed: 2,
+    audioLinked: false, volume: 0.4,
+    transform: { x: 0.4, y: 0.6, scale: 1.5, opacity: 0.8 },
+    crop: { left: 0.1, right: 0.2, top: 0, bottom: 0.1 },
+    animations: { entrance: { id: "entrance.fade", version: 1, durationPercent: 20 } },
+    zoom: { version: 1, startPercent: 10, endPercent: 90, startScale: 1, endScale: 2 },
+  };
+  const fixture = (): Project => ({ ...base(), tracks: [{
+    id: "source", kind: "video", order: 0, muted: true, locked: false, clips: [structuredClone(original)],
+  }] });
+  const copy = (project: Project) => {
+    const result = copyTimelineClip(project, "original");
+    if (!result.ok) throw new Error(result.message);
+    return result.copied;
+  };
+
+  it("snapshots saved settings and pastes independent IDs at the exact frame without ripple", () => {
+    const project = fixture();
+    const copied = copy(project);
+    project.tracks[0]!.clips[0]!.transform!.scale = 2;
+    expect(copied.clip.transform?.scale).toBe(1.5);
+    copied.clip.linkedClipId = "an-old-link";
+    const newId = ids();
+    const plan = planPasteClip(project, copied, 30, false, newId);
+    if (!plan.ok) throw new Error(plan.message);
+    expect(plan.commands).toEqual([{ type: "AddClip", trackId: "source", ripple: false,
+      clip: { ...original, id: plan.clipId, timelineStart: 30 } }]);
+    const pasted = apply(project, plan.commands);
+    expect(pasted.tracks[0]!.clips[0]).toEqual(project.tracks[0]!.clips[0]);
+    expect(pasted.assets).toEqual(project.assets);
+    const again = planPasteClip(pasted, copied, 60, false, newId);
+    if (!again.ok) throw new Error(again.message);
+    expect(again.clipId).not.toBe(plan.clipId);
+    expect(apply(pasted, again.commands).tracks[0]!.clips).toHaveLength(3);
+  });
+
+  it.each(["video", "image", "audio"] as const)("offers a conflict without edits, then atomically pastes %s on a new compatible track", (kind) => {
+    const project = fixture();
+    project.assets = [{ ...asset, kind, ...(kind === "image" ? { fps: null, hasAudio: false } : {}) }];
+    project.tracks[0]!.kind = kind === "audio" ? "audio" : "video";
+    project.tracks[0]!.clips = [{ id: "original", assetId: asset.id, timelineStart: 0,
+      sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true }];
+    const before = structuredClone(project);
+    const copied = copy(project);
+    expect(planPasteClip(project, copied, 15)).toMatchObject({ ok: false, conflict: true });
+    expect(project).toEqual(before);
+    const plan = planPasteClip(project, copied, 15, true, ids());
+    if (!plan.ok) throw new Error(plan.message);
+    expect(plan.commands[0]).toMatchObject({ type: "AddTrack", track: {
+      kind: kind === "audio" ? "audio" : "overlay", muted: true, locked: false,
+    } });
+    const applied = applyCommands(project, plan.commands);
+    if (!applied.ok) throw new Error(applied.error.message);
+    expect(applied.project.tracks[0]).toEqual(project.tracks[0]);
+    expect(applied.project.tracks[1]!.clips[0]!.timelineStart).toBe(15);
+    const undone = applyCommands(applied.project, applied.inverse);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(undone.project.tracks).toEqual(before.tracks);
+    expect(apply(undone.project, undone.inverse).tracks).toEqual(applied.project.tracks);
+  });
+
+  it("rejects stale project/media/track/frame-rate context, locks and invalid frame bounds", () => {
+    const project = fixture();
+    const copied = copy(project);
+    expect(planPasteClip({ ...project, id: "other" }, copied, 60)).toMatchObject({ ok: false });
+    expect(planPasteClip({ ...project, assets: [] }, copied, 60)).toMatchObject({ ok: false });
+    expect(planPasteClip({ ...project, tracks: [] }, copied, 60)).toMatchObject({ ok: false });
+    expect(planPasteClip({ ...project, settings: { ...project.settings, fps: { num: 60, den: 1 } } }, copied, 60))
+      .toMatchObject({ ok: false });
+    project.tracks[0]!.locked = true;
+    expect(planPasteClip(project, copied, 60, true)).toMatchObject({ ok: false, message: "Unlock the original track before pasting." });
+    project.tracks[0]!.locked = false;
+    for (const frame of [-1, 0.5, Number.MAX_SAFE_INTEGER]) {
+      expect(planPasteClip(project, copied, frame)).toMatchObject({ ok: false });
+    }
+    expect(planPasteClip(project, null, 60)).toMatchObject({ ok: false });
+  });
+});
 
 describe("planAddToTimeline", () => {
   it("creates a track and places the clip at the playhead", () => {

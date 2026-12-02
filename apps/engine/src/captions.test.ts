@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEmptyProject } from "@ve/timeline-core";
+import { SCHEMA_VERSION, type TextClip } from "@ve/schema";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { BACKUP_FILE, PROJECT_FILE, createProjectFolder, readProject, writeProject } from "./projectStore.js";
@@ -19,16 +20,55 @@ const legacy = () => {
 };
 
 describe("caption persistence and compatibility", () => {
-  it("migrates v1 in memory only, saves v2 on edit and keeps the original v1 backup", async () => {
+  it.each([3, 4, 5])("migrates v%s text without rewriting and persists effects/formatting/background with its original backup", async (version) => {
+    const project = sample();
+    const clip: TextClip = { id: "text", timelineStart: 0, durationFrames: 30, text: "Hello world", width: 0.8,
+      style: { fontFamily: "Arial", fontSize: 32, color: "#ffffff", bold: false, italic: false, align: "center" },
+      transform: { x: 0.5, y: 0.5, scale: 1, opacity: 1 } };
+    project.textTracks = [{ id: "titles", name: "Titles", order: 0, visible: true, locked: false, clips: [clip] }];
+    if (version >= 4) clip.runs = [{ text: "Hello", bold: true, italic: false }, { text: " world", bold: false, italic: true }];
+    const old = JSON.stringify({ ...project, schemaVersion: version });
+    await writeFile(path.join(tmp, PROJECT_FILE), old);
+    const opened = await readProject(tmp);
+    expect(opened.migratedFromVersion).toBe(version);
+    expect(opened.project.textTracks).toEqual(project.textTracks);
+    expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe(old);
+    opened.project.textTracks[0]!.clips[0]!.runs = [
+      { text: "Hello", bold: true, italic: false }, { text: " world", bold: false, italic: true },
+    ];
+    opened.project.textTracks[0]!.clips[0]!.style.outline = { color: "#123456", width: 3 };
+    opened.project.textTracks[0]!.clips[0]!.style.shadow = { color: "#654321", opacity: 0.4, blur: 8, offsetX: -12, offsetY: 7 };
+    opened.project.textTracks[0]!.clips[0]!.style.background = { color: "#102030", opacity: 0.65, padding: 8 };
+    await writeProject(tmp, opened.project);
+    expect((await readProject(tmp)).project).toEqual(opened.project);
+    expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
+  });
+  it("migrates v2 captions without rewriting on open, then persists text and retains the original backup", async () => {
+    const old = JSON.stringify({ ...legacy(), schemaVersion: 2, captionCues: [cue] });
+    await writeFile(path.join(tmp, PROJECT_FILE), old);
+    const opened = await readProject(tmp);
+    expect(opened.migratedFromVersion).toBe(2);
+    expect(opened.project.captionCues).toEqual([cue]);
+    expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe(old);
+    opened.project.textTracks = [{ id: "titles", name: "Titles", order: 0, visible: true, locked: false, clips: [{
+      id: "text", timelineStart: 0, durationFrames: 60, text: "Editable text", width: 0.8,
+      style: { fontFamily: "Georgia", fontSize: 32, color: "#ff0000", bold: true, italic: true, align: "left" },
+      transform: { x: 0.3, y: 0.4, scale: 1.2, opacity: 0.8 },
+    }] }];
+    await writeProject(tmp, opened.project);
+    expect((await readProject(tmp)).project).toEqual(opened.project);
+    expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
+  });
+  it("migrates v1 in memory only, saves the current format on edit and keeps the original v1 backup", async () => {
     const old = JSON.stringify(legacy());
     await writeFile(path.join(tmp, PROJECT_FILE), old);
     const opened = await readProject(tmp);
     expect(opened.recoveredFromBackup).toBe(false);
-    expect(opened.project).toMatchObject({ schemaVersion: 2, captionCues: [] });
+    expect(opened.project).toMatchObject({ schemaVersion: SCHEMA_VERSION, captionCues: [], textTracks: [] });
     expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe(old);
     opened.project.captionCues = [cue];
     await writeProject(tmp, opened.project);
-    expect(JSON.parse(await readFile(path.join(tmp, PROJECT_FILE), "utf8"))).toMatchObject({ schemaVersion: 2, captionCues: [cue] });
+    expect(JSON.parse(await readFile(path.join(tmp, PROJECT_FILE), "utf8"))).toMatchObject({ schemaVersion: SCHEMA_VERSION, captionCues: [cue] });
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
     expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
   });
@@ -36,7 +76,7 @@ describe("caption persistence and compatibility", () => {
     const old = JSON.stringify(legacy());
     await writeFile(path.join(tmp, PROJECT_FILE), "{broken");
     await writeFile(path.join(tmp, BACKUP_FILE), old);
-    expect(await readProject(tmp)).toMatchObject({ recoveredFromBackup: true, project: { schemaVersion: 2, captionCues: [] } });
+    expect(await readProject(tmp)).toMatchObject({ recoveredFromBackup: true, project: { schemaVersion: SCHEMA_VERSION, captionCues: [] } });
     expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe("{broken");
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
   });
@@ -51,7 +91,7 @@ describe("caption persistence and compatibility", () => {
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(backup);
   });
   it("rejects unsupported backups instead of treating them as corrupt data", async () => {
-    await writeFile(path.join(tmp, BACKUP_FILE), JSON.stringify({ ...sample(), schemaVersion: 3 }));
+    await writeFile(path.join(tmp, BACKUP_FILE), JSON.stringify({ ...sample(), schemaVersion: SCHEMA_VERSION + 1 }));
     await expect(readProject(tmp)).rejects.toMatchObject({ code: "UNSUPPORTED_PROJECT_VERSION" });
   });
   it("uses relational validation on load and refuses to replace good files with overlapping cues", async () => {
@@ -113,7 +153,7 @@ describe("caption persistence and compatibility", () => {
     } finally { await app.close(); }
   });
   it("returns an explicit unsupported-version rejection on open, leaving files unchanged", async () => {
-    const future = JSON.stringify({ ...sample(), schemaVersion: 3 });
+    const future = JSON.stringify({ ...sample(), schemaVersion: SCHEMA_VERSION + 1 });
     await writeFile(path.join(tmp, PROJECT_FILE), future);
     const app = await buildApp(loadConfig({ ENGINE_DATA_DIR: path.join(tmp, "engine"), ENGINE_TOKEN: "secret" }));
     try {

@@ -2,9 +2,16 @@ import { z } from "zod";
 import { ClipAnimationsSchema } from "./animations.js";
 import { ClipZoomSchema } from "./zoom.js";
 import { CaptionCueSchema } from "./captions.js";
-import { AssetSchema, CanvasSizeSchema, ClipCropSchema, ClipSchema, ClipSpeedSchema, ClipVolumeSchema, RationalSchema, TrackNameSchema, TrackSchema, TransformSchema } from "./project.js";
+import { AssetSchema, CanvasSizeSchema, ClipCropSchema, ClipSchema, ClipSpeedSchema, ClipVolumeSchema, RationalSchema, TextClipSchema, TextTrackSchema, TrackNameSchema, TrackSchema, TransformSchema } from "./project.js";
 
 export const CommandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("AddTextTrack"), track: TextTrackSchema, index: z.number().int().nonnegative().optional() }),
+  z.object({ type: z.literal("RemoveTextTrack"), trackId: z.string() }),
+  z.object({ type: z.literal("UpdateTextTrack"), trackId: z.string(), name: TrackNameSchema.optional(), visible: z.boolean().optional(), locked: z.boolean().optional() }),
+  z.object({ type: z.literal("SwapTextTrackOrder"), firstTrackId: z.string(), secondTrackId: z.string() }),
+  z.object({ type: z.literal("AddTextClip"), trackId: z.string(), clip: TextClipSchema, index: z.number().int().nonnegative().optional() }),
+  z.object({ type: z.literal("SetTextClip"), trackId: z.string(), clip: TextClipSchema, index: z.number().int().nonnegative().optional() }),
+  z.object({ type: z.literal("RemoveTextClip"), clipId: z.string() }),
   z.object({ type: z.literal("AddCaptionCue"), cue: CaptionCueSchema, index: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("SetCaptionCue"), cue: CaptionCueSchema }),
   z.object({ type: z.literal("RemoveCaptionCue"), cueId: z.string().min(1) }),
@@ -50,6 +57,9 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("SplitAudio"), clipId: z.string(), audioClipId: z.string(), trackId: z.string() }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
+const TEXT_COMMAND_TYPES = ["AddTextTrack", "RemoveTextTrack", "UpdateTextTrack", "SwapTextTrackOrder", "AddTextClip", "SetTextClip", "RemoveTextClip"] as const;
+export type TextCommand = Extract<Command, { type: typeof TEXT_COMMAND_TYPES[number] }>;
+export const isTextCommand = (command: Command): command is TextCommand => TEXT_COMMAND_TYPES.some((type) => type === command.type);
 
 export const COMMAND_ERROR_CODES = [
   "DUPLICATE_ID",
@@ -63,6 +73,7 @@ export const COMMAND_ERROR_CODES = [
   "INVALID_TRANSFORM",
   "INVALID_CROP",
   "INVALID_CAPTION",
+  "INVALID_TEXT",
   "INVALID_CANVAS_SIZE",
   "INVALID_SPEED",
   "INVALID_ANIMATION",

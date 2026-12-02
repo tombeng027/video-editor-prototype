@@ -3,11 +3,14 @@ import { ANIMATION_CATALOG, EDIT_ERROR_DEFINITIONS, OPERATION_LABELS } from "@ve
 import type { HealthResult } from "../engine.js";
 import { APP_VERSION, CREDIT_NAME, FEATURE_GROUPS, HELP_GUIDES, OPEN_SOURCE_CREDITS, SUPPORT_LINKS } from "../helpContent.js";
 import { Modal } from "./Modal.js";
+import { useDeveloperTools } from "../useDeveloperTools.js";
+import { ProblemReportPanel } from "./ProblemReportPanel.js";
 
-const TABS = ["About", "How to use", "Current features", "Animation catalog", "Errors & troubleshooting"] as const;
+const TABS = ["About", "How to use", "Current features", "Animation catalog", "Errors & troubleshooting", "Report a problem"] as const;
 type Tab = typeof TABS[number];
 
 export function HelpDialog({ health, onClose }: { health: HealthResult | null; onClose: () => void }) {
+  const developerTools = useDeveloperTools();
   const [tab, setTab] = useState<Tab>("About");
   const [query, setQuery] = useState("");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -32,6 +35,7 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
           }}>{name}</button>)}
       </div>
       <section id="help-panel" role="tabpanel" aria-labelledby={`help-tab-${TABS.indexOf(tab)}`} tabIndex={0} className="help-panel">
+        {tab === "Report a problem" && <ProblemReportPanel health={health} />}
         {tab === "About" && <>
           <h2>Video Editor Prototype</h2>
           <p>Client version: {APP_VERSION}. Development prototype.</p>
@@ -65,6 +69,16 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
           <p>This shared built-in catalog can grow. Custom animation editing and neighboring crossfades are future features, not available controls.</p>
         </>}
         {tab === "Errors & troubleshooting" && <>
+          <h2>Developer tools</h2>
+          <button type="button" role="switch" aria-checked={developerTools.enabled}
+            className="developer-tools-switch" onClick={() => developerTools.setEnabled(!developerTools.enabled)}>
+            <span className="switch-track" aria-hidden="true" />
+            <span>Show developer tools</span>
+            <strong aria-hidden="true">{developerTools.enabled ? "On" : "Off"}</strong>
+          </button>
+          <p>For maintainers and contributors. Shows the local follow-up inbox in the editor; historical reports do not necessarily indicate a current problem. Hidden by default and remembered on this browser profile.</p>
+          <p>Hiding tools does not stop local error recording, hide normal error messages or change recovery actions. No reports are sent automatically.</p>
+          {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
           <h2>Edit/save, import, preview and export error catalog</h2>
           <p>Match the code, operation and outcome in Error details. For imports, a file failure does not mean other selected files failed. A code alone never proves whether an operation completed.</p>
           <label>Search errors<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Code, cause or next step" /></label>
@@ -82,7 +96,7 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
           <p>For imports, use Check import result; if the receipt is unavailable, Load Assets for review and check which files are already present before continuing. Retry only failed or missing files.</p>
           <p>Preview problems do not mean a timeline edit failed. Refresh preview status, relink offline originals or explicitly retry playback as directed. Check job status before repeating preparation or cancellation; optimization is optional for supported originals.</p>
           <p>For export, use Check export status after a lost start response, or Retry status check after progress updates fail. A cancellation acknowledgement is not completion: wait for confirmed cleanup. Leftover files from failed cleanup are not verified exports.</p>
-          <p>Development follow-ups are separate from normal help: expand Development: unknown-error follow-ups in the editor to load sanitized local task reports. Generic engine/FFmpeg failures still need investigation; a catalog is not proof every root cause is fixed.</p>
+          <p>To inspect local reports, enable Show developer tools above, close Help, then expand Developer diagnostics and follow-ups in the editor and choose Load local follow-ups. This is developer information, not a list of confirmed current bugs. Generic engine/FFmpeg failures still need investigation; a catalog is not proof every root cause is fixed.</p>
         </>}
       </section>
     </div>

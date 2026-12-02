@@ -2,11 +2,23 @@ import metadata from "../package.json";
 
 export const APP_VERSION = metadata.version;
 export const CREDIT_NAME = "Tombeng027";
+export const FEEDBACK_URL = "https://github.com/tombeng027/video-editor-prototype/issues";
 export const SUPPORT_LINKS = [
+  { label: "Report an ordinary bug: GitHub Issues", url: FEEDBACK_URL },
   { label: "GitHub: tombeng027 (follow, star and send feedback)", url: "https://github.com/tombeng027" },
 ] as const;
 export const OPEN_SOURCE_CREDITS = ["React", "Vite", "Electron", "Fastify", "Lucide icons", "FFmpeg"] as const;
 export const HELP_GUIDES = [
+  { title: "Run the Windows ZIP local preview", steps: [
+    "The current packaged build is a local preview, not approved for public distribution. Read its READ-ME-FIRST.txt, extract the entire ZIP, then run VideoEditorAlpha.exe. Keep the adjacent files and resources folder; do not run it inside the ZIP or copy only the executable.",
+    "The packaged preview includes FFmpeg and ffprobe. It does not need separate Node, pnpm, Python or Ollama installations for manual editing. Source-development setup is different. Unsigned builds may trigger Windows warnings; do not run untrusted downloads.",
+    "Updates are manual. Close the app fully, extract a newer compatible build into a separate folder and open it there. The alpha profile stays separate from the application folder. Back up important projects and check format compatibility before changing builds.",
+  ] },
+  { title: "Understand local app profiles", steps: [
+    "Production/alpha mode keeps a separate persistent profile from source-development mode. Manual reports, developer-tools preferences, recent projects and automatic follow-ups are not automatically copied or synchronized between them.",
+    "Moving the alpha application or updating it keeps the same alpha profile. Deleting the extracted application alone does not delete that profile. Clearing profile storage removes saved manual reports and preferences.",
+    "Project folders and media stay where you saved them and can be opened from either mode, subject to project-format compatibility. Use copies for testing; older app builds may not safely open newer project formats.",
+  ] },
   { title: "Start a project and import media", steps: [
     "Create a project with a frame rate and canvas size, or open an existing project folder.",
     "Import video, audio or still images in Assets. Reference mode uses the original file in place; copy mode copies it into the project and may take longer.",
@@ -28,12 +40,37 @@ export const HELP_GUIDES = [
     "Afterwards the two clips are independent: move, trim, mute or delete the audio clip without affecting the video. Hover a split video clip to see 'sound on audio track'.",
     "Export uses the audio-track copy and silences the original video's sound, matching Preview.",
   ] },
+  { title: "Copy and paste a timeline clip", steps: [
+    "Select one clip and press Ctrl+C (Command+C on Mac), use Copy clip in the toolbar, or right-click the clip and choose Copy clip. Move the playhead, then use Ctrl+V / Command+V, Paste clip or right-click > Paste at playhead. Right-clicking does not move the playhead.",
+    "Paste uses the original track, not whichever row is selected. It creates a new clip at the playhead with the saved trim, speed, volume, appearance, crop, animations and zoom captured when copied. Media is shared, not duplicated; unsaved drafts are not copied. A split video's copy stays silent; its separate audio clip is not copied with it.",
+    "If the copy would overlap another clip, choose Cancel or Paste on a new track. Nothing shifts or gets overwritten. A new visual track can cover other pictures and its sound can play alongside other clips; the new track inherits the original track's mute setting.",
+    "The pasted clip becomes selected without moving the playhead. Paste, including a new track when needed, is one Undo/Redo step. Unlock the original track before pasting. Resolve pending edits/imports first.",
+    "The internal clipboard holds one clip for this open project only and clears when leaving it. It does not use the system clipboard or support multiple clips, cross-project paste or ripple paste. Text fields keep normal copy/paste.",
+  ] },
+  { title: "Add editable text tracks", steps: [
+    "Choose Add text track, then + Text on that row to create a three-second text clip at the playhead. Text tracks always sit above video/images; their up/down buttons reorder only Text tracks. Use the row controls to rename, show/hide, lock or remove an empty track.",
+    "Select a text clip. Text properties edits multiline content, one of the common system fonts, size, color, bold/italic and alignment. Valid drafts appear in Preview; Apply text saves one Undo step, and Cancel text changes restores the saved version. Exact start/duration frames, destination Text track, center, scale, opacity and box width are also available.",
+    "Drag the text in Preview to position it; drag its corner handle horizontally to resize proportionally. Drag a timeline text block to move it, including to another unlocked Text row, or drag an edge to trim. Text clips on one row cannot overlap: a rejected edit leaves all clips unchanged and never ripples neighbors. Escape/pointer cancellation discards an unfinished drag.",
+    "Double-click an unlocked Preview textbox to type directly at a blinking caret. Enter adds a line; Ctrl+Enter (or Command+Enter) or clicking outside saves one Undo step, and Escape discards the edit. Invalid text stays editable with guidance. While typing, selection and copy/paste/Undo keys belong to the textbox, and Properties editing is temporarily disabled. Seeking outside the clip or changing/locking the project cancels an unfinished inline edit.",
+    "Highlight words in the canvas editor or Properties text editor, then use its Bold/Italic buttons (or Ctrl+B/Ctrl+I). With no highlighted text, these toggle the style for what you type next. Select all text first to format the entire object. Mixed selections have a dashed button state. Text paste retains supported bold/italic only; font, size, color and alignment still apply to the entire object. Properties formatting remains a draft until Apply; inline formatting saves with its text edit.",
+    "In Text properties, enable Background for a content-fitted rectangular box behind each text line, with color, opacity (0-1) and padding (0-80 project pixels). It wraps each line, not the whole Text box width. Outline has color/width controls; Shadow has color, opacity, blur and signed offsets. Preview updates drafts; Apply saves one Undo step and Cancel restores saved settings.",
+    "Split, Delete, Copy clip and Paste clip also work on selected Text clips. Copy captures saved settings, not unsaved drafts. An overlap offers Cancel or a new Text track with the original visibility; a new-track paste is one Undo/Redo step and does not move media.",
+    "Visible saved Text clips export by default, including content-fitted text backgrounds, outlines/shadows and text-only projects over black. They are separate from SRT subtitles and are not included in Export SRT. Burn in captions controls only the subtitle lane, drawn above Text layers. Native font fallback, wrapping and effect edges/blur may differ slightly; review a short export. Text animations are not included yet.",
+    "New saves use project format 6, including formatted words and optional text effects/backgrounds. Older format-1/2/3/4/5 projects migrate in memory without rewriting on open. Keep a separate copy before saving; do not reopen new saves in older app builds.",
+  ] },
   { title: "Write manual captions", steps: [
     "Expand captions below the timeline. The thin collapsed strip shows cue density; the expanded lane shares the timeline zoom, horizontal scroll and playhead. Expanding makes room in the resizable timeline area.",
     "Move to an empty gap and choose New caption at playhead. Enter plain text and whole project-frame start/end values (end is exclusive), then Add caption. Selecting a cue in the lane or text list pauses and seeks to it without changing your media selection.",
     "Edit text/timing, then Apply caption; Cancel draft discards unsaved changes. Cues cannot overlap; adjacent cues are allowed. Drag a saved block to move it or either edge to retime it; release saves one Undo step, and Escape/pointer cancellation discards the gesture. Apply or cancel text drafts before dragging.",
     "Split caption uses the playhead inside the selected cue and keeps its text on both halves for editing. Merge with next joins the next chronological cue, including any gap, with a newline between texts. Each split/merge/delete is one confirmed Undo step.",
-    "Saved cues draw in Preview as bottom-centered white multiline subtitles. Editor playback includes cues after the media ends, but captions are Preview-only for now: exports remain media-only and do not extend to later cues. SRT, burned-in output, styling controls and speech generation come later.",
+    "Saved cues draw in Preview as bottom-centered white multiline subtitles. Editor playback includes cues after the media ends. Enable Burn in captions in Export to render them into the video, including later cues over black. Styling controls and speech generation come later.",
+  ] },
+  { title: "Import, export and burn in captions", steps: [
+    "Expand captions and apply or cancel any text draft. Import SRT accepts UTF-8 files up to 2 MiB. The whole file is validated before any edit: invalid, overlapping or collapsed cues reject the import without changing existing captions. Times round to the nearest project frame; markup remains literal text.",
+    "If captions already exist, confirm Replace captions or Cancel. Replacement is one Undo/Redo step and never moves or changes media clips. Importing into an empty caption lane adds the validated cues directly. Reimport if the project changes while reading or confirming.",
+    "Export SRT downloads a separate numbered subtitle text file from saved cues, without changing the project. Check your downloads; requesting a download is not proof the file was saved. SRT uses millisecond times, so extreme frame rates may not round-trip every frame. Blank lines inside a cue cannot be preserved in SRT; edit them before exporting.",
+    "Video Export has an optional Burn in captions checkbox, off by default. When on, saved plain captions are permanently drawn into the MP4 above Text layers. Later cues extend video over black with silence after media/text ends; the subtitle lane alone still needs media or a visible Text clip before video export is available. When off, video export includes media and visible Text clips without SRT subtitles.",
+    "Burn-in uses white, bottom-centered multiline text and a dark shadow like Preview. Native font fallback and wrapping can differ slightly; review a short export for your language and canvas shape. Custom FFmpeg installations need the ass subtitle filter. No AI, automatic transcription or new style controls are included.",
   ] },
   { title: "Adjust clip properties and speed", steps: [
     "Select a timeline clip to open its Properties beside Preview. Hide Assistant or resize the panes if you need more space.",
@@ -43,11 +80,26 @@ export const HELP_GUIDES = [
     "Slow-motion splits sometimes cannot preserve whole source-frame timing. Move the playhead to a nearby frame when prompted.",
   ] },
   { title: "Save safely and recover an edit", steps: [
+    "Project format information names a project loaded from an older save format; it is not an edit failure. Dismiss migration notice hides it for this open session only, without saving or changing compatibility. Reopening a still-older-format project shows the notice again.",
     "Confirmed changes autosave. Wait for Autosaved; Save unconfirmed is not proof of success or failure.",
     "If confirmation is lost, use Check whether edit saved. Do not send the same edit again while its result is unknown.",
     "If the receipt cannot be recovered, Load saved project for review. Inspect your last edit, then explicitly continue editing. This clears session Undo/Redo history.",
     "Retry edit is only offered after a confirmed save failure. Check disk space and folder permissions first. Error details contains technical information.",
     "A recovered backup may omit recent edits. Review it before editing; the next successful edit repairs the main project file.",
+  ] },
+  { title: "Show developer follow-ups", steps: [
+    "Regular users can leave developer tools off. In Help > Errors & troubleshooting, enable Show developer tools, then close Help. The preference is remembered in this browser profile; it does not change a project.",
+    "Expand Developer diagnostics and follow-ups in the editor and choose Load local follow-ups. These are historical investigation reports for maintainers/contributors, not proof that a bug is still present. A failed load is not an empty inbox.",
+    "Select and copy the sanitized task report. Review what you share, add reproduction steps and expected/actual behavior, then manually paste it into this project's GitHub Issues, linked in Help > About. This does not send anything automatically.",
+    "Use the follow-up ID to reference a context group, not a confirmed root cause. Each of the latest five recorded occurrences has its own ID, time, engine app version and optional diagnostic reference. Older reports keep their totals without inventing lost history. Exact source builds are not supplied.",
+    "Turn Show developer tools off in Help to hide the section. Normal errors, recovery controls and local recording remain active; hiding does not resolve or delete reports. For a known error with confusing guidance, use Help > Report a problem. Stored fix references and synchronization are planned, not available yet.",
+  ] },
+  { title: "Create and share a manual problem report", steps: [
+    "Open Help > Report a problem from Projects or the editor. Developer tools and an engine connection are not required. Describe the issue with a title, steps to reproduce, expected behavior and actual behavior; description is optional.",
+    "Do not paste tokens, private paths, filenames, personal details, raw logs or media URLs. Your text is not automatically sanitized. Only client/available engine versions, time and a new manual report ID are added; unknown engine/build metadata stays unknown. No project data or attachments are collected.",
+    "Choose Save report locally. Saved locally - not sent means it stays in this app/browser profile; nobody has received it. Up to ten reports are kept, with no automatic eviction. Clearing profile storage removes them. Leaving the tab or closing Help discards unsaved drafts.",
+    "Choose View report to reopen a saved report. Review/redact the sharing text, select and copy it, then manually paste it into this project's GitHub Issues, linked in Help > About. Sharing-text edits are not saved and do not alter the original report. Support is volunteer and best-effort, with no guaranteed response time, fix deadline or commitment to implement requests.",
+    "To free a slot, choose Delete selected report and Confirm deletion, or Keep report to cancel. Deletion affects only that local report, not any shared copies, projects or automatic follow-ups. A manual report ID is separate from an automatic follow-up or external issue ID.",
   ] },
   { title: "Animate a visual clip", steps: [
     "Select a video or image clip and expand Animations in Properties. Choose one of five entrance and five exit presets, or None, then set lengths on the shared bar: the entrance handle grows from the left, the exit handle from the right, and they cannot cross. Where they meet, drag left to move the entrance or right to move the exit. Arrow keys, − / + and boxes give exact values. Browse Help's Animation catalog for definitions.",
@@ -114,9 +166,10 @@ export const FEATURE_GROUPS = [
     "Previous/Next frame transport buttons and Left/Right arrow shortcuts: pause and step one project frame without changing saved edits.",
     "MP4/H.264 export settings: selectable output fps including 60 and fractional rates, aspect-preserving resolution presets and three quality levels.",
     "Context-aware edit/save, import, preview and export help, partial-import summaries, and temporary local unknown-error development follow-ups.",
+    "Offline manual problem reports in Help: save up to ten in the local app/browser profile, review/redact/copy for manual sharing, and explicitly delete. No automatic uploads or synchronization.",
   ] },
   { title: "Limited / experimental", items: [
-    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed Preview styling. Media edits do not move cues. SRT/burned-in output, styling controls and auto-generation are not available yet. New saves use project schema v2; v1 projects load with an empty caption lane and a migration notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v2 work in older app builds.",
+    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available; subtitle styling controls and auto-generation are not. New saves use project schema v6; v1 projects load with an empty caption lane and a migration notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v6 work in older app builds.",
     "Crop trims edges in place without automatically refitting, enlarging or recentering the picture. Enter Crop to enable constraint choices; the menu radio dot and Properties status indicate the selected mode. Move/resize, Appearance and Fit controls are unavailable while Crop mode is active. Pixel rounding can slightly change the locked ratio. Extreme source/project ratios outside the crop limits cannot be locked.",
     "This is a development prototype, not a fully certified editor. Test important edits on copies and check short exports.",
     "Browser codec support, long-video responsiveness and audio drift vary. Preview is not sample-accurate or broad codec/color certification.",
@@ -127,7 +180,7 @@ export const FEATURE_GROUPS = [
     "Between-clip transitions, multiple zooms per clip and a custom entrance/exit animation editor.",
     "Free (non-proportional) resize, rotation and animated crop.",
     "Conversational Ollama assistant, confirmed AI action proposals and AI jump-cut candidates.",
-    "Reverse playback, speed ramps, automatic caption generation, SRT/burned-in captions and demand-driven preview segments.",
+    "Reverse playback, speed ramps, automatic caption generation, caption styling controls and demand-driven preview segments.",
     "Additional export codecs, hardware encoding, custom dimensions/bitrates and motion interpolation.",
   ] },
 ] as const;

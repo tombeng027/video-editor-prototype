@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, Scissors, SkipBack, SkipForward, Trash2 } from "lucide-react";
+import { Copy, ClipboardPaste, Pause, Play, Scissors, SkipBack, SkipForward, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
 import { TrackNameSchema, type ClipZoom, type Command, type Project } from "@ve/schema";
 import { applyCommand, assetDurationInProjectFrames, clipDuration, clipEnd, formatTimecode } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
@@ -8,6 +9,8 @@ import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, clampZoom, framesToPx, pxToFrame, rul
 import { useClockState, useClockTick } from "../useClock.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
 import { CaptionWorkspace } from "./CaptionWorkspace.js";
+import { resolveShortcut } from "../shortcuts.js";
+import { TextTimelineRows } from "./TextTimelineRows.js";
 
 type Props = {
   project: Project;
@@ -22,6 +25,9 @@ type Props = {
   onSplit: () => void;
   onDelete: () => void;
   onSplitAudio?: () => void;
+  onCopyClip?: (clipId: string) => void;
+  onPasteClip?: () => void;
+  hasCopiedClip?: boolean;
   onTrim: (clipId: string, sourceIn: number, sourceOut: number) => void;
   onMoveClip?: (clipId: string, timelineStart: number, trackId: string) => void;
   onAddVisualTrack: () => void;
@@ -35,6 +41,8 @@ type Props = {
   mutationsDisabled?: boolean;
   onCaptionCommands?: (commands: Command[]) => Promise<boolean>;
   onCaptionExpand?: () => void;
+  onTextCommands?: (commands: Command[]) => Promise<boolean>;
+  onAddTextTrack?: () => void;
   /** Unsaved Properties zoom for one clip; null means the draft removes the zoom. */
   zoomDraft?: { clipId: string; zoom: ClipZoom | null } | null;
 };
@@ -77,13 +85,14 @@ function Timecode({ clock, project }: { clock: PlayheadClock; project: Project }
 export function Timeline({
   project, clock, selectedClipId, selectedTrackId = null, offline, message, onSelect, onSelectTrack = () => undefined,
   onSplit, onDelete, onTrim, zoomDraft = null, onSplitAudio,
+  onCopyClip, onPasteClip, hasCopiedClip = false,
   onDropAsset,
   onMoveClip = () => undefined, onAddVisualTrack, onAddAudioTrack = () => undefined,
   onRemoveTrack = () => undefined,
   onRenameTrack = () => undefined, onLockTrack = () => undefined,
   onReorderVisualTrack, onReorderAudioTrack = () => undefined, onToggleTrackMuted = () => undefined,
   mutationsDisabled = false,
-  onCaptionCommands, onCaptionExpand,
+  onCaptionCommands, onCaptionExpand, onTextCommands, onAddTextTrack,
 }: Props) {
   const fps = project.settings.fps;
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -103,6 +112,33 @@ export function Timeline({
   const [trimDraftProject, setTrimDraftProject] = useState<Project | null>(null);
   const [snapGuideFrame, setSnapGuideFrame] = useState<number | null>(null);
   const [assetDropFrame, setAssetDropFrame] = useState<number | null>(null);
+  const [context, setContext] = useState<{ clipId: string | null; x: number; y: number } | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const closeContext = () => { setContext(null); scroller.current?.focus(); };
+  useEffect(() => { setContext(null); }, [project, mutationsDisabled]);
+  useEffect(() => {
+    if (!context) return;
+    (menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? menu.current)?.focus();
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) setContext(null);
+    };
+    const close = () => setContext(null);
+    document.addEventListener("pointerdown", dismiss);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [context]);
+  useLayoutEffect(() => {
+    if (!context || !menu.current) return;
+    const bounds = menu.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(context.x, window.innerWidth - bounds.width));
+    const y = Math.max(0, Math.min(context.y, window.innerHeight - bounds.height));
+    if (x !== context.x || y !== context.y) setContext({ ...context, x, y });
+  }, [context]);
 
   const duration = timelineDuration(project);
   const canSplitAudio = project.tracks.some((track) => track.kind !== "audio" && !track.locked && track.clips.some((clip) =>
@@ -390,12 +426,19 @@ export function Timeline({
         <span className="muted">/ {formatTimecode(duration, fps)}</span>
         <button onClick={onSplit} disabled={duration === 0 || mutationsDisabled} aria-label="Split" title="Split at playhead (S)"><Scissors size={16} aria-hidden="true" /></button>
         <button onClick={onDelete} disabled={!selectedClipId || mutationsDisabled} aria-label="Delete" title="Delete selected clip (Delete)"><Trash2 size={16} aria-hidden="true" /></button>
+        {onCopyClip && <button onClick={() => selectedClipId && onCopyClip(selectedClipId)}
+          disabled={!selectedClipId || mutationsDisabled} aria-label="Copy clip" title="Copy the selected clip (Ctrl+C)">
+          <Copy size={16} aria-hidden="true" /></button>}
+        {onPasteClip && <button onClick={onPasteClip} disabled={!hasCopiedClip || mutationsDisabled}
+          aria-label="Paste clip" title="Paste on the original track at the playhead (Ctrl+V)">
+          <ClipboardPaste size={16} aria-hidden="true" /></button>}
         {onSplitAudio && (
           <button onClick={onSplitAudio} disabled={!canSplitAudio || mutationsDisabled}
             title={canSplitAudio ? "Move the selected video clip's sound to an audio track" : "Select a video clip that still plays its own sound"}>Split audio</button>
         )}
         <button onClick={onAddVisualTrack} disabled={mutationsDisabled}>Add visual track</button>
         <button onClick={onAddAudioTrack} disabled={mutationsDisabled}>Add audio track</button>
+        {onAddTextTrack && <button onClick={onAddTextTrack} disabled={mutationsDisabled}>Add text track</button>}
         <label className="inline">
           Speed
           <select value={rate} onChange={(e) => clock.setRate(Number(e.target.value))} aria-label="Playback speed">
@@ -434,6 +477,18 @@ export function Timeline({
           className="tl-content"
           ref={content}
           style={{ width }}
+          onContextMenu={(event) => {
+            if (!onCopyClip && !onPasteClip) return;
+            const target = event.target as HTMLElement;
+            if (target.closest("input, textarea, select, [contenteditable=true]")) return;
+            event.preventDefault();
+            clock.pause();
+            const clipId = target.closest<HTMLElement>("[data-clip-id]")?.dataset.clipId ?? null;
+            const trackId = target.closest<HTMLElement>(".tl-lane")?.dataset.trackId;
+            if (clipId) onSelect(clipId);
+            if (trackId) onSelectTrack(trackId);
+            setContext({ clipId, x: event.clientX, y: event.clientY });
+          }}
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return;
             event.preventDefault();
@@ -540,7 +595,10 @@ export function Timeline({
               <span key={t.seconds} className="tl-tick" style={{ left: TRACK_LABEL_WIDTH + t.px }}>{t.label}</span>
             ))}
           </div>
-          {tracks.length === 0 && <p className="placeholder tl-empty">Add a clip from the Assets pane to start.</p>}
+          <TextTimelineRows project={project} clock={clock} zoom={zoom} labelWidth={TRACK_LABEL_WIDTH}
+            selectedClipId={selectedClipId} selectedTrackId={selectedTrackId} disabled={mutationsDisabled}
+            onSelect={onSelect} onSelectTrack={onSelectTrack} onCommands={onTextCommands} />
+          {tracks.length === 0 && project.textTracks.length === 0 && <p className="placeholder tl-empty">Add media or a text track to start.</p>}
           {laneTracks.map((track) => (
             <div
               key={track.id}
@@ -729,6 +787,40 @@ export function Timeline({
         labelWidth={TRACK_LABEL_WIDTH} scrollLeft={captionScrollLeft}
         onScroll={(delta) => { suspendFollow(); scrollTo(scrollLeft.current + delta); }}
         onCommands={onCaptionCommands} disabled={mutationsDisabled} onExpand={onCaptionExpand} />}
+      {context && createPortal(
+        <div ref={menu} className="asset-context-menu" role="menu" tabIndex={-1} aria-label="Timeline clip actions"
+          style={{ left: context.x, top: context.y }}
+          onContextMenu={(event) => event.preventDefault()}
+          onBlur={(event) => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setContext(null);
+          }}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Escape") { event.preventDefault(); closeContext(); return; }
+            const shortcut = resolveShortcut(event, (event.target as HTMLElement).tagName);
+            if (shortcut === "copy" || shortcut === "paste") {
+              event.preventDefault();
+              if (!event.repeat && !mutationsDisabled) {
+                if (shortcut === "copy" && context.clipId && onCopyClip) { closeContext(); onCopyClip(context.clipId); }
+                if (shortcut === "paste" && hasCopiedClip && onPasteClip) { closeContext(); onPasteClip(); }
+              }
+              return;
+            }
+            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+            if (!items.length) return;
+            const index = items.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+              : (index + (event.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+            items[next]?.focus();
+          }}>
+          <button role="menuitem" disabled={!context.clipId || !onCopyClip || mutationsDisabled}
+            onClick={() => { const id = context.clipId; closeContext(); if (id) onCopyClip?.(id); }}>Copy clip</button>
+          <button role="menuitem" disabled={!hasCopiedClip || !onPasteClip || mutationsDisabled}
+            onClick={() => { closeContext(); onPasteClip?.(); }}>Paste at playhead</button>
+        </div>, document.body,
+      )}
     </>
   );
 }

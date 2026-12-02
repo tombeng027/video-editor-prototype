@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { ClipAnimationsSchema } from "./animations.js";
 import { ClipZoomSchema } from "./zoom.js";
-import { CaptionCueSchema } from "./captions.js";
+import { CaptionCueSchema, hasUnsupportedCaptionControls } from "./captions.js";
 
-export const SCHEMA_VERSION = 2 as const;
+export const SCHEMA_VERSION = 6 as const;
 
 export const RationalSchema = z.object({
   num: z.number().int().positive(),
@@ -90,6 +90,47 @@ export const TrackSchema = z.object({
 });
 export type Track = z.infer<typeof TrackSchema>;
 
+export const TEXT_FONTS = ["Arial", "Georgia", "Times New Roman", "Courier New", "Verdana"] as const;
+const textColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const TextOutlineSchema = z.object({
+  color: textColor, width: z.number().min(0).max(40),
+});
+export type TextOutline = z.infer<typeof TextOutlineSchema>;
+export const TextShadowSchema = z.object({
+  color: textColor, opacity: z.number().min(0).max(1), blur: z.number().min(0).max(80),
+  offsetX: z.number().min(-200).max(200), offsetY: z.number().min(-200).max(200),
+});
+export type TextShadow = z.infer<typeof TextShadowSchema>;
+export const TextBackgroundSchema = z.object({
+  color: textColor, opacity: z.number().min(0).max(1), padding: z.number().min(0).max(80),
+});
+export type TextBackground = z.infer<typeof TextBackgroundSchema>;
+export const TextStyleSchema = z.object({
+  fontFamily: z.enum(TEXT_FONTS), fontSize: z.number().min(8).max(400),
+  color: textColor, bold: z.boolean(), italic: z.boolean(),
+  align: z.enum(["left", "center", "right"]),
+  outline: TextOutlineSchema.optional(), shadow: TextShadowSchema.optional(), background: TextBackgroundSchema.optional(),
+});
+export const TextRunSchema = z.object({
+  text: z.string().min(1).max(2000).refine((value) => !value.includes("\r") && !hasUnsupportedCaptionControls(value)),
+  bold: z.boolean(), italic: z.boolean(),
+});
+export type TextRun = z.infer<typeof TextRunSchema>;
+export const TextClipSchema = z.object({
+  id: z.string().min(1), timelineStart: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  durationFrames: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  text: z.string().max(2000).refine((value) => value.trim().length > 0 && !hasUnsupportedCaptionControls(value)),
+  style: TextStyleSchema, transform: TransformSchema, width: z.number().min(0.05).max(2),
+  runs: z.array(TextRunSchema).min(1).max(2000).optional(),
+}).refine((clip) => !clip.runs || clip.runs.map((run) => run.text).join("") === clip.text,
+  { message: "Formatted text runs must exactly match the text content.", path: ["runs"] });
+export type TextClip = z.infer<typeof TextClipSchema>;
+export const TextTrackSchema = z.object({
+  id: z.string().min(1), name: TrackNameSchema, order: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  visible: z.boolean(), locked: z.boolean(), clips: z.array(TextClipSchema),
+});
+export type TextTrack = z.infer<typeof TextTrackSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: z.string().min(1),
@@ -103,21 +144,42 @@ export const ProjectSchema = z.object({
   assets: z.array(AssetSchema),
   tracks: z.array(TrackSchema),
   captionCues: z.array(CaptionCueSchema),
+  textTracks: z.array(TextTrackSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
-const LegacyProjectSchema = ProjectSchema.omit({ captionCues: true }).extend({ schemaVersion: z.literal(1) });
+const LegacyProjectSchema = ProjectSchema.omit({ captionCues: true, textTracks: true }).extend({ schemaVersion: z.literal(1) });
+const Version2ProjectSchema = ProjectSchema.omit({ textTracks: true }).extend({ schemaVersion: z.literal(2) });
 
-/** Only saved-project loading migrates v1; API payloads must use the current schema. */
+/** Only saved-project loading migrates older versions; API payloads must use the current schema. */
 export function parseStoredProject(input: unknown):
   | { ok: true; project: Project; migrated: boolean }
   | { ok: false; code: "CORRUPT" | "UNSUPPORTED_PROJECT_VERSION"; message: string } {
   const version = z.object({ schemaVersion: z.number().int() }).safeParse(input);
   if (!version.success) return { ok: false, code: "CORRUPT", message: "Project schema version is missing or invalid." };
-  if (version.data.schemaVersion !== 1 && version.data.schemaVersion !== SCHEMA_VERSION) {
+  if (![1, 2, 3, 4, 5, SCHEMA_VERSION].includes(version.data.schemaVersion)) {
     return { ok: false, code: "UNSUPPORTED_PROJECT_VERSION", message: `Project schema version ${version.data.schemaVersion} is not supported. Use an app that supports this project version; no files were changed.` };
+  }
+  if (version.data.schemaVersion < 3 && typeof input === "object" && input !== null && "textTracks" in input) {
+    return { ok: false, code: "CORRUPT", message: "Older project versions cannot contain text tracks." };
+  }
+  if (version.data.schemaVersion === 3 || version.data.schemaVersion === 4 || version.data.schemaVersion === 5) {
+    const old = ProjectSchema.extend({ schemaVersion: z.union([z.literal(3), z.literal(4), z.literal(5)]) }).safeParse(input);
+    if (!old.success) return { ok: false, code: "CORRUPT", message: `Invalid project fields: ${old.error.issues[0]?.message}` };
+    if (old.data.textTracks.some((track) => track.clips.some((clip) =>
+      (old.data.schemaVersion === 3 && clip.runs !== undefined) ||
+      (old.data.schemaVersion < 5 && (clip.style.outline !== undefined || clip.style.shadow !== undefined)) ||
+      clip.style.background !== undefined))) {
+      return { ok: false, code: "CORRUPT", message: "Project data is newer than its declared version; formatted words require version 4, text effects require version 5 and text backgrounds require version 6." };
+    }
+    return { ok: true, migrated: true, project: { ...old.data, schemaVersion: SCHEMA_VERSION } };
+  }
+  if (version.data.schemaVersion === 2) {
+    const legacy = Version2ProjectSchema.safeParse(input);
+    if (!legacy.success) return { ok: false, code: "CORRUPT", message: `Invalid project fields: ${legacy.error.issues[0]?.message}` };
+    return { ok: true, migrated: true, project: { ...legacy.data, schemaVersion: SCHEMA_VERSION, textTracks: [] } };
   }
   if (version.data.schemaVersion === 1) {
     if (typeof input === "object" && input !== null && "captionCues" in input) {
@@ -125,7 +187,7 @@ export function parseStoredProject(input: unknown):
     }
     const legacy = LegacyProjectSchema.safeParse(input);
     if (!legacy.success) return { ok: false, code: "CORRUPT", message: `Invalid project fields: ${legacy.error.issues[0]?.message}` };
-    return { ok: true, migrated: true, project: { ...legacy.data, schemaVersion: SCHEMA_VERSION, captionCues: [] } };
+    return { ok: true, migrated: true, project: { ...legacy.data, schemaVersion: SCHEMA_VERSION, captionCues: [], textTracks: [] } };
   }
   const current = ProjectSchema.safeParse(input);
   return current.success ? { ok: true, migrated: false, project: current.data }

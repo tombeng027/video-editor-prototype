@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import path from "node:path";
 import { decodeEngineArg, encodeEngineArg } from "./engineArg.js";
 import {
   buildEngineLaunch,
@@ -26,7 +27,7 @@ describe("engine launch", () => {
       port: 4000,
       token: "t",
       clientUrl: "http://127.0.0.1:5173/some/path",
-      baseEnv: { KEEP: "1" },
+      baseEnv: { KEEP: "1", FFMPEG_PATH: "custom-ffmpeg", FFPROBE_PATH: "custom-ffprobe" },
     });
     expect(l.env).toMatchObject({
       KEEP: "1",
@@ -35,6 +36,8 @@ describe("engine launch", () => {
       ENGINE_TOKEN: "t",
       ENGINE_EXIT_WHEN_PARENT_GONE: "1",
       ENGINE_ALLOWED_ORIGINS: "http://127.0.0.1:5173",
+      FFMPEG_PATH: "custom-ffmpeg",
+      FFPROBE_PATH: "custom-ffprobe",
     });
     expect(l.args[0]).toBe("--import");
     expect(clientOrigin("http://localhost:5173/x")).toBe("http://localhost:5173");
@@ -45,6 +48,32 @@ describe("engine launch", () => {
     expect(decodeEngineArg(["x", encodeEngineArg(info)])).toEqual(info);
     expect(decodeEngineArg(["x"])).toBeUndefined();
     expect(decodeEngineArg(["--ve-engine=!!!"])).toBeUndefined();
+  });
+
+  it("launches compiled production code with isolated writable data and a stable UI origin", () => {
+    const engineDir = path.resolve("release", "engine");
+    const l = buildEngineLaunch({
+      engineDir,
+      execPath: "/electron",
+      port: 4001,
+      token: "production-token",
+      clientUrl: "ve-app://editor/",
+      baseEnv: { ENGINE_DATA_DIR: "development-data", PROJECTS_DIR: "source-projects", KEEP: "1",
+        FFMPEG_PATH: "untrusted-system-ffmpeg", FFPROBE_PATH: "untrusted-system-ffprobe" },
+      production: { dataDir: "alpha-data", projectsDir: "alpha-projects", mediaToolsDir: path.resolve("release", "media-tools") },
+    });
+    expect(l.args).toEqual([path.join(engineDir, "main.mjs")]);
+    expect(l.cwd).toBe(engineDir);
+    expect(l.env).toMatchObject({
+      KEEP: "1",
+      ENGINE_PORT: "4001",
+      ENGINE_TOKEN: "production-token",
+      ENGINE_ALLOWED_ORIGINS: "ve-app://editor",
+      ENGINE_DATA_DIR: "alpha-data",
+      PROJECTS_DIR: "alpha-projects",
+      FFMPEG_PATH: path.resolve("release", "media-tools", "ffmpeg.exe"),
+      FFPROBE_PATH: path.resolve("release", "media-tools", "ffprobe.exe"),
+    });
   });
 
   it("times out when the engine never answers", async () => {

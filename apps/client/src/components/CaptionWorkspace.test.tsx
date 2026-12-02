@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CaptionCue, Command, Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
@@ -18,7 +18,19 @@ const pointer = (type: string, clientX: number) => {
   Object.defineProperty(event, "pointerId", { value: 1 });
   return event;
 };
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+    close: { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); } },
+  });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const srtFile = (text: string) => {
+  const file = new File([text], "captions.srt", { type: "application/x-subrip" });
+  Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode(text).buffer });
+  return file;
+};
 
 function setup(initial = makeProject()) {
   const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
@@ -43,6 +55,76 @@ function setup(initial = makeProject()) {
 }
 
 describe("caption workspace", () => {
+  it("imports valid SRT directly into an empty lane without losing text to a read/draft race", async () => {
+    const { sent, expand } = setup(makeProject([]));
+    expand();
+    fireEvent.change(screen.getByLabelText("Import SRT file"), {
+      target: { files: [srtFile("1\n00:00:00,000 --> 00:00:01,000\nFirst imported caption")] },
+    });
+    await waitFor(() => expect(screen.getByText("1 cue")).toBeDefined());
+    expect(sent).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("validates SRT before confirmation, cancels safely and replaces captions with one reversible batch", async () => {
+    const { sent, expand } = setup();
+    expand();
+    const input = screen.getByLabelText("Import SRT file");
+    const file = srtFile("1\n00:00:00,000 --> 00:00:01,000\nImported <b>plain</b>");
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByRole("dialog", { name: "Replace captions" });
+    expect(sent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("2 cues")).toBeDefined();
+    fireEvent.change(input, { target: { files: [file] } });
+    await screen.findByRole("dialog", { name: "Replace captions" });
+    fireEvent.click(screen.getByRole("button", { name: "Replace captions" }));
+    await waitFor(() => expect(screen.getByText("1 cue")).toBeDefined());
+    expect(sent).toHaveBeenCalledOnce();
+    const commands = sent.mock.calls[0]![0];
+    expect(commands).toMatchObject([
+      { type: "RemoveCaptionCue", cueId: "one" }, { type: "RemoveCaptionCue", cueId: "two" },
+      { type: "AddCaptionCue", cue: { start: 0, end: 30, text: "Imported <b>plain</b>" } },
+    ]);
+    const applied = applyCommands(makeProject(), commands);
+    if (!applied.ok) throw new Error(applied.error.message);
+    const undone = applyCommands(applied.project, applied.inverse);
+    expect(undone.ok && undone.project.captionCues).toEqual(makeProject().captionCues);
+  });
+
+  it("rejects malformed or unreadable SRT without changing saved captions", async () => {
+    const { sent, expand } = setup();
+    expand();
+    fireEvent.change(screen.getByLabelText("Import SRT file"), { target: { files: [srtFile("1\ninvalid\nNo partial changes")] } });
+    expect((await screen.findByRole("alert")).textContent).toContain("timing");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(sent).not.toHaveBeenCalled();
+    const file = srtFile("");
+    Object.defineProperty(file, "size", { value: 3 * 1024 * 1024 });
+    fireEvent.change(screen.getByLabelText("Import SRT file"), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("2 MiB"));
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("downloads saved cues as SRT without sending project commands", async () => {
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => "blob:captions");
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const { sent, expand } = setup();
+    expand();
+    fireEvent.click(screen.getByRole("button", { name: "Export SRT" }));
+    expect(click).toHaveBeenCalledOnce();
+    const blob = createObjectURL.mock.calls[0]![0];
+    const text = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob);
+    });
+    expect(text).toContain("00:00:01,000 --> 00:00:03,000\r\nFirst caption");
+    expect(sent).not.toHaveBeenCalled();
+  });
+
   it("starts collapsed with density markers on the shared axis, expands and seeks independently of media selection", () => {
     const { container, clock, onExpand, onScroll, expand, select } = setup();
     expect(screen.queryByRole("form", { name: "Caption editor" })).toBeNull();

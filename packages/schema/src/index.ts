@@ -7,3 +7,4 @@ export * from "./animations.js";
 export * from "./zoom.js";
 export * from "./canvas.js";
 export * from "./captions.js";
+export * from "./text.js";

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CaptionCueSchema, captionCuesError } from "./captions.js";
-import { parseStoredProject, ProjectSchema, SCHEMA_VERSION } from "./project.js";
+import { parseStoredProject, ProjectSchema, SCHEMA_VERSION, TextClipSchema, type TextClip } from "./project.js";
+import { textRuns, withTextRuns } from "./text.js";
 import { CommandSchema } from "./commands.js";
 
 const cue = { id: "cue", start: 0, end: 30, text: "Hello\nworld!" };
@@ -41,10 +42,71 @@ describe("caption cue schema", () => {
 });
 
 describe("saved project migration", () => {
-  it("migrates only v1, without modifying its input or timestamps", () => {
+  const clip: TextClip = { id: "text", timelineStart: 0, durationFrames: 30, text: "Hello world", width: 0.8,
+    style: { fontFamily: "Arial", fontSize: 32, color: "#ffffff", bold: false, italic: false, align: "center" },
+    transform: { x: 0.5, y: 0.5, scale: 1, opacity: 1 } };
+  it("validates whole-text effects and rejects invalid colors, opacity, blur, widths and signed offsets", () => {
+    const outline = { color: "#123456", width: 4.5 };
+    const shadow = { color: "#654321", opacity: 0.5, blur: 12, offsetX: -200, offsetY: 200 };
+    const background = { color: "#102030", opacity: 0.65, padding: 8 };
+    const styled = { ...clip, style: { ...clip.style, outline, shadow, background } };
+    expect(TextClipSchema.parse(styled)).toEqual(styled);
+    for (const change of [
+      { outline: { ...outline, width: -1 } }, { outline: { ...outline, width: 41 } }, { outline: { ...outline, color: "red" } },
+      { shadow: { ...shadow, opacity: -0.1 } }, { shadow: { ...shadow, opacity: 1.1 } },
+      { shadow: { ...shadow, blur: 81 } }, { shadow: { ...shadow, offsetX: -201 } }, { shadow: { ...shadow, offsetY: 201 } },
+      { background: { ...background, color: "transparent" } }, { background: { ...background, opacity: 1.1 } },
+      { background: { ...background, padding: -1 } }, { background: { ...background, padding: 81 } },
+    ]) {
+      const bad = { ...styled, style: { ...styled.style, ...change } };
+      expect(TextClipSchema.safeParse(bad).success).toBe(false);
+      expect(CommandSchema.safeParse({ type: "SetTextClip", trackId: "titles", clip: bad }).success).toBe(false);
+    }
+    const old = { ...legacy, schemaVersion: 4, captionCues: [], textTracks: [
+      { id: "titles", name: "Titles", order: 0, visible: true, locked: false, clips: [clip] },
+    ] };
+    expect(parseStoredProject(old)).toMatchObject({ ok: true, migrated: true, project: { schemaVersion: SCHEMA_VERSION } });
+    expect(parseStoredProject({ ...old, textTracks: [{ ...old.textTracks[0], clips: [styled] }] }))
+      .toMatchObject({ ok: false, code: "CORRUPT" });
+    const oldFive = { ...legacy, schemaVersion: 5, captionCues: [], textTracks: old.textTracks };
+    expect(parseStoredProject(oldFive)).toMatchObject({ ok: true, migrated: true });
+    expect(parseStoredProject({ ...oldFive, textTracks: [{ ...oldFive.textTracks[0], clips: [styled] }] }))
+      .toMatchObject({ ok: false, code: "CORRUPT" });
+  });
+  it("round-trips validated bold/italic runs and rejects mismatched or unsupported formatted content", () => {
+    const formatted = withTextRuns(clip, [
+      { text: "Hello", bold: true, italic: false }, { text: " ", bold: false, italic: false }, { text: "world", bold: false, italic: true },
+    ]);
+    expect(TextClipSchema.parse(JSON.parse(JSON.stringify(formatted)))).toEqual(formatted);
+    for (const runs of [[], [{ text: "Mismatch", bold: true, italic: false }],
+      [{ text: "Hello world", bold: "yes", italic: false }], [{ text: "Hello\rworld", bold: true, italic: false }]]) {
+      expect(TextClipSchema.safeParse({ ...clip, runs }).success).toBe(false);
+    }
+    expect(withTextRuns(clip, [{ text: "Hello ", bold: false, italic: false }, { text: "world", bold: false, italic: false }])).toEqual(clip);
+    expect(textRuns(clip)).toEqual([{ text: clip.text, bold: false, italic: false }]);
+  });
+  it.each([3, 4, 5])("migrates v%s text unchanged in memory, while refusing newer fields mislabeled as that version", (version) => {
+    const old = { ...legacy, schemaVersion: version, captionCues: [], textTracks: [
+      { id: "titles", name: "Titles", order: 0, visible: true, locked: false, clips: [clip] },
+    ] };
+    const before = JSON.stringify(old);
+    expect(parseStoredProject(old)).toEqual({ ok: true, migrated: true, project: { ...old, schemaVersion: SCHEMA_VERSION } });
+    expect(JSON.stringify(old)).toBe(before);
+    if (version === 3) {
+      expect(parseStoredProject({ ...old, textTracks: [{ ...old.textTracks[0], clips: [{ ...clip, runs: textRuns(clip) }] }] }))
+        .toMatchObject({ ok: false, code: "CORRUPT" });
+    }
+    if (version < 5) {
+      expect(parseStoredProject({ ...old, textTracks: [{ ...old.textTracks[0], clips: [{ ...clip, style: { ...clip.style, outline: { color: "#000000", width: 2 } } }] }] }))
+        .toMatchObject({ ok: false, code: "CORRUPT" });
+    }
+    expect(parseStoredProject({ ...old, textTracks: [{ ...old.textTracks[0], clips: [{ ...clip, style: { ...clip.style, background: { color: "#000000", opacity: 0.5, padding: 8 } } }] }] }))
+      .toMatchObject({ ok: false, code: "CORRUPT" });
+  });
+  it("migrates v1, without modifying its input or timestamps", () => {
     const before = JSON.stringify(legacy);
     expect(parseStoredProject(legacy)).toEqual({ ok: true, migrated: true,
-      project: { ...legacy, schemaVersion: SCHEMA_VERSION, captionCues: [] } });
+      project: { ...legacy, schemaVersion: SCHEMA_VERSION, captionCues: [], textTracks: [] } });
     expect(JSON.stringify(legacy)).toBe(before);
     expect(ProjectSchema.safeParse(legacy).success).toBe(false);
   });
@@ -59,15 +121,18 @@ describe("saved project migration", () => {
     const result = parseStoredProject(old);
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error(result.message);
-    expect(result.project).toEqual({ ...old, schemaVersion: 2, captionCues: [] });
+    expect(result.project).toEqual({ ...old, schemaVersion: SCHEMA_VERSION, captionCues: [], textTracks: [] });
   });
-  it("round-trips v2 captions and does not migrate API payloads implicitly", () => {
-    const current = { ...legacy, schemaVersion: SCHEMA_VERSION, captionCues: [cue] };
+  it("migrates v2 captions and round-trips the current format without implicitly migrating API payloads", () => {
+    const old = { ...legacy, schemaVersion: 2, captionCues: [cue] };
+    const current = { ...old, schemaVersion: SCHEMA_VERSION, textTracks: [] };
+    expect(parseStoredProject(old)).toEqual({ ok: true, migrated: true, project: current });
+    expect(ProjectSchema.safeParse(old).success).toBe(false);
     expect(parseStoredProject(current)).toEqual({ ok: true, migrated: false, project: current });
     expect(ProjectSchema.parse(JSON.parse(JSON.stringify(current)))).toEqual(current);
     expect(ProjectSchema.safeParse({ ...current, captionCues: undefined }).success).toBe(false);
   });
-  it.each([0, 3, 999])("rejects unsupported version %s explicitly", (schemaVersion) => {
+  it.each([0, SCHEMA_VERSION + 1, 999])("rejects unsupported version %s explicitly", (schemaVersion) => {
     expect(parseStoredProject({ ...legacy, schemaVersion })).toMatchObject({ ok: false, code: "UNSUPPORTED_PROJECT_VERSION" });
   });
   it("does not conceal malformed legacy/current projects or caption data labelled as v1", () => {
@@ -76,5 +141,7 @@ describe("saved project migration", () => {
     expect(parseStoredProject({ ...legacy, schemaVersion: 2, captionCues: [{ ...cue, end: 0 }] }))
       .toMatchObject({ ok: false, code: "CORRUPT" });
     expect(parseStoredProject({ ...legacy, schemaVersion: "1" })).toMatchObject({ ok: false, code: "CORRUPT" });
+    expect(parseStoredProject({ ...legacy, textTracks: [] })).toMatchObject({ ok: false, code: "CORRUPT" });
+    expect(parseStoredProject({ ...legacy, schemaVersion: 2, captionCues: [cue], textTracks: [] })).toMatchObject({ ok: false, code: "CORRUPT" });
   });
 });

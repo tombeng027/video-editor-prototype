@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type Project, type ProjectResponse, type Transform } from "@ve/schema";
+import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type CommandsResponse, type Project, type ProjectResponse, type TextClip, type Transform } from "@ve/schema";
 import { PlayheadClock } from "../clock.js";
+import { formatTimecode } from "@ve/timeline-core";
 import { CommandHistory, type HistoryAction } from "../commandHistory.js";
 import type { EngineConfig } from "../engine.js";
 import { diagnosticMessage, getCommandOperation, getMediaStatus, getProject, recordUnknownEditError, sendCommands, updatePreviewJob } from "../projectApi.js";
 import { editOperation, safeErrorContext } from "../editErrors.js";
 import { EditErrorNotice } from "./EditErrorNotice.js";
 import { UnknownErrorInbox } from "./UnknownErrorInbox.js";
+import { useDeveloperTools } from "../useDeveloperTools.js";
 import {
   planAddAudioTrack, planAddToTimeline, planAddVisualTrack, planDelete, planLayerClip, planSplitAudio, planMove, planReorderAudioTrack,
-  planRemoveAsset, planRemoveTrack, planReorderVisualTrack, planSetTrackMuted, planSplit, planTrim, type LayerAction, type Plan,
+  planRemoveAsset, planRemoveTrack, planReorderVisualTrack, planSetTrackMuted, planSplit, planTrim,
+  copyTimelineClip, planPasteClip, type CopiedClip, type LayerAction, type Plan,
 } from "../timelineOps.js";
 import { resolveShortcut } from "../shortcuts.js";
 import { Preview } from "./Preview.js";
@@ -28,11 +31,16 @@ import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { previewProblem, type PreviewProblem } from "../previewErrors.js";
 import { type CropMode } from "../cropEdit.js";
 import type { ClipCrop } from "@ve/schema";
+import { Modal } from "./Modal.js";
+import { TextProperties } from "./TextProperties.js";
+import { copyTextClip, findTextClip, newTextTrack, planPasteText, planSplitText, type CopiedTextClip } from "../textOps.js";
 
 type Props = { config: EngineConfig; project: Project; folder: string; health: HealthResult | null; warnings?: ProjectResponse["warnings"]; recoveredFromBackup?: boolean; onClose: () => void; importEnabled?: boolean };
 
 export function Editor({ config, project: initialProject, folder, health, warnings, recoveredFromBackup = false, onClose, importEnabled = true }: Props) {
   const [project, setProject] = useState(initialProject);
+  const developerTools = useDeveloperTools();
+  const [migrationDismissed, setMigrationDismissed] = useState(false);
   const [offline, setOffline] = useState<ReadonlySet<string>>(new Set());
   const [mediaStatusError, setMediaStatusError] = useState<PreviewProblem | null>(null);
   const [refreshingMedia, setRefreshingMedia] = useState(false);
@@ -58,7 +66,10 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setProjectRefreshError("The engine now has a different project open. This editor was not replaced.");
       return;
     }
-    if (projectRef.current.updatedAt !== projectAtStart.updatedAt) return;
+    if (projectRef.current.updatedAt !== projectAtStart.updatedAt) {
+      setProjectRefreshError("The project changed while refreshing. Current edits were kept; refresh again to reconcile.");
+      return;
+    }
     setProject(result.data.project);
     setProjectRefreshError(null);
   }, [config, folder]);
@@ -99,6 +110,17 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   }, [config, folder, proxyStatus.refresh, refreshProject]);
   const clock = useMemo(() => new PlayheadClock(), []);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [copiedClip, setCopiedClip] = useState<CopiedClip | null>(null);
+  const [copiedText, setCopiedText] = useState<CopiedTextClip | null>(null);
+  const [textDraft, setTextDraft] = useState<TextClip | null>(null);
+  const [canvasTextEditing, setCanvasTextEditing] = useState(false);
+  const [pasteConflict, setPasteConflict] = useState<{ copied: CopiedClip | CopiedTextClip; frame: number } | null>(null);
+  useEffect(() => {
+    setCopiedClip(null);
+    setCopiedText(null);
+    setTextDraft(null);
+    setPasteConflict(null);
+  }, [config.url, config.token, folder, initialProject.id]);
   const [appearanceDraft, setAppearanceDraft] = useState<{ clipId: string; transform: Transform } | null>(null);
   // True while a canvas drag owns the appearance draft, so Properties can mirror it live.
   const [canvasLive, setCanvasLive] = useState(false);
@@ -110,8 +132,9 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   // An unsaved zoom shown in Preview; `zoom: null` previews the clip without its zoom.
   const [zoomDraft, setZoomDraft] = useState<{ clipId: string; zoom: ClipZoom | null } | null>(null);
   // Only Preview sees the unsaved slider value; the saved project, history and export stay unchanged until commit.
-  const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft ? project : {
+  const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft && !textDraft ? project : {
     ...project,
+    textTracks: textDraft ? project.textTracks.map((track) => ({ ...track, clips: track.clips.map((clip) => clip.id === textDraft.id ? textDraft : clip) })) : project.textTracks,
     tracks: project.tracks.map((track) => track.clips.some((clip) => clip.id === appearanceDraft?.clipId || clip.id === zoomDraft?.clipId || clip.id === cropDraft?.clipId) ? {
       ...track, clips: track.clips.map((clip) => {
         let next = clip.id === appearanceDraft?.clipId ? { ...clip, transform: appearanceDraft.transform } : clip;
@@ -124,10 +147,20 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         return next;
       }),
     } : track),
-  }, [appearanceDraft, zoomDraft, cropDraft, project]);
+  }, [appearanceDraft, zoomDraft, cropDraft, textDraft, project]);
+  const selectedText = findTextClip(project, selectedClipId);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
+  const selectClip = useCallback((clipId: string | null) => {
+    setSelectedClipId(clipId);
+    if (clipId) {
+      const current = projectRef.current;
+      const track = [...current.tracks, ...current.textTracks].find((track) => track.clips.some((clip) => clip.id === clipId));
+      setSelectedTrackId(track?.id ?? null);
+    }
+  }, []);
   const [editMessage, setEditMessage] = useState<string | null>(null);
   const [editProblem, setEditProblem] = useState<{ context: ErrorContext; detail: string } | null>(null);
+  const [commandWarnings, setCommandWarnings] = useState<NonNullable<CommandsResponse["warnings"]>>([]);
   const [inboxError, setInboxError] = useState<string | null>(null);
   const operation = useRef<EditOperation>("edit");
   const showEditProblem = useCallback((code: string, detail: string, stage: ErrorContext["stage"],
@@ -155,13 +188,21 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [, setHistoryRevision] = useState(0);
 
   const completeCommand = useCallback((nextProject: Project, inverse: Command[]) => {
+    const plan = pendingEdit.current?.plan;
+    if (plan?.ok && plan.selectClipId) {
+      const track = [...nextProject.tracks, ...nextProject.textTracks].find((track) => track.clips.some((clip) => clip.id === plan.selectClipId));
+      if (track) {
+        setSelectedClipId(plan.selectClipId);
+        setSelectedTrackId(track.id);
+      }
+    }
     pendingEdit.current = null;
     setFailedSave(null);
     setBackupNeedsSave(false);
     if (historyAction.current) commandHistory.current.complete(historyAction.current, inverse);
     historyAction.current = null;
     setHistoryRevision((revision) => revision + 1);
-    setSelectedTrackId((trackId) => trackId && nextProject.tracks.some((track) => track.id === trackId) ? trackId : null);
+    setSelectedTrackId((trackId) => trackId && [...nextProject.tracks, ...nextProject.textTracks].some((track) => track.id === trackId) ? trackId : null);
     setProject(nextProject);
   }, []);
 
@@ -241,6 +282,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       operation.current = editOperation(plan.commands, action);
       setEditProblem(null);
       setEditMessage(null);
+      setCommandWarnings([]);
       historyAction.current = action;
       pendingEdit.current = { plan, action, project: projectRef.current, previousStatus: saveStatus };
       setFailedSave(null);
@@ -260,6 +302,13 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         if (!status.ok) {
           setCommandPhase("unknown");
           showEditProblem(status.code, status.message, "status", "unconfirmed", status.diagnosticId);
+          return false;
+        }
+        if (status.data.attemptId !== attemptId) {
+          setCommandPhase("unknown");
+          showEditProblem("OPERATION_UNKNOWN",
+            "The engine returned status for a different edit attempt. This edit remains unconfirmed. Check status again or load the saved project for review.",
+            "status", "unconfirmed");
           return false;
         }
         if (status.data.state === "failed") {
@@ -284,7 +333,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             commandAttempt.current = null;
             historyAction.current = null;
             setCommandPhase("idle");
-            return execute({ ok: true, commands }, action, false);
+            return execute({ ...plan, commands }, action, false);
           }
           failCommand(status.data.error.code, diagnosticMessage(status.data.error), "status", status.data.error.diagnosticId);
         } else if (status.data.state === "done") {
@@ -298,6 +347,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           setSaveStatus("saved");
           setEditMessage(null);
           setEditProblem(null);
+          setCommandWarnings(status.data.response.warnings ?? []);
           completeCommand(status.data.response.project, status.data.response.inverse);
           return true;
         } else if (status.data.state === "pending") {
@@ -316,6 +366,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setSaveStatus("saved");
       setEditMessage(null);
       setEditProblem(null);
+      setCommandWarnings(result.data.warnings ?? []);
       completeCommand(result.data.project, result.data.inverse);
       return true;
     },
@@ -339,6 +390,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       showEditProblem(result.code, result.message, "status", "unconfirmed", result.diagnosticId);
       return;
     }
+    if (result.data.attemptId !== attemptId) {
+      setSaveStatus("unknown");
+      setCommandPhase("unknown");
+      showEditProblem("OPERATION_UNKNOWN",
+        "The engine returned status for a different edit attempt. This edit remains unconfirmed. Check status again or load the saved project for review.",
+        "status", "unconfirmed");
+      return;
+    }
     if (result.data.state === "pending") {
       setSaveStatus("saving");
       setCommandPhase("pending");
@@ -356,6 +415,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setSaveStatus("saved");
       setEditMessage(null);
       setEditProblem(null);
+      setCommandWarnings(result.data.response.warnings ?? []);
       completeCommand(result.data.response.project, result.data.response.inverse);
     } else if (result.data.state === "failed") {
       failCommand(result.data.error.code, diagnosticMessage(result.data.error), "status", result.data.error.diagnosticId);
@@ -507,11 +567,13 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     if (commands) void run({ ok: true, commands }, "redo");
   }, [run]);
   const split = useCallback(
-    () => void run(planSplit(projectRef.current, clock.frame, selectedClipId)),
+    () => void run(findTextClip(projectRef.current, selectedClipId) && selectedClipId
+      ? planSplitText(projectRef.current, selectedClipId, clock.frame) : planSplit(projectRef.current, clock.frame, selectedClipId)),
     [run, clock, selectedClipId],
   );
   const remove = useCallback(() => {
-    const plan = planDelete(projectRef.current, selectedClipId);
+    const plan: Plan = findTextClip(projectRef.current, selectedClipId) && selectedClipId
+      ? { ok: true, commands: [{ type: "RemoveTextClip", clipId: selectedClipId }] } : planDelete(projectRef.current, selectedClipId);
     void run(plan).then((ok) => ok && setSelectedClipId(null));
   }, [run, selectedClipId]);
   const splitAudio = useCallback(
@@ -519,12 +581,65 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     [run, selectedClipId],
   );
 
+  const copyClip = useCallback((clipId: string | null) => {
+    if (commandAttempt.current || !importEnabled) {
+      setEditMessage("Resolve the pending operation before copying a clip.");
+      return;
+    }
+    const text = copyTextClip(projectRef.current, clipId);
+    if (text) {
+      setCopiedText(text); setCopiedClip(null);
+      setEditMessage("Text copied. Move the playhead, then paste.");
+      return;
+    }
+    const result = copyTimelineClip(projectRef.current, clipId);
+    if (!result.ok) { setEditMessage(result.message); return; }
+    setCopiedClip(result.copied);
+    setCopiedText(null);
+    setEditMessage("Clip copied. Move the playhead, then paste.");
+  }, [importEnabled]);
+
+  const pasteClip = useCallback(() => {
+    if (commandAttempt.current || !importEnabled) {
+      setEditMessage("Resolve the pending operation before pasting a clip.");
+      return;
+    }
+    clock.pause();
+    const frame = clock.frame;
+    const plan = copiedText ? planPasteText(projectRef.current, copiedText, frame) : planPasteClip(projectRef.current, copiedClip, frame);
+    const copied = copiedText ?? copiedClip;
+    if (!plan.ok && "conflict" in plan && copied) {
+      setPasteConflict({ copied, frame });
+      return;
+    }
+    void run(plan);
+  }, [clock, copiedClip, copiedText, importEnabled, run]);
+
+  const pasteOnNewTrack = () => {
+    if (!pasteConflict) return;
+    const { copied, frame } = pasteConflict;
+    setPasteConflict(null);
+    if (!importEnabled) { setEditMessage("Resolve the pending operation before pasting a clip."); return; }
+    void run("kind" in copied ? planPasteText(projectRef.current, copied, frame, true) : planPasteClip(projectRef.current, copied, frame, true));
+  };
+  const textCommands = useCallback((commands: Command[]) => {
+    const added = commands.find((command) => command.type === "AddTextClip");
+    return run({ ok: true, commands, ...(added ? { selectClipId: added.clip.id } : {}) });
+  }, [run]);
+  const applyText = useCallback((trackId: string, clip: TextClip) =>
+    run({ ok: true, commands: [{ type: "SetTextClip", trackId, clip }] }), [run]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (exportOpen || helpOpen || e.defaultPrevented) return;
+      if (exportOpen || helpOpen || pasteConflict || document.querySelector("dialog[open]") || e.defaultPrevented) return;
       if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
       const action = resolveShortcut(e, (e.target as HTMLElement).tagName);
-      if (action === "toggle-play") {
+      if (action === "copy" || action === "paste") {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (action === "copy") copyClip(selectedClipId);
+        else pasteClip();
+      } else if (action === "toggle-play") {
         e.preventDefault();
         clock.toggle();
       } else if (action === "previous-frame" || action === "next-frame") {
@@ -542,7 +657,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [clock, split, remove, undo, redo, exportOpen, helpOpen]);
+  }, [clock, split, remove, undo, redo, exportOpen, helpOpen, pasteConflict, copyClip, pasteClip, selectedClipId]);
 
   const [sizes, setSizes] = useState<PaneSizes>(() => loadSizes(localStorage));
   const upper = useRef<HTMLDivElement>(null);
@@ -595,7 +710,21 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         <button onClick={() => setSizes({ ...DEFAULT_SIZES, assistantOpen })}>Reset layout</button>
         <button onClick={() => setHelpOpen(true)}>Help</button>
       </header>
-      {warnings?.map((warning) => <p key={warning.code} role="status" className="error">[{warning.code}] {warning.message}</p>)}
+      {warnings?.map((warning) => warning.code === "PROJECT_MIGRATED"
+        ? !migrationDismissed && (
+          <div key={warning.code} role="status" className="recovery-notice">
+            <strong>Project format information: {project.name}</strong>
+            <p>{warning.message}</p>
+            <button onClick={() => setMigrationDismissed(true)}>Dismiss migration notice</button>
+          </div>
+        )
+        : <p key={warning.code} role="status" className="error">[{warning.code}] {warning.message}</p>)}
+      {commandWarnings.map((warning, index) => (
+        <div key={`${warning.code}-${index}`} role="status" className="recovery-notice">
+          <strong>Background task warning</strong>
+          <p>[{warning.code}] {warning.message}</p>
+        </div>
+      ))}
       {recoveredFromBackup && (
         <div className="recovery-notice" role="status">
           <strong>Recovered from backup</strong>
@@ -637,7 +766,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         </div>
       )}
       {inboxError && <p role="alert" className="error">{inboxError}</p>}
-      <UnknownErrorInbox config={config} recordingError={inboxError} />
+      {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
+      {developerTools.enabled && <UnknownErrorInbox config={config} />}
       {proxyStatus.error && (
         <div>
           <RecoveryErrorNotice config={config} problem={proxyStatus.problem ??
@@ -723,11 +853,18 @@ export function Editor({ config, project: initialProject, folder, health, warnin
               <span>{project.settings.width} x {project.settings.height}</span>
             </label>
             <Preview config={config} project={previewProject} clock={clock} proxyStates={proxyStates} offline={offline}
+              textControls={{ selectedClipId, onSelect: selectClip, disabled: commandLocked || !importEnabled || Boolean(textDraft),
+                onEditingChange: setCanvasTextEditing,
+                onCommit: (clip) => {
+                  const item = findTextClip(projectRef.current, clip.id);
+                  if (!item) { setEditMessage("That text clip is no longer available. Select an existing text clip and retry."); return; }
+                  void applyText(item.track.id, clip);
+                } }}
               onRefreshStatus={refreshMediaAndProxies} refreshingStatus={refreshingMedia || proxyStatus.refreshing}
               onPreviewJob={(assetId, action) => void previewJob(assetId, action)} previewJobBusy={previewJobBusy || previewJobUnconfirmed || commandLocked}
               canvas={{
                 cropControls,
-                selectedClipId, onSelect: setSelectedClipId, onDraft: canvasDraft, onCommit: canvasCommit, onLayer: layerClip,
+                selectedClipId, onSelect: selectClip, onDraft: canvasDraft, onCommit: canvasCommit, onLayer: layerClip,
                 disabledReason: commandLocked ? "Resolve the pending edit before changing the canvas."
                   : !importEnabled ? "Canvas editing is disabled while this project is closing." : undefined,
               }} />
@@ -737,13 +874,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onDrag={(d) => setNumeric("propertiesWidth", dragStart.current.propertiesWidth - d)}
             onNudge={(d) => setNumeric("propertiesWidth", propertiesWidth - d)}
           />
-          <ClipProperties project={project} selectedClipId={selectedClipId}
+          {selectedText ? <TextProperties key={JSON.stringify(selectedText)} project={project} track={selectedText.track} clip={selectedText.clip}
+            disabled={commandLocked || !importEnabled || canvasTextEditing} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties project={project} selectedClipId={selectedClipId}
             disabledReason={commandLocked ? "Resolve the pending edit before changing clip properties."
               : !importEnabled ? "Clip properties are disabled while this project is closing." : undefined}
             onTransform={transformClip} onAppearancePreview={previewAppearance} onSpeed={speedClip} onVolume={volumeClip} onAnimations={animateClip}
             onZoom={zoomClip} onZoomPreview={previewZoom} playheadFrame={() => clock.frame}
             cropControls={cropControls}
-            liveTransform={canvasLive && appearanceDraft?.clipId === selectedClipId ? appearanceDraft.transform : null} />
+            liveTransform={canvasLive && appearanceDraft?.clipId === selectedClipId ? appearanceDraft.transform : null} />}
           {assistantOpen && (
             <>
               <Splitter
@@ -776,13 +914,18 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             selectedTrackId={selectedTrackId}
             offline={offline}
             message={editMessage}
-            onSelect={setSelectedClipId}
+            onSelect={selectClip}
             onSelectTrack={setSelectedTrackId}
             zoomDraft={zoomDraft}
             onDropAsset={dropAsset}
             onSplit={split}
             onDelete={remove}
             onSplitAudio={splitAudio}
+            onCopyClip={copyClip}
+            onPasteClip={pasteClip}
+            hasCopiedClip={copiedClip !== null || copiedText !== null}
+            onTextCommands={textCommands}
+            onAddTextTrack={() => void run({ ok: true, commands: [{ type: "AddTextTrack", track: newTextTrack(projectRef.current) }] })}
             onTrim={trimClip}
             onMoveClip={moveClip}
             onAddVisualTrack={addVisualTrack}
@@ -802,6 +945,17 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
       {exportOpen && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
+      {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
+        <h2>There is not enough room on the original track</h2>
+        <p>The copied clip would overlap another clip at {formatTimecode(pasteConflict.frame, project.settings.fps)}.</p>
+        <p>Paste on a new compatible track at the same position instead? Existing clips will not move or be overwritten.
+          A visual or text copy may cover other pictures{"kind" in pasteConflict.copied ? "." : ", and its sound may play alongside existing sound."}</p>
+        <p>The new track keeps the original track's {"kind" in pasteConflict.copied ? "visibility" : "mute"} setting. You can undo the paste and new track together.</p>
+        <div className="dialog-actions">
+          <button data-modal-initial-focus onClick={() => setPasteConflict(null)}>Cancel</button>
+          <button className="primary" disabled={commandLocked || !importEnabled} onClick={pasteOnNewTrack}>Paste on a new track</button>
+        </div>
+      </Modal>}
 
       <footer className="statusbar">
         <StatusArea result={health} />

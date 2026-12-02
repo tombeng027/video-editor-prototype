@@ -10,9 +10,11 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@lexical/react": "^0.53.0",
     "@ve/schema": "workspace:*",
     "@ve/timeline-core": "workspace:*",
     "lucide-react": "^1.70.0",
+    "lexical": "^0.53.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "zod": "^4.6.5"

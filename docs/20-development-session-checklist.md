@@ -16,14 +16,22 @@ This is a human/assistant workflow, not an automated enforcement mechanism.
   Distinguish implemented features from planned work and manual acceptance.
 - [ ] Inspect the video-editor worktree before editing. Preserve existing changes;
   do not clean, commit or modify other projects without agreement.
+- [ ] Consult the [contribution workflow](../CONTRIBUTING.md#contribution-workflow)
+  for our own work as well as external contributions. Confirm the current branch,
+  baseline and related issue or agreed scope. Use a short-lived work branch for
+  new work; do not switch branches over existing changes without first agreeing
+  how to preserve them.
 - [ ] Apply the owner's credit budget: focused searches and affected checks first.
   Ask before full test suites, CI monitoring, subagents or broad investigations.
   Reuse recent evidence; do not repeat a full review just to resume work.
-- [ ] At the next development pass, load **Development: unknown-error follow-ups**
+- [ ] At the next development pass, enable **Show developer tools** in Help >
+  Errors & troubleshooting, then load **Developer diagnostics and follow-ups**
   in the editor. Review pending local tasks, prioritize relevant/repeated causes,
   and agree scope before investigating unrelated records. A failed inbox load is
   not an empty inbox. Honor an explicit owner deferral in the milestone priorities:
   preserve recording/records, address active blockers and defer the dedicated review.
+  Use the follow-up and retained occurrence IDs in investigation/PR references;
+  a shared group ID or app version alone is not proof of a shared cause or fix.
 
 ## 2. Implement and maintain the related surfaces
 
@@ -79,6 +87,17 @@ Important invariants:
   this task. Leave the app running if the owner requested it for testing.
 - [ ] Confirm the documentation, Help, catalog, follow-up tasks and manual-guide
   categories above are updated or explicitly not applicable.
+- [ ] Prepare the [pull-request handoff](../CONTRIBUTING.md#contribution-workflow):
+  scope, related issue, validation results, manual acceptance and remaining limits.
+  State the branch and whether the work is local, committed, pushed or merged.
+  Follow the same review expectations for maintainer and external work; obtaining
+  repository access is not permission to bypass review.
+- [ ] If a release is in scope, consult the
+  [version conventions](../CONTRIBUTING.md#versions-and-releases) and
+  [public test release plan](./21-public-test-release-plan.md). Confirm version
+  metadata, project-schema compatibility, exact release commit and applicable
+  gates before requesting approval to tag or publish. Routine edits do not
+  require a version bump.
 - [ ] Summarize delivered behavior, exact focused evidence, known limitations,
   outstanding manual acceptance, relaunch status and the next planned slice.
 - [ ] Do not commit, publish, clear unresolved tasks or run broader checks without
@@ -89,6 +108,7 @@ for every session:
 
 ```text
 Delivered:
+Branch / issue / publication state:
 Docs / Help / catalog: updated or reviewed-no-change, with reason
 Unknown-error follow-ups: reviewed / resolved fingerprints / deferred / not loaded
 Checks: passed, failed, skipped or not run

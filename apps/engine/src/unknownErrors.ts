@@ -4,17 +4,32 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  ErrorContextSchema, UnknownErrorRecordSchema, VERIFIED_ERROR_RESOLUTIONS,
+  ErrorContextSchema, LegacyUnknownErrorRecordSchema, UnknownErrorRecordSchema,
+  UNKNOWN_ERROR_HISTORY_LIMIT, VERIFIED_ERROR_RESOLUTIONS,
   errorFingerprint, findErrorDefinition, type ErrorContext, type UnknownErrorRecord,
 } from "@ve/schema";
 
-const RecordsSchema = z.array(UnknownErrorRecordSchema).max(100).superRefine((records, ctx) => {
+const RecordsSchema = z.array(z.union([UnknownErrorRecordSchema, LegacyUnknownErrorRecordSchema])).max(100).superRefine((records, ctx) => {
   const fingerprints = new Set<string>();
+  const followUpIds = new Set<string>();
+  const occurrenceIds = new Set<string>();
   for (const record of records) {
     if (record.fingerprint !== errorFingerprint(record) || fingerprints.has(record.fingerprint)) {
       ctx.addIssue({ code: "custom", message: "Invalid or duplicate unknown-error fingerprint." });
     }
     fingerprints.add(record.fingerprint);
+    if ("followUpId" in record) {
+      if (followUpIds.has(record.followUpId)) {
+        ctx.addIssue({ code: "custom", message: "Duplicate unknown-error follow-up ID." });
+      }
+      followUpIds.add(record.followUpId);
+      for (const entry of record.occurrences) {
+        if (occurrenceIds.has(entry.occurrenceId)) {
+          ctx.addIssue({ code: "custom", message: "Duplicate unknown-error occurrence ID." });
+        }
+        occurrenceIds.add(entry.occurrenceId);
+      }
+    }
   }
 });
 
@@ -25,7 +40,7 @@ export class UnknownErrorInbox {
     this.file = path.join(dataDir, "unknown-edit-errors.json");
   }
 
-  private read(): UnknownErrorRecord[] {
+  private read() {
     try {
       const info = lstatSync(this.file);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) {
@@ -39,13 +54,17 @@ export class UnknownErrorInbox {
   }
 
   private write(records: UnknownErrorRecord[]): void {
+    const serialized = JSON.stringify(records, null, 2);
+    if (Buffer.byteLength(serialized, "utf8") > 256 * 1024) {
+      throw new Error("Unknown-error inbox exceeds its 256 KiB storage limit.");
+    }
     mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
     const info = lstatSync(this.dataDir);
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Unknown-error inbox directory is not a regular directory.");
     const temporary = `${this.file}.${randomUUID()}.tmp`;
     const file = openSync(temporary, "wx", 0o600);
     try {
-      try { writeFileSync(file, JSON.stringify(records, null, 2), "utf8"); }
+      try { writeFileSync(file, serialized, "utf8"); }
       finally { closeSync(file); }
       renameSync(temporary, this.file);
     }
@@ -57,10 +76,12 @@ export class UnknownErrorInbox {
   }
 
   list() {
-    const records = this.read();
+    const stored = this.read();
+    const records: UnknownErrorRecord[] = stored.map((record) => "followUpId" in record ? record
+      : { ...record, followUpId: randomUUID(), occurrences: [] });
     const remaining = records.filter((record) =>
       !(this.resolved.includes(record.fingerprint) && findErrorDefinition(record)));
-    if (remaining.length !== records.length) this.write(remaining);
+    if (remaining.length !== records.length || stored.some((record) => !("followUpId" in record))) this.write(remaining);
     return { records: remaining, capacityReached: remaining.length >= 100 };
   }
 
@@ -75,6 +96,11 @@ export class UnknownErrorInbox {
     const previous = current.records[index];
     const record = UnknownErrorRecordSchema.parse({
       ...context, fingerprint, appVersion: this.version,
+      followUpId: previous?.followUpId ?? randomUUID(),
+      occurrences: [...(previous?.occurrences ?? []), {
+        occurrenceId: randomUUID(), seenAt: now, appVersion: this.version,
+        ...(context.diagnosticId ? { diagnosticId: context.diagnosticId } : {}),
+      }].slice(-UNKNOWN_ERROR_HISTORY_LIMIT),
       ...(!context.diagnosticId && previous?.diagnosticId ? { diagnosticId: previous.diagnosticId } : {}),
       firstSeen: previous?.firstSeen ?? now, lastSeen: now,
       count: Math.min(Number.MAX_SAFE_INTEGER, (previous?.count ?? 0) + 1),

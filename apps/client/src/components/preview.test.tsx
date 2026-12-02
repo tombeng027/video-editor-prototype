@@ -6,6 +6,7 @@ import { createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock, type Scheduler } from "../clock.js";
 import { Preview } from "./Preview.js";
 import { recordUnknownEditError } from "../projectApi.js";
+import { newTextClip, newTextTrack } from "../textOps.js";
 
 vi.mock("../projectApi.js", () => ({ recordUnknownEditError: vi.fn() }));
 
@@ -52,6 +53,20 @@ const show = (p: Project, duration: number) => {
 };
 
 describe("preview clip boundary contract", () => {
+  it("shows text-only pictures without a gap placeholder and keeps Text below the independent SRT layer", () => {
+    const p = createEmptyProject({ id: "p", name: "Text", fps, width: 640, height: 360 });
+    const text = { ...newTextClip(p, 0), durationFrames: 30, text: "Editable picture text" };
+    p.textTracks = [{ ...newTextTrack(p), clips: [text] }];
+    p.captionCues = [{ id: "caption", start: 0, end: 60, text: "Independent subtitle" }];
+    const view = show(p, 60);
+    expect(screen.queryByText("No clip here")).toBeNull();
+    expect(view.container.querySelector(".preview-text-box")!.textContent).toBe(text.text);
+    expect(view.container.querySelector(".preview-text")!.nextElementSibling).toBe(view.container.querySelector(".preview-captions"));
+    act(() => clock.seek(30));
+    expect(view.container.querySelector<SVGGElement>("[data-text-start]")!.style.display).toBe("none");
+    expect(screen.getByText("No clip here")).toBeDefined();
+    expect(view.container.querySelector(".preview-caption-text")!.textContent).toBe("Independent subtitle");
+  });
   it("draws saved subtitles independently of media transforms and clears them at the exclusive end", () => {
     const p = project(clip("c", 0, 0, 60));
     p.captionCues = [{ id: "caption", start: 10, end: 90, text: "Beyond the picture" }];
@@ -329,6 +344,28 @@ describe("preview clip boundary contract", () => {
     vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockReturnValue(true);
     act(() => clock.play());
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+  });
+
+  it.each([33, 27])("seeks dedicated audio across a short source jump to frame %i", (sourceIn) => {
+    const p = project(clip("first", 0, 0, 30), clip("second", 30, sourceIn, sourceIn + 30));
+    p.tracks[0]!.kind = "audio";
+    show(p, 60);
+    act(() => clock.play());
+    time = 1;
+    setTime.mockClear();
+    act(() => clock.seek(30));
+    expect(setTime).toHaveBeenCalledExactlyOnceWith(sourceIn / 30);
+  });
+
+  it("keeps dedicated audio continuous across an unchanged source split", () => {
+    const p = project(clip("first", 0, 0, 30), clip("second", 30, 30, 60));
+    p.tracks[0]!.kind = "audio";
+    show(p, 60);
+    act(() => clock.play());
+    time = 1;
+    setTime.mockClear();
+    act(() => clock.seek(30));
+    expect(setTime).not.toHaveBeenCalled();
   });
 
   it("renders overlapping visual tracks in back-to-front DOM order", () => {

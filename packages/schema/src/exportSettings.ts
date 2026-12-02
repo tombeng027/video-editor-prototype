@@ -18,6 +18,7 @@ export const ExportSettingsSchema = z.strictObject({
   frameRate: z.enum(["project", "24", "25", "30", "50", "60", "23.976", "29.97", "59.94"]).default("project"),
   resolution: z.enum(["project", "720p", "1080p", "4k"]).default("project"),
   quality: z.enum(["smaller", "standard", "high"]).default("standard"),
+  burnCaptions: z.boolean().default(false),
 });
 export type ExportSettings = z.infer<typeof ExportSettingsSchema>;
 export const DEFAULT_EXPORT_SETTINGS: ExportSettings = ExportSettingsSchema.parse({});
@@ -30,6 +31,7 @@ export const ResolvedExportSettingsSchema = z.strictObject({
   fps: RationalSchema,
   quality: ExportSettingsSchema.shape.quality,
   crf: z.union([z.literal(18), z.literal(20), z.literal(23)]),
+  burnCaptions: z.boolean().default(false),
 });
 export type ResolvedExportSettings = z.infer<typeof ResolvedExportSettingsSchema>;
 export type ExportProjectSettings = Pick<Project["settings"], "width" | "height" | "fps">;
@@ -45,6 +47,7 @@ export function resolveExportSettings(project: ExportProjectSettings, settings: 
     fps: rate ? { num: rate.num, den: rate.den } : { ...project.fps },
     quality: settings.quality,
     crf: ({ smaller: 23, standard: 20, high: 18 } as const)[settings.quality],
+    burnCaptions: settings.burnCaptions,
   };
 }
 

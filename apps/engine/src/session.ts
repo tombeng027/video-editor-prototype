@@ -14,6 +14,7 @@ import type {
   ProjectResponse,
 } from "@ve/schema";
 import { createProjectFolder, readProject, writeProject } from "./projectStore.js";
+import { SCHEMA_VERSION } from "@ve/schema";
 import type { RecentProjects } from "./recent.js";
 
 export class SessionError extends Error {
@@ -107,7 +108,7 @@ export class ProjectSession {
       this.current.warnings = await this.updateRecent(folder, project.name);
       if (migratedFromVersion !== undefined) this.current.warnings = [...(this.current.warnings ?? []), {
         code: "PROJECT_MIGRATED",
-        message: "Loaded a version-1 project using the version-2 format in memory. Opening did not rewrite project files; subsequent saves use version 2. Keep a separate copy before using older app builds, which are not safe for version-2 projects or captions.",
+        message: `Loaded a version-${migratedFromVersion} project using the version-${SCHEMA_VERSION} format in memory. Opening did not rewrite project files; subsequent saves use version ${SCHEMA_VERSION}. Keep a separate copy before using older app builds, which are not safe for this format, text tracks, per-word formatting, text effects or text backgrounds.`,
       }];
       return { ...this.current };
     });

@@ -20,7 +20,11 @@ export function useProxyStatus(config: EngineConfig, onDone: () => void) {
 
   const notifyDone = useCallback((statesToCheck: Iterable<ProxyState>) => {
     for (const state of statesToCheck) {
-      if (state.state !== "done" || reconciledDone.current.has(state.assetId)) continue;
+      if (state.state !== "done") {
+        reconciledDone.current.delete(state.assetId);
+        continue;
+      }
+      if (reconciledDone.current.has(state.assetId)) continue;
       reconciledDone.current.add(state.assetId);
       onDoneRef.current();
     }

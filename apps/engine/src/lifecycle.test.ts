@@ -250,7 +250,10 @@ describe("project-owned import and export lifecycle", () => {
     await importer.prepareProxy(session.open!.project.assets[0]!.id, session.version);
     await proxies.idle();
     expect(session.open!.project.assets[0]!.proxyPath).toBeNull();
-    expect(proxies.list()[0]).toMatchObject({ state: "failed", message: expect.stringContaining("project changed") });
+    expect(proxies.list()[0]).toMatchObject({
+      state: "failed",
+      message: "Optimized preview preparation failed. Check engine diagnostics using the diagnostic ID.",
+    });
     expect(await readdir(path.join(tmp, "A", "proxies"))).toEqual([]);
   });
 

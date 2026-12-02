@@ -543,6 +543,31 @@ describe("media picker and import ownership", () => {
     expect(importFiles).toHaveBeenCalledOnce();
   });
 
+  it("keeps a timed-out import locked when status belongs to a different attempt", async () => {
+    const p = props(), view = render(<AssetsPane {...p} />);
+    const input = screen.getByRole("textbox", { name: "File path" });
+    fireEvent.change(input, { target: { value: "C:\\Uncertain.mp4" } });
+    vi.mocked(importFiles).mockResolvedValueOnce({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
+    await act(async () => fireEvent.submit(view.container.querySelector("form")!));
+    const attemptId = vi.mocked(importFiles).mock.calls[0]![1].attemptId!;
+    const response = { ...success.data, imported: [{ assetId: "asset-1", name: "Uncertain.mp4" }] };
+    vi.mocked(getImportOperation)
+      .mockResolvedValueOnce({ ok: true, data: { state: "done", attemptId: "00000000-0000-4000-8000-000000000001", response } })
+      .mockResolvedValueOnce({ ok: true, data: { state: "done", attemptId, response } });
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check import result" })));
+    expect(screen.getByRole("alert").textContent).toContain("OPERATION_UNKNOWN");
+    expect(screen.getByRole("alert").textContent).toContain("different import attempt");
+    expect(p.onProject).not.toHaveBeenCalled();
+    expect((input as HTMLInputElement).disabled).toBe(true);
+    expect(importFiles).toHaveBeenCalledOnce();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check import result" })));
+    expect(p.onProject).toHaveBeenCalledExactlyOnceWith(project);
+    expect((input as HTMLInputElement).disabled).toBe(false);
+    expect(importFiles).toHaveBeenCalledOnce();
+  });
+
   it("keeps a timed-out import locked after a failed status read and retries the same attempt", async () => {
     const p = props(), view = render(<AssetsPane {...p} />);
     const input = screen.getByRole("textbox", { name: "File path" });
@@ -589,9 +614,10 @@ describe("media picker and import ownership", () => {
     fireEvent.change(input, { target: { value: "C:\\Uncertain.mp4" } });
     vi.mocked(importFiles).mockResolvedValueOnce({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
     await act(async () => fireEvent.submit(view.container.querySelector("form")!));
+    const attemptId = vi.mocked(importFiles).mock.calls[0]![1].attemptId!;
     const diagnosticId = "00000000-0000-4000-8000-000000000024";
     vi.mocked(getImportOperation).mockResolvedValueOnce({ ok: true, data: { state: "unknown",
-      attemptId: "00000000-0000-4000-8000-000000000001",
+      attemptId,
       error: { code: "ENGINE_UNEXPECTED_ERROR", message: "Outcome not recorded.", diagnosticId },
     } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check import result" })));
@@ -604,6 +630,33 @@ describe("media picker and import ownership", () => {
     expect(screen.getByRole("button", { name: "I reviewed Assets - continue importing" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "I reviewed Assets - continue importing" }));
     expect((input as HTMLInputElement).disabled).toBe(false);
+    expect(importFiles).toHaveBeenCalledOnce();
+  });
+
+  it("does not replace a confirmed edit with a stale import-reconciliation snapshot", async () => {
+    const p = props(), view = render(<AssetsPane {...p} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "File path" }), { target: { value: "C:\\Uncertain.mp4" } });
+    vi.mocked(importFiles).mockResolvedValueOnce({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
+    await act(async () => fireEvent.submit(view.container.querySelector("form")!));
+    const attemptId = vi.mocked(importFiles).mock.calls[0]![1].attemptId!;
+    vi.mocked(getImportOperation).mockResolvedValueOnce({ ok: true, data: { state: "unknown",
+      attemptId,
+      error: { code: "ENGINE_UNEXPECTED_ERROR", message: "Outcome not recorded." },
+    } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check import result" })));
+
+    const refresh = deferred<Awaited<ReturnType<typeof getProject>>>();
+    vi.mocked(getProject).mockReturnValueOnce(refresh.promise);
+    fireEvent.click(screen.getByRole("button", { name: "Load Assets for review" }));
+    const editedProject = { ...project, name: "Newer confirmed edit", updatedAt: "2099-01-01T00:00:00.000Z" };
+    view.rerender(<AssetsPane {...p} project={editedProject} />);
+    await act(async () => refresh.resolve({ ok: true, data: { project, folder: "C:\\Project", recoveredFromBackup: false } }));
+
+    expect(p.onProject).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("project changed while loading");
+    expect(screen.getByRole("button", { name: "Load Assets for review" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "I reviewed Assets - continue importing" })).toBeNull();
+    expect((screen.getByRole("textbox", { name: "File path" }) as HTMLInputElement).disabled).toBe(true);
     expect(importFiles).toHaveBeenCalledOnce();
   });
 

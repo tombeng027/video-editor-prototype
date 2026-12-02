@@ -2,7 +2,7 @@
 
 [Back to index](./README.md)
 
-**Status:** current version-2 field shapes and target semantics, with explicit version-1 loading migration. Saved-project loading/saving and atomic command batches share relational validation (K23, verified locally). Caption cue storage/commands, manual workspace and Preview subtitles are implemented locally; subtitle export and generation remain planned. See [Review status](./16-review-plan-and-system-status.md).
+**Status:** current version-6 field shapes and target semantics, with explicit version-1/2/3/4/5 loading migration. Saved-project loading/saving and atomic command batches share relational validation. Editable Text tracks are separate from the SRT caption lane; SRT interchange and optional subtitle burn-in are implemented locally. Speech generation remains planned. See [Review status](./16-review-plan-and-system-status.md).
 
 ## Time rules
 
@@ -11,7 +11,7 @@
 - Seconds and `mm:ss` are display/input formats only and are converted at the boundary (UI input, AI action, export).
 - Clip fields (`timelineStart`, `sourceIn`, `sourceOut`) are all in **project frames**. `Asset.durationFrames` is in the asset's **native frames**, and is converted to project frames (one shared rounding helper in `timeline-core`) whenever it is compared with clip ranges.
 - Variable-frame-rate sources are normalised to constant frame rate in their proxy. Export decodes the original and uses exact timestamps converted from project frames.
-- Automatic frame-rate adoption occurs when the opted-in project receives its first video while there are no media clips or caption cues; audio-only assets do not consume this option. The importer plans this inside the authoritative commit queue. `SetProjectFps` also requires no media clips or caption cues, preventing caption timing from being reinterpreted.
+- Automatic frame-rate adoption occurs when the opted-in project receives its first video while there are no media clips, Text clips or caption cues; audio-only assets do not consume this option. The importer plans this inside the authoritative commit queue. `SetProjectFps` has the same empty-timeline requirement, preventing text/caption timing from being reinterpreted.
 - Clips on the same track must not overlap. Audio clips can extend beyond the source duration; playback/export loop the source to fill the extended range.
 
 ## Entities
@@ -20,13 +20,14 @@
 type Rational = { num: number; den: number };
 
 type Project = {
-  schemaVersion: 2;
+  schemaVersion: 6;
   id: string;
   name: string;
   settings: { fps: Rational; width: number; height: number; fpsFromFirstImport: boolean };
   assets: Asset[];
   tracks: Track[];
   captionCues: CaptionCue[]; // one independent, timeline-fixed caption lane
+  textTracks: TextTrack[];   // editable picture text above all media tracks
   createdAt: string;
   updatedAt: string;
 };
@@ -176,18 +177,29 @@ type EditList = {
 
 ## Versioning
 
-`schemaVersion` is stored in `project.json`. New projects and saves use version 2.
-Saved-file loading explicitly validates version 1 and adds `captionCues: []` in
-memory, preserving media edits, optional fields and timestamps. Opening alone
-does not rewrite either file; the next normal save writes version 2 and preserves
-the previous validated main as the backup. A migration warning explains this.
-API responses/current payloads require version 2; they do not silently migrate.
+`schemaVersion` is stored in `project.json`. New projects and saves use version 6.
+Saved-file loading explicitly validates versions 1-5 and migrates older data in
+memory; versions 1-4 receive no text background. Versions 1/2 add
+`textTracks: []`, and version 1 also receives `captionCues: []`. Migration happens in memory,
+preserving media/caption edits, optional fields and timestamps. Opening alone
+does not rewrite either file; the next normal save writes version 6 and preserves
+the previous validated main as the backup. A project-named informational migration
+notice explains this. It can be dismissed for the current open session without
+saving or changing compatibility; reopening a still-older-format project shows it
+again. It does not indicate that a later edit failed.
+Version-3/4/5 Text tracks migrate unchanged, using their existing whole-text style
+when no formatting runs are present. Backgrounds remain absent.
+API responses/current payloads require version 6; they do not silently migrate.
 
-Versions other than 1 or 2 return `UNSUPPORTED_PROJECT_VERSION`. An unsupported
+Versions other than 1, 2, 3, 4, 5 or 6 return `UNSUPPORTED_PROJECT_VERSION`. An unsupported
 main must not trigger fallback to an older backup or be overwritten by a save.
 Malformed supported files can still use the existing validated backup recovery.
-A v1 file labelled with caption data is rejected rather than dropping the data.
-Keep a separate pre-upgrade copy: older binaries are not safe for v2 projects
+A v1 file labelled with caption data, or a v1/v2 file containing text-track data,
+is rejected rather than dropping that data. Version-3 files containing formatted
+runs, version-3/4 files containing text effects, or version-3/4/5 files
+containing text backgrounds, are rejected rather than
+silently accepting a mislabeled newer format.
+Keep a separate pre-upgrade copy: older binaries are not safe for v6 projects
 (including their historical behavior of falling back to an older backup).
 
 Caption cues are independently validated as one nonoverlapping lane; adjacent
@@ -196,6 +208,56 @@ Media clips, their locks and source durations do not constrain manual cues.
 Manual cue timing is timeline-fixed: moving/trimming/deleting media does not move
 captions. Source anchoring and stale-cue warnings remain future work. Cue timing
 may exceed media duration: editor playback includes cue end times and Preview
-draws saved cues. Engine render duration remains media-only; captions do not yet
-appear in exports. This difference is called out in the caption workspace and
-Export dialog until SRT/burn-in is implemented.
+draws saved cues. Optional burned-in export includes cues and extends output to
+the last caption over black/silence; default export includes media and visible
+Text clips without SRT subtitles. SRT import/export maps milliseconds to/from
+project frames. The SRT lane alone still needs media or a visible Text clip
+before video export is available.
+
+## Editable Text tracks
+
+`TextTrack` has `id`, a trimmed 1-80 character `name`, unique nonnegative `order`,
+`visible`, `locked`, and `clips`. Higher-order Text tracks render in front;
+all Text tracks render above media, with optional SRT subtitles above Text.
+
+`TextClip` has `id`, safe nonnegative `timelineStart`, positive whole
+`durationFrames`, nonblank plain `text` (up to 2000 characters), normalized
+`width` (0.05..2), and required `transform` using the existing center/scale/opacity
+ranges. Its `style` stores `fontFamily` (Arial, Georgia, Times New Roman,
+Courier New or Verdana), `fontSize` (8..400 project pixels), `color` (#RRGGBB),
+`bold`, `italic`, and `align` (left/center/right). Text is not an Asset and has
+no media path or source range.
+
+Version 4 adds optional `runs: { text: string; bold: boolean; italic: boolean }[]`.
+Runs are nonempty, use LF line endings and concatenate exactly to `TextClip.text`;
+both strings and run count are bounded by the existing 2000-character limit.
+Absent runs mean the whole-text `style.bold`/`style.italic` values apply. Explicit
+runs override those two flags only; font, size, color and alignment remain
+object-wide. The shared normalizer merges matching neighbors and gives newlines
+the preceding text's format, making paragraph/soft-break round-trips stable.
+No HTML or editor-specific JSON is persisted. Copy/split/history preserve runs
+exactly, and render plans deep-copy them.
+
+Version 5 adds optional whole-object `style.outline: { color, width }` and
+`style.shadow: { color, opacity, blur, offsetX, offsetY }`. Colors use #RRGGBB.
+Outline width is 0..40 project pixels; shadow opacity is 0..1, blur 0..80
+project pixels, and signed offsets -200..200 project pixels. All numbers must
+be finite. Absent effects mean disabled; newly enabled effects use black 2px
+outline and black 60%-opacity shadow with 6px blur and 3px offsets. Text scale
+scales these dimensions; object opacity affects text and both effects.
+Commands, copies, splits and render snapshots preserve independent effect data.
+
+Version 6 adds optional whole-object `style.background: { color, opacity,
+padding }`. Color is #RRGGBB, opacity is 0..1, and padding is 0..80 project
+pixels; all numbers are finite. Absent means disabled. Newly enabled backgrounds
+default to black at 65% opacity with 8 project-pixel padding. Preview and export
+draw a rectangular, content-fitted background behind each wrapped text line,
+not across the configured text-box width. Text scale and object opacity apply
+to the box. Commands, copies, splits and render snapshots deep-copy its settings.
+
+Text IDs share the global entity namespace; same-row overlap and unsafe end
+frames are rejected. Adjacency is allowed. Edits never ripple other clips.
+Locks prevent clip edits, renaming, removal and affected reordering; visibility
+and unlocking remain available. Playback includes hidden text timing; export
+retains that duration over black but draws only visible text. Native font
+fallback/wrapping can differ slightly from browser Preview.

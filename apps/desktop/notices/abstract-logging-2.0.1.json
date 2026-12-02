@@ -1,0 +1,21 @@
+{
+  "package": "abstract-logging",
+  "version": "2.0.1",
+  "declaredLicense": "MIT",
+  "sourceCommit": "80dfaef91ee87008f4ed2b6e78921d383bccd406",
+  "packageReadmeUrl": "https://github.com/jsumners/abstract-logging/blob/80dfaef91ee87008f4ed2b6e78921d383bccd406/Readme.md",
+  "packageReadmeSha256": "e1a86711fb5055c0e66901276b7d2c843554bf5f1dab218c069c8b9d17148e81",
+  "readmeLicenseUrl": "http://jsumners.mit-license.org/",
+  "retrievedUrl": "https://jsumners.mit-license.org/license.txt",
+  "retrievedDate": "2026-12-01",
+  "textSha256": "af15a41ce02371f77476b7a201e036c0ae6c5d6d2a233b4e5f0fd5fca123457e",
+  "historicalAuthorConfigurationUrl": "https://github.com/remy/mit-license/blob/21ac30f351903ff23b399289cb4fdda05fb45f15/users/jsumners.json",
+  "historicalServiceDocumentationUrl": "https://github.com/remy/mit-license/blob/21ac30f351903ff23b399289cb4fdda05fb45f15/README.md#copyright",
+  "yearExplanation": "The linked service documents that its notice always displays the current year. This is a 2026 retrieval, not an archived 2020 response; no historical year was reconstructed.",
+  "maintainerConfirmation": {
+    "status": "pending-not-requested",
+    "followUp": "Ask whether the linked MIT text applies to abstract-logging 2.0.1 and what exact copyright notice to preserve; retain any response URL. Do not send automatically.",
+    "trackingDocument": "docs/22-third-party-inventory.md#maintainer-confirmation-follow-up"
+  },
+  "text": "The MIT License (MIT)\n\nCopyright © 2026 James Sumners <james.sumners@gmail.com>\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the “Software”), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE."
+}

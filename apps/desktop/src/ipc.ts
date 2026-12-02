@@ -1,3 +1,5 @@
+import { clientOrigin } from "./clientOrigin.js";
+
 export const IPC_PICK_FOLDER = "ve:pick-folder";
 export const IPC_PICK_MEDIA = "ve:pick-media";
 export const IPC_REVEAL = "ve:reveal";
@@ -8,7 +10,7 @@ export const MEDIA_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v", "mp3
 export function isTrustedSender(senderUrl: string | undefined, clientUrl: string): boolean {
   if (!senderUrl) return false;
   try {
-    return new URL(senderUrl).origin === new URL(clientUrl).origin;
+    return clientOrigin(senderUrl) === clientOrigin(clientUrl);
   } catch {
     return false;
   }

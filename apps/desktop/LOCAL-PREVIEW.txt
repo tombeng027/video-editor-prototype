@@ -1,0 +1,66 @@
+VIDEO EDITOR PROTOTYPE - LOCAL WINDOWS X64 PREVIEW
+NOT APPROVED FOR DISTRIBUTION
+
+This unsigned development artifact is not a published alpha release. Do not
+upload or redistribute this preview while its release/compliance gates are open.
+That project release status does not replace the rights in third-party licenses.
+
+START
+Extract the entire ZIP into a folder, read this file, then run VideoEditorAlpha.exe.
+Keep the adjacent files and resources folder. Do not run inside the ZIP or copy
+only the executable. Do not open the same project in two editor instances.
+Manual editing does not require separate Node, pnpm, FFmpeg, Python or Ollama
+installations. FFmpeg and ffprobe are included. Unsigned builds may trigger
+Windows warnings; do not execute untrusted downloads.
+
+TESTED ENVIRONMENT AND LIMITS
+Local package validation: Windows 11 Pro x64, OS 10.0.26300, build 26300.
+This is one development machine, not a clean-machine test or a promise of
+compatibility with every Windows 11 build or with Windows 10.
+Use copies of important projects/media. Manual captions support SRT
+import/export and optional burned-in MP4 output (off by default). Verify these
+and recent editable Text-track changes in the exact build; native acceptance is
+still pending. AI/auto-captions are not available.
+
+DATA AND MANUAL UPDATES
+Settings/manual reports: %APPDATA%\VideoEditorAlpha, separate from source
+development. Engine diagnostics, follow-ups and recent projects are under its
+engine subdirectory. New projects default to Documents\Video Editor Projects;
+existing project/media folders stay where saved.
+Reports, preferences and recent-project lists are not automatically copied or
+synchronized between development and alpha profiles.
+Close the app fully before updating. Extract a newer compatible build into a
+separate folder; keep the existing profile. Back up important projects and check
+format compatibility before changing builds. Deleting the application folder
+does not delete the profile or projects. Clearing profile storage removes data.
+There is no automatic updater or first-run media-tool downloader.
+
+REPORT AN ORDINARY BUG
+https://github.com/tombeng027/video-editor-prototype/issues
+Check existing issues first. Include app version/build if known, Windows version,
+reproduction steps, expected behavior and actual behavior.
+Help > Report a problem saves a local report only. Review/redact the sharing
+text, then manually copy it into an issue. Nothing is submitted automatically.
+Do not post tokens, private paths/filenames, raw logs, personal details or footage.
+Do not post sensitive/security reports publicly; arrange a private reporting
+channel as described in the repository's contribution instructions.
+Support is volunteer and best-effort: no guaranteed response time, fix deadline
+or commitment to implement requests.
+
+LICENSES AND RELEASE HOLD
+resources\app\LICENSE covers original project code/documentation (Apache-2.0),
+not every component in this ZIP. Root LICENSE and LICENSES.chromium.html cover
+Electron and its bundled third-party notices.
+resources\media-tools contains separate GPLv3 FFmpeg/ffprobe executables, vendor
+license/build details, checksums and a source reference. Electron's ffmpeg.dll
+is a different component, not the same build as those command-line executables.
+The source reference is not a complete corresponding-source package or proof
+of redistribution compliance. Future builds also include application notices at
+resources\app\THIRD-PARTY-NOTICES.txt and evidence at
+resources\app\APPLICATION-INPUTS.json; these are not Electron/media-tool clearance.
+Packaging is blocked while any
+required application license text is missing. Complete matching source/build
+materials and applicable distribution obligations remain unresolved.
+See docs/22-third-party-inventory.md in the source repository for the inventory
+and explicit blockers. Release configuration, clean-Windows acceptance and the
+remaining publication gates also remain open. No distribution clearance is claimed.
