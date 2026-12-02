@@ -50,6 +50,9 @@ References: [public test release plan](./21-public-test-release-plan.md),
   tests, workspace typecheck, workspace lint and `git diff --check`.
 - Two later focused K24 media-status regressions passed separately. The local
   development-app smoke is recorded in the [manual test guide](./13-run-and-manual-testing.md).
+- Hardened the ProxyManager reset regression to wait for the runner's abort
+  listener instead of a fixed delay; the focused media suite passed 29/29 tests
+  ([test](../apps/engine/src/media.test.ts)).
 - K24/K26 remain partial; recent caption/Text desktop acceptance is pending.
   CI results are tracked on the PR; no new release build or public distribution
   clearance is claimed.
