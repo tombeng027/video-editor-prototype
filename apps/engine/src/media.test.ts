@@ -568,10 +568,15 @@ describe("ProxyManager", () => {
   });
 
   it("forgets everything on reset", async () => {
-    const manager = new ProxyManager("ffmpeg", (input) => new Promise((_, reject) => input.signal.addEventListener("abort", () => reject(new Error("aborted")))));
+    let runnerStarted!: () => void;
+    const started = new Promise<void>((resolve) => { runnerStarted = resolve; });
+    const manager = new ProxyManager("ffmpeg", (input) => new Promise<void>((_resolve, reject) => {
+      input.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      runnerStarted();
+    }));
     managers.push(manager);
     manager.enqueue(job("slow"));
-    await new Promise((r) => setTimeout(r, 20));
+    await started;
     manager.reset();
     await manager.idle();
     expect(manager.list()).toEqual([]);
