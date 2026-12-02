@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Transform } from "./project.js";
-import { zoomFactor, zoomReach, type ClipZoom } from "./zoom.js";
+import { zoomReach, zoomStateAt, type ClipZoom } from "./zoom.js";
 
 const EntranceIdSchema = z.enum(["entrance.fade", "entrance.zoom", "entrance.slide-left", "entrance.slide-right", "entrance.rise"]);
 const ExitIdSchema = z.enum(["exit.fade", "exit.zoom", "exit.slide-left", "exit.slide-right", "exit.drop"]);
@@ -96,9 +96,11 @@ export function animationEnvelopes(animations: ClipAnimations | undefined, clipF
 }
 
 export function animatedTransform(animations: ClipAnimations | undefined, clipFrames: number, frame: number,
-  base: Transform = NORMAL_TRANSFORM, zoom?: ClipZoom): Transform {
-  const result = { ...base, scale: base.scale * zoomFactor(zoom, clipFrames, frame) };
-  for (const envelope of animationEnvelopes(animations, clipFrames, { ...base, scale: base.scale * zoomReach(zoom) })) {
+  base: Transform = NORMAL_TRANSFORM, zoomRanges?: readonly ClipZoom[],
+  focusGeometry?: { width: number; height: number }): Transform {
+  const zoomState = zoomStateAt(zoomRanges, clipFrames, frame);
+  const result = { ...base, scale: base.scale * zoomState.scale };
+  for (const envelope of animationEnvelopes(animations, clipFrames, { ...base, scale: base.scale * zoomReach(zoomRanges) })) {
     const p = Math.min(1, Math.max(0, (frame - envelope.start) / (envelope.end - envelope.start)));
     const smooth = p * p * (3 - 2 * p);
     const weight = envelope.entering ? 1 - smooth : smooth;
@@ -106,6 +108,10 @@ export function animatedTransform(animations: ClipAnimations | undefined, clipFr
     result.y += envelope.y * weight;
     result.scale *= 1 + envelope.scale * weight;
     result.opacity *= 1 + envelope.opacity * weight;
+  }
+  if (focusGeometry) {
+    result.x += (0.5 - zoomState.focus.x) * focusGeometry.width * result.scale;
+    result.y += (0.5 - zoomState.focus.y) * focusGeometry.height * result.scale;
   }
   return result;
 }

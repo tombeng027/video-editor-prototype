@@ -49,6 +49,17 @@ describe("animation catalog", () => {
     expect(animatedTransform(animations, 10, 5)).toEqual(NORMAL_TRANSFORM);
     expect(animatedTransform(animations, 10, 9).scale).toBe(0.8);
   });
+  it("pans a source focus around the clip's saved transform anchor using the range easing", () => {
+    const zooms = [{ id: "z", version: 1 as const, startPercent: 0, endPercent: 100,
+      startScale: 1, endScale: 2, easing: "linear" as const, focus: { x: 0.25, y: 0.75 } }];
+    const base = { x: 0.3, y: 0.7, scale: 1, opacity: 1 };
+    const geometry = { width: 0.75, height: 0.75 };
+    expect(animatedTransform(undefined, 100, 0, base, zooms, geometry)).toEqual(base);
+    const halfway = animatedTransform(undefined, 100, 50, base, zooms, geometry);
+    expect(halfway.x).toBeCloseTo(0.440625);
+    expect(halfway.y).toBeCloseTo(0.559375);
+    expect(halfway.scale).toBe(1.5);
+  });
   it("retains saved animation data in clip/project schemas while older clips remain compatible", () => {
     const clip = { id: "c", assetId: "a", timelineStart: 0, sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true };
     expect(ClipSchema.parse(clip)).toEqual(clip);

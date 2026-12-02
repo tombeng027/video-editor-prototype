@@ -107,6 +107,12 @@ single successful smoke export. Revisit only if it recurs with enough occurrence
 build and diagnostic evidence to support a valid root-cause investigation. This
 defers that task, not the broader K24/K26 status.
 
+**Feature update (2026-12-02):** multi-zoom ranges are implemented locally on
+`feature/multi-zoom-ranges`. The owner reports the UI looks good and has been
+tested enough for this pass; this is positive basic acceptance, not confirmation
+of every edge case in the [manual checklist](./13-run-and-manual-testing.md#zoom-range-acceptance).
+The branch remains uncommitted and unpublished.
+
 ## M1 - Foundation
 - pnpm monorepo with `apps/desktop` (Electron), `apps/client`, `apps/engine`, `apps/vision` (stub), `packages/schema`, `packages/timeline-core`.
 - Electron shell that launches the engine and loads the client, with a minimal preload API.
@@ -228,16 +234,16 @@ Delivered scope and remaining boundary:
 3. Matching preview/original-source export, focused synthetic frame checks,
    Help/catalog content, rejection guidance and manual steps are implemented.
    Desktop owner acceptance is still pending.
-4. Two-point zoom (owner-approved 2026-11-05) is implemented locally; desktop
-   acceptance pending. One zoom range per clip with a two-handle bar, Set start/end
-   at playhead and start/end scale sliders. Before the start point the clip uses the
-   start zoom; after the end point it holds the end zoom, with smooth easing between.
-   Zoom centers on the clip's saved position, composes with appearance and
-   entrance/exit animations, and matches in preview and export (real-FFmpeg frame
-   check). Points follow trim/speed; split keeps the motion exact. Timeline diamond
-   markers show the points (live during drags), and clicking empty timeline space
-   keeps the clip selected. Focus-point picking and multiple ranges are planned
-   separately in [future features](./10-future-features.md#multiple-zooms-per-clip-planned-not-scheduled).
+4. Multi-zoom ranges, easing and source-relative focus picking are implemented
+   locally; the owner reports basic acceptance, with detailed edge cases still
+   unconfirmed. Ranges are clip-local, non-overlapping and
+   scale-continuous. Timeline bars/markers select and drag ranges; Preview focus
+   picking uses uncropped source coordinates. Focus panning preserves the saved
+   Appearance position as its anchor. Preview and export share the same scale/focus
+   evaluation; trim, speed and split preserve range motion. Version-6 single zooms
+   migrate in memory to one centered Smoothstep range. See the [future-feature
+   record](./10-future-features.md#multiple-zooms-per-clip-implemented-locally) and
+   [manual acceptance steps](./13-run-and-manual-testing.md#zoom-range-acceptance).
 5. Crossfades deferred (owner decision 2026-11-05): animations stay strictly per
    clip; a clip's exit plays, then the next clip's own entrance (or none). Neighboring
    crossfades are a much-later optional idea in [future features](./10-future-features.md#crossfades-deferred).

@@ -2,7 +2,7 @@
 
 [Back to index](./README.md)
 
-**Status:** current version-6 field shapes and target semantics, with explicit version-1/2/3/4/5 loading migration. Saved-project loading/saving and atomic command batches share relational validation. Editable Text tracks are separate from the SRT caption lane; SRT interchange and optional subtitle burn-in are implemented locally. Speech generation remains planned. See [Review status](./16-review-plan-and-system-status.md).
+**Status:** current version-7 field shapes and target semantics, with explicit version-1/2/3/4/5/6 loading migration. Saved-project loading/saving and atomic command batches share relational validation. Editable Text tracks are separate from the SRT caption lane; SRT interchange and optional subtitle burn-in are implemented locally. Speech generation remains planned. See [Review status](./16-review-plan-and-system-status.md).
 
 ## Time rules
 
@@ -20,7 +20,7 @@
 type Rational = { num: number; den: number };
 
 type Project = {
-  schemaVersion: 6;
+  schemaVersion: 7;
   id: string;
   name: string;
   settings: { fps: Rational; width: number; height: number; fpsFromFirstImport: boolean };
@@ -94,9 +94,19 @@ type Clip = {
     entrance?: { id: EntranceAnimationId; version: 1 } & ({ durationPercent: number } | { durationFrames: number });
     exit?: { id: ExitAnimationId; version: 1 } & ({ durationPercent: number } | { durationFrames: number });
   };
-  // Visual only; two-point zoom. Points are % of the clip duration (start < end; split halves may fall
-  // outside 0..100). Scales 0.25..4 multiply transform.scale around its center; smoothstep between points.
-  zoom?: { version: 1; startPercent: number; endPercent: number; startScale: number; endScale: number };
+  // Visual only; ordered, non-overlapping clip-local ranges. Split halves may retain points outside 0..100.
+  zoomRanges?: ZoomRange[];
+};
+
+type ZoomRange = {
+  id: string;
+  version: 1;
+  startPercent: number;
+  endPercent: number;
+  startScale: number;
+  endScale: number;
+  easing: "linear" | "ease-in" | "ease-out" | "smoothstep";
+  focus: { x: number; y: number }; // normalized in the uncropped source
 };
 
 type EditList = {
@@ -135,8 +145,10 @@ type EditList = {
   Animation duration stays in project frames when speed changes; edits leaving
   insufficient duration are rejected. Definitions and frame endpoints are in
   [Preview and Export](./05-preview-and-export.md#entranceexit-animation-catalog).
-- Optional `zoom` also needs no migration. It is visual-only, version 1, with finite
-  points `startPercent < endPercent` and scales 0.25..4; otherwise `INVALID_ZOOM`.
+- Optional `zoomRanges` is visual-only. Range IDs are unique per clip, points are finite
+  and ordered, ranges do not overlap, and each later start scale equals the previous
+  end scale. Scales are 0.25..4; focus coordinates are 0..1 in the uncropped source;
+  easing is one of the four saved catalog values. Invalid data returns `INVALID_ZOOM`.
 - Optional `volume` (linear 0..1) also needs no migration. It scales the clip's own
   sound in Preview and export; omitted means 100%, and saving 100% removes it.
   Out-of-range values return `INVALID_VOLUME`.
@@ -177,21 +189,26 @@ type EditList = {
 
 ## Versioning
 
-`schemaVersion` is stored in `project.json`. New projects and saves use version 6.
-Saved-file loading explicitly validates versions 1-5 and migrates older data in
+`schemaVersion` is stored in `project.json`. New projects and saves use version 7.
+Saved-file loading explicitly validates versions 1-6 and migrates older data in
 memory; versions 1-4 receive no text background. Versions 1/2 add
 `textTracks: []`, and version 1 also receives `captionCues: []`. Migration happens in memory,
 preserving media/caption edits, optional fields and timestamps. Opening alone
-does not rewrite either file; the next normal save writes version 6 and preserves
+does not rewrite either file; the next normal save writes version 7 and preserves
 the previous validated main as the backup. A project-named informational migration
 notice explains this. It can be dismissed for the current open session without
 saving or changing compatibility; reopening a still-older-format project shows it
 again. It does not indicate that a later edit failed.
 Version-3/4/5 Text tracks migrate unchanged, using their existing whole-text style
 when no formatting runs are present. Backgrounds remain absent.
-API responses/current payloads require version 6; they do not silently migrate.
+Version-6 projects migrate their optional single two-point zoom to a one-item
+`zoomRanges` list with Smoothstep easing and a centered source focus. Migration
+is in memory and does not change timestamps or rewrite files on open.
+Version-6 files already containing `zoomRanges` are rejected rather than silently
+stripping data from a project mislabeled with the older version.
+API responses/current payloads require version 7; they do not silently migrate.
 
-Versions other than 1, 2, 3, 4, 5 or 6 return `UNSUPPORTED_PROJECT_VERSION`. An unsupported
+Versions other than 1, 2, 3, 4, 5, 6 or 7 return `UNSUPPORTED_PROJECT_VERSION`. An unsupported
 main must not trigger fallback to an older backup or be overwritten by a save.
 Malformed supported files can still use the existing validated backup recovery.
 A v1 file labelled with caption data, or a v1/v2 file containing text-track data,
@@ -199,7 +216,7 @@ is rejected rather than dropping that data. Version-3 files containing formatted
 runs, version-3/4 files containing text effects, or version-3/4/5 files
 containing text backgrounds, are rejected rather than
 silently accepting a mislabeled newer format.
-Keep a separate pre-upgrade copy: older binaries are not safe for v6 projects
+Keep a separate pre-upgrade copy: older binaries are not safe for v7 projects
 (including their historical behavior of falling back to an older backup).
 
 Caption cues are independently validated as one nonoverlapping lane; adjacent
@@ -254,6 +271,13 @@ default to black at 65% opacity with 8 project-pixel padding. Preview and export
 draw a rectangular, content-fitted background behind each wrapped text line,
 not across the configured text-box width. Text scale and object opacity apply
 to the box. Commands, copies, splits and render snapshots deep-copy its settings.
+
+Version 7 replaces the former single optional `zoom` with ordered `zoomRanges`.
+Each range saves easing and a source-relative focus target. Preview and FFmpeg
+use the same eased scale/focus state; focus panning is relative to the clip's
+saved Appearance position, and crop does not rebase or clamp the source point.
+Timeline range markers are selectable and draggable. Split ranges preserve the
+same scale and focus at every frame in both halves.
 
 Text IDs share the global entity namespace; same-row overlap and unsafe end
 frames are rejected. Adjacency is allowed. Edits never ripple other clips.

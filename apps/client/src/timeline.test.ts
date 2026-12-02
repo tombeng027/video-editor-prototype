@@ -77,7 +77,8 @@ describe("single-clip clipboard", () => {
     transform: { x: 0.4, y: 0.6, scale: 1.5, opacity: 0.8 },
     crop: { left: 0.1, right: 0.2, top: 0, bottom: 0.1 },
     animations: { entrance: { id: "entrance.fade", version: 1, durationPercent: 20 } },
-    zoom: { version: 1, startPercent: 10, endPercent: 90, startScale: 1, endScale: 2 },
+    zoomRanges: [{ id: "zoom-1", version: 1, startPercent: 10, endPercent: 90, startScale: 1, endScale: 2,
+      easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }],
   };
   const fixture = (): Project => ({ ...base(), tracks: [{
     id: "source", kind: "video", order: 0, muted: true, locked: false, clips: [structuredClone(original)],

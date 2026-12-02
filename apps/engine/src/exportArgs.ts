@@ -87,9 +87,9 @@ export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, Ex
         const transform = layer.transform;
         const animated = layer.clipDurationFrames !== undefined
           ? {
-            size: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "n", transform, layer.zoom),
-            alpha: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "N", transform, layer.zoom),
-            position: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "n-1", transform, layer.zoom),
+            size: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "n", transform, layer.zoomRanges, layer.focusGeometry),
+            alpha: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "N", transform, layer.zoomRanges, layer.focusGeometry),
+            position: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "n-1", transform, layer.zoomRanges, layer.focusGeometry),
           } : undefined;
         const opacityFilter = animated && animated.alpha.opacity !== String(transform?.opacity ?? 1)
           ? `format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${animated.alpha.opacity}',`

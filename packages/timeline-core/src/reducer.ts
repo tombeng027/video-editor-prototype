@@ -10,7 +10,7 @@ import type {
 import { assetDurationInProjectFrames } from "./time.js";
 import { isTextCommand } from "@ve/schema";
 import { applyTextCommand, textTracksError } from "./text.js";
-import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, rescaleAnimation, splitZoom, TrackNameSchema, TransformSchema } from "@ve/schema";
+import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
 
 export type CommandResult =
   | { ok: true; project: Project; inverse: Command[] }
@@ -128,7 +128,7 @@ export function validateProject(project: Project): CommandError | null {
         return { code: "INVALID_CROP", message: `Clip ${clip.id} requires valid crop insets on a visual track.` };
       }
       if (clip.animations && track.kind === "audio") return { code: "INVALID_ANIMATION", message: "Animations apply only to visual clips." };
-      if (clip.zoom && (track.kind === "audio" || !ClipZoomSchema.safeParse(clip.zoom).success)) {
+      if (clip.zoomRanges && (track.kind === "audio" || !ClipZoomsSchema.safeParse(clip.zoomRanges).success)) {
         return { code: "INVALID_ZOOM", message: `Clip ${clip.id} requires a valid zoom on a visual track.` };
       }
       if (clip.volume !== undefined && !ClipVolumeSchema.safeParse(clip.volume).success) {
@@ -362,7 +362,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
         return fail("INVALID_CROP", "Only visual clips can have valid crop insets.");
       }
       if (clip.animations && track.kind === "audio") return fail("INVALID_ANIMATION", "Animations apply only to visual clips.");
-      if (clip.zoom && (track.kind === "audio" || !ClipZoomSchema.safeParse(clip.zoom).success)) {
+      if (clip.zoomRanges && (track.kind === "audio" || !ClipZoomsSchema.safeParse(clip.zoomRanges).success)) {
         return fail("INVALID_ZOOM", "Zoom applies only to visual clips, with the start point before the end point.");
       }
       const rangeError = validateClipRange(project, asset, clip);
@@ -461,19 +461,19 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       };
     }
 
-    case "SetClipZoom": {
+    case "SetClipZoomRanges": {
       const found = findClip(project, command.clipId);
       if (!found) return fail("NOT_FOUND", "Clip not found.");
       if (found.track.locked) return fail("TRACK_LOCKED", "The track is locked.");
-      if (found.track.kind === "audio" || (command.zoom && !ClipZoomSchema.safeParse(command.zoom).success)) {
-        return fail("INVALID_ZOOM", "Zoom applies only to visual clips, with the start point before the end point and scales from 25% to 400%.");
+      if (found.track.kind === "audio" || (command.zoomRanges && !ClipZoomsSchema.safeParse(command.zoomRanges).success)) {
+        return fail("INVALID_ZOOM", "Zoom ranges apply only to visual clips, cannot overlap, and must use scales from 25% to 400%.");
       }
-      const { zoom: previous, ...clip } = found.clip;
-      const updated = command.zoom ? { ...clip, zoom: command.zoom } : clip;
+      const { zoomRanges: previous, ...clip } = found.clip;
+      const updated = command.zoomRanges?.length ? { ...clip, zoomRanges: command.zoomRanges } : clip;
       return {
         ok: true,
         project: replaceTrack(project, { ...found.track, clips: found.track.clips.map((item) => item.id === clip.id ? updated : item) }),
-        inverse: [{ type: "SetClipZoom", clipId: clip.id, ...(previous ? { zoom: previous } : {}) }],
+        inverse: [{ type: "SetClipZoomRanges", clipId: clip.id, ...(previous ? { zoomRanges: previous } : {}) }],
       };
     }
 
@@ -780,12 +780,12 @@ export function applyCommand(project: Project, command: Command): CommandResult 
           if (error) return fail("INVALID_ANIMATION", error);
         }
       }
-      if (clip.zoom) {
-        delete left.zoom;
-        delete right.zoom;
-        const [leftZoom, rightZoom] = splitZoom(clip.zoom, clipDuration(clip), offset);
-        if (leftZoom) left.zoom = leftZoom;
-        if (rightZoom) right.zoom = rightZoom;
+      if (clip.zoomRanges) {
+        delete left.zoomRanges;
+        delete right.zoomRanges;
+        const [leftZooms, rightZooms] = splitZooms(clip.zoomRanges, clipDuration(clip), offset);
+        if (leftZooms.length) left.zoomRanges = leftZooms;
+        if (rightZooms.length) right.zoomRanges = rightZooms;
       }
       delete right.linkedClipId;
       const updated = {
@@ -796,7 +796,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
         ok: true,
         project: replaceTrack(project, updated),
         // Order matters: remove the new clip first so restoring the length cannot overlap it.
-        inverse: clip.animations || clip.zoom ? [
+        inverse: clip.animations || clip.zoomRanges ? [
           { type: "RemoveClip", clipId: right.id },
           ...restoreClips(track, [clip]),
         ] : [

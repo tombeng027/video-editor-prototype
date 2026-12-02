@@ -110,18 +110,30 @@ describe("saved project migration", () => {
     expect(JSON.stringify(legacy)).toBe(before);
     expect(ProjectSchema.safeParse(legacy).success).toBe(false);
   });
-  it("preserves existing optional media edits during migration", () => {
+  it("migrates v6 zoom to a smoothstep centered-focus range without modifying the saved input", () => {
     const clip = { id: "c", assetId: "a", timelineStart: 10, sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true,
       crop: { left: 0.1, right: 0, top: 0, bottom: 0 }, transform: { x: 0.6, y: 0.4, scale: 0.8, opacity: 0.7 },
       animations: { entrance: { id: "entrance.fade", version: 1, durationPercent: 20 } },
       zoom: { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 } };
-    const old = { ...legacy, assets: [{ id: "a", kind: "image", name: "Still", mediaMode: "reference", sourcePath: "test.png",
+    const old = { ...legacy, schemaVersion: 6, captionCues: [], textTracks: [],
+    assets: [{ id: "a", kind: "image", name: "Still", mediaMode: "reference", sourcePath: "test.png",
       contentHash: "fixture", durationFrames: 90, fps: null, width: 640, height: 360, hasAudio: false, proxyPath: null }],
     tracks: [{ id: "t", name: "Visual", kind: "video", order: 0, muted: false, locked: true, clips: [clip] }] };
+    const before = JSON.stringify(old);
     const result = parseStoredProject(old);
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) throw new Error(result.message);
-    expect(result.project).toEqual({ ...old, schemaVersion: SCHEMA_VERSION, captionCues: [], textTracks: [] });
+    const { zoom, ...current } = clip;
+    expect(result.project).toEqual({ ...old, schemaVersion: SCHEMA_VERSION,
+      tracks: [{ ...old.tracks[0], clips: [{ ...current, zoomRanges: [{
+        id: "legacy-c", ...zoom, easing: "smoothstep", focus: { x: 0.5, y: 0.5 },
+      }] }] }] });
+    expect(JSON.stringify(old)).toBe(before);
+    const mislabeled = { ...old, tracks: [{ ...old.tracks[0]!, clips: [{
+      ...clip, zoomRanges: [{ id: "new", version: 1, startPercent: 0, endPercent: 100,
+        startScale: 1, endScale: 2, easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }],
+    }] }] };
+    expect(parseStoredProject(mislabeled)).toMatchObject({ ok: false, code: "CORRUPT" });
   });
   it("migrates v2 captions and round-trips the current format without implicitly migrating API payloads", () => {
     const old = { ...legacy, schemaVersion: 2, captionCues: [cue] };

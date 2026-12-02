@@ -135,6 +135,9 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .clip-properties p { margin: 0; font-size: 12px; }
 .clip-properties details { border: 1px solid var(--border); border-radius: 6px; }
 .clip-properties summary { padding: 8px; cursor: pointer; font-weight: 600; }
+.clip-properties .zoom-advanced { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.clip-properties .zoom-advanced summary { padding: 6px 0; color: var(--muted); font-weight: 500; }
+.clip-properties .zoom-advanced-content { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
 .clip-properties details > fieldset { border: 0; }
 .clip-properties details > form > fieldset { border: 0; }
 .clip-properties .row { flex-wrap: wrap; }
@@ -192,8 +195,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tl-clip.selected { background: #3b72d6; border-color: #fff; }
 .tl-clip.moving { opacity: .78; z-index: 2; }
 .tl-zoom { position: absolute; left: 0; right: 0; bottom: 3px; height: 9px; pointer-events: none; }
-.tl-zoom-range { position: absolute; top: 3px; height: 3px; background: #ffd166; opacity: .75; border-radius: 2px; }
-.tl-zoom-point { position: absolute; top: 0; width: 9px; height: 9px; margin-left: -4.5px; background: #ffd166; border: 1px solid #1b1b1b; transform: rotate(45deg); }
+.tl-zoom-range { position: absolute; top: 3px; height: 3px; padding: 0; border: 0; background: #ffd166; opacity: .75; border-radius: 2px; pointer-events: auto; cursor: pointer; }
+.tl-zoom-range.selected { opacity: 1; height: 5px; top: 2px; }
+.tl-zoom-point { position: absolute; top: 0; width: 9px; height: 9px; margin-left: -4.5px; padding: 0; background: #ffd166; border: 1px solid #1b1b1b; transform: rotate(45deg); pointer-events: auto; cursor: ew-resize; }
 .tl-trim-handle { position: absolute; top: 0; bottom: 0; width: 8px; padding: 0; border: 0; border-radius: 0; background: rgba(255,255,255,.35); cursor: ew-resize; }
 .tl-trim-handle.left { left: 0; }
 .tl-trim-handle.right { right: 0; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ANIMATION_CATALOG, animationDurationError, ClipAnimationsSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, TransformSchema,
-  ZOOM_SCALE_MAX, ZOOM_SCALE_MIN, type ClipAnimations, type ClipZoom, type Asset, type Clip, type Project, type Track,
+import { ANIMATION_CATALOG, animationDurationError, ClipAnimationsSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, ClipZoomsSchema,
+  TransformSchema, ZoomEasingSchema, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN, type ClipAnimations, type ClipZoom, type Asset, type Clip, type Project, type Track,
   type Transform } from "@ve/schema";
 import { clipDuration, findClip, formatTimecode } from "@ve/timeline-core";
 import { CropProperties } from "./CropProperties.js";
@@ -17,9 +17,13 @@ type Props = {
   /** Saves the clip's own sound level; undefined resets it to 100%. */
   onVolume?: (clipId: string, volume?: number) => void;
   onAnimations: (clipId: string, animations?: ClipAnimations) => void;
-  onZoom?: (clipId: string, zoom?: ClipZoom) => void;
-  /** Unsaved zoom shown in Preview; null previews no zoom and undefined restores the saved zoom. */
-  onZoomPreview?: (clipId: string, zoom: ClipZoom | null | undefined) => void;
+  onZoom?: (clipId: string, zoomRanges?: ClipZoom[]) => void;
+  /** Unsaved zoom ranges shown in Preview; null previews no ranges and undefined restores saved ranges. */
+  onZoomPreview?: (clipId: string, zoomRanges: ClipZoom[] | null | undefined) => void;
+  selectedZoomRangeId?: string | null;
+  onSelectZoomRange?: (rangeId: string) => void;
+  focusEditRangeId?: string | null;
+  onFocusEdit?: (clipId: string, rangeId: string | null) => void;
   /** Current timeline frame, read when setting a zoom point at the playhead. */
   playheadFrame?: () => number;
   /** Appearance being dragged on the canvas; shown read-only in the sliders until it is saved. */
@@ -205,9 +209,8 @@ const APPEARANCE = [
   { key: "opacity", label: "Opacity (%)", min: 0, max: 100, sliderMin: 0, sliderMax: 100 },
 ] as const;
 type AppearanceValues = Record<(typeof APPEARANCE)[number]["key"], string>;
-type ZoomValues = { start: string; end: string; startScale: string; endScale: string };
-const ZOOM_DEFAULT: ZoomValues = { start: "25", end: "75", startScale: "100", endScale: "150" };
-const ZOOM_ERROR = "Keep the zoom start point before the end point and each scale from 25% to 400%.";
+type ZoomValues = { start: string; end: string; startScale: string; endScale: string; easing: string; focusX: string; focusY: string };
+const ZOOM_ERROR = "Keep zoom ranges ordered and non-overlapping, with continuous scales from 25% to 400%.";
 type SectionState = { open: ReadonlySet<string>; onToggle: (name: string, open: boolean) => void };
 
 /** A collapsible section whose open state survives saves; only a new selection collapses it. */
@@ -222,7 +225,8 @@ function Section({ name, sections, children }: { name: string; sections: Section
 }
 
 function PropertiesForm({ clip, track, asset, project, disabledReason, onTransform, onAppearancePreview, onSpeed, onVolume, onAnimations,
-  onZoom, onZoomPreview, playheadFrame, liveTransform, cropControls, sections }:
+  onZoom, onZoomPreview, selectedZoomRangeId, onSelectZoomRange, focusEditRangeId, onFocusEdit,
+  playheadFrame, liveTransform, cropControls, sections }:
   Omit<Props, "selectedClipId"> & { clip: Clip; track: Track; asset: Asset; sections: SectionState }) {
   const [speed, setSpeed, speedRef] = useLatest(String(clip.speed));
   const current = clip.transform ?? { x: 0.5, y: 0.5, scale: 1, opacity: 1 };
@@ -331,19 +335,36 @@ function PropertiesForm({ clip, track, asset, project, disabledReason, onTransfo
       onChange: (value) => setAnimationPercent(phase, clean(clamp(value, 1, Math.max(1, 100 - other)))) };
   };
 
-  const [zoom, setZoom, zoomRef] = useLatest<ZoomValues | null>(() => clip.zoom ? {
-    start: clean(clip.zoom.startPercent), end: clean(clip.zoom.endPercent),
-    startScale: percent(clip.zoom.startScale), endScale: percent(clip.zoom.endScale),
+  const zoomRanges = clip.zoomRanges ?? [];
+  const selectedZoom = zoomRanges.find((range) => range.id === selectedZoomRangeId) ?? zoomRanges[0];
+  const selectedZoomIndex = selectedZoom ? zoomRanges.findIndex((range) => range.id === selectedZoom.id) : -1;
+  const [zoom, setZoom, zoomRef] = useLatest<ZoomValues | null>(() => selectedZoom ? {
+    start: clean(selectedZoom.startPercent), end: clean(selectedZoom.endPercent),
+    startScale: percent(selectedZoom.startScale), endScale: percent(selectedZoom.endScale),
+    easing: selectedZoom.easing, focusX: percent(selectedZoom.focus.x), focusY: percent(selectedZoom.focus.y),
   } : null);
   const parseZoom = (values: ZoomValues) => {
-    if (Object.values(values).some((value) => value.trim() === "")) return null;
-    const parsed = ClipZoomSchema.safeParse({ version: 1, startPercent: Number(values.start), endPercent: Number(values.end),
-      startScale: Number(values.startScale) / 100, endScale: Number(values.endScale) / 100 });
+    if (!selectedZoom || Object.values(values).some((value) => value.trim() === "")) return null;
+    const parsed = ClipZoomSchema.safeParse({ ...selectedZoom, startPercent: Number(values.start), endPercent: Number(values.end),
+      startScale: Number(values.startScale) / 100, endScale: Number(values.endScale) / 100, easing: values.easing,
+      focus: { x: Number(values.focusX) / 100, y: Number(values.focusY) / 100 } });
     return parsed.success ? parsed.data : null;
   };
-  const sendZoom = (next: ClipZoom | undefined) => {
+  const updateZoomRanges = (range: ClipZoom) => {
+    const current = [...zoomRanges];
+    const index = current.findIndex((item) => item.id === range.id);
+    if (index < 0) return null;
+    current[index] = range;
+    if (current[index + 1] && current[index + 1]!.startScale !== range.endScale) {
+      current[index + 1] = { ...current[index + 1]!, startScale: range.endScale };
+    }
+    current.sort((a, b) => a.startPercent - b.startPercent);
+    const parsed = ClipZoomsSchema.safeParse(current);
+    return parsed.success ? parsed.data : null;
+  };
+  const sendZoom = (next: ClipZoom[] | undefined) => {
     const key = JSON.stringify(next ?? null);
-    if (key === JSON.stringify(clip.zoom ?? null) || sent.current.zoom === key) { onZoomPreview?.(clip.id, undefined); return; }
+    if (key === JSON.stringify(clip.zoomRanges ?? null) || sent.current.zoom === key) { onZoomPreview?.(clip.id, undefined); return; }
     sent.current.zoom = key;
     onZoom?.(clip.id, next);
   };
@@ -351,8 +372,10 @@ function PropertiesForm({ clip, track, asset, project, disabledReason, onTransfo
     if (disabled || !zoomRef.current) return;
     const parsed = parseZoom(zoomRef.current);
     if (!parsed) { setError(ZOOM_ERROR); return; }
+    const ranges = updateZoomRanges(parsed);
+    if (!ranges) { setError(ZOOM_ERROR); return; }
     setError(null);
-    sendZoom(parsed);
+    sendZoom(ranges);
   };
   const zoomStep = useStepCommit(commitZoom, () => onZoomPreview?.(clip.id, undefined));
   const changeZoom = (key: keyof ZoomValues, value: string, kind: Settle) => {
@@ -361,28 +384,77 @@ function PropertiesForm({ clip, track, asset, project, disabledReason, onTransfo
     setZoom(next);
     const parsed = parseZoom(next);
     if (!parsed) { setError(ZOOM_ERROR); return; }
+    const ranges = updateZoomRanges(parsed);
+    if (!ranges) { setError(ZOOM_ERROR); return; }
     setError(null);
-    onZoomPreview?.(clip.id, parsed);
+    onZoomPreview?.(clip.id, ranges);
     if (kind === "step") zoomStep.schedule();
     else if (kind === "settle") zoomStep.flush();
   };
   const zoomPoint = (side: "start" | "end") => Number(zoom?.[side]);
   // Handles keep at least 1% apart so the start always stays before the end.
   const zoomHandle = (side: "start" | "end"): BarHandle | undefined => zoom ? {
-    label: `Zoom ${side} point (% of clip)`, value: clamp(zoomPoint(side), 0, 100),
+    label: `Transition ${side} time (% of clip)`, value: clamp(zoomPoint(side), 0, 100),
     onChange: (value) => changeZoom(side, clean(side === "start"
       ? clamp(value, 0, Math.max(0, zoomPoint("end") - 1)) : clamp(value, Math.min(100, zoomPoint("start") + 1), 100)), "drag"),
   } : undefined;
   const setPointAtPlayhead = (side: "start" | "end") => {
     const frame = (playheadFrame?.() ?? clip.timelineStart) - clip.timelineStart;
-    if (frame < 0 || frame > clipFrames) { setError("Move the playhead inside this clip, then set the zoom point."); return; }
+    if (frame < 0 || frame > clipFrames) { setError("Move the playhead inside this clip, then set the transition point."); return; }
     const value = clean(Number((frame / clipFrames * 100).toFixed(2)));
     const other = zoomPoint(side === "start" ? "end" : "start");
     if (side === "start" ? Number(value) >= other : Number(value) <= other) {
-      setError(`The zoom ${side} point must stay ${side === "start" ? "before the end" : "after the start"} point.`);
+      setError(side === "start" ? "Transition start must be before transition end." : "Transition end must be after transition start.");
       return;
     }
     changeZoom(side, value, "settle");
+  };
+  const addZoomRange = () => {
+    if (disabled) return;
+    const occupied = [...zoomRanges].sort((a, b) => a.startPercent - b.startPercent)
+      .map((range) => [clamp(range.startPercent, 0, 100), clamp(range.endPercent, 0, 100)] as const);
+    const gaps: Array<{ start: number; end: number }> = [];
+    let cursor = 0;
+    for (const [start, end] of occupied) {
+      if (start > cursor) gaps.push({ start: cursor, end: start });
+      cursor = Math.max(cursor, end);
+    }
+    if (cursor < 100) gaps.push({ start: cursor, end: 100 });
+    const desired = clamp(((playheadFrame?.() ?? clip.timelineStart) - clip.timelineStart) / clipFrames * 100, 0, 100);
+    const gap = gaps.find((item) => desired >= item.start && desired < item.end && item.end - desired > 0.01)
+      ?? gaps.find((item) => item.end - item.start > 0.01);
+    if (!gap || gap.end - gap.start <= 0.01) { setError("There is no available space for another zoom range in this clip."); return; }
+    const startPercent = Number(clean(desired >= gap.start && desired < gap.end ? desired : gap.start));
+    const span = Math.min(20, gap.end - startPercent);
+    const endPercent = Number(clean(startPercent + span));
+    const previous = [...zoomRanges].filter((range) => range.endPercent <= startPercent).sort((a, b) => a.endPercent - b.endPercent).at(-1);
+    const following = [...zoomRanges].filter((range) => range.startPercent >= endPercent).sort((a, b) => a.startPercent - b.startPercent)[0];
+    const startScale = previous?.endScale ?? following?.startScale ?? 1;
+    const endScale = following?.startScale ?? (startScale < 2 ? Math.min(ZOOM_SCALE_MAX, startScale * 1.5) : startScale * 0.75);
+    const range: ClipZoom = {
+      id: crypto.randomUUID(), version: 1, startPercent, endPercent, startScale, endScale,
+      easing: "smoothstep", focus: { x: 0.5, y: 0.5 },
+    };
+    const next = [...zoomRanges, range].sort((a, b) => a.startPercent - b.startPercent);
+    const parsed = ClipZoomsSchema.safeParse(next);
+    if (!parsed.success) { setError(ZOOM_ERROR); return; }
+    setError(null);
+    onZoom?.(clip.id, parsed.data);
+    onSelectZoomRange?.(range.id);
+    onFocusEdit?.(clip.id, null);
+  };
+  const removeSelectedZoom = () => {
+    if (!selectedZoom || disabled) return;
+    const next = zoomRanges.filter((range) => range.id !== selectedZoom.id).map((range) => ({ ...range }));
+    const removedIndex = zoomRanges.findIndex((range) => range.id === selectedZoom.id);
+    const previous = zoomRanges[removedIndex - 1];
+    if (previous && next[removedIndex]) next[removedIndex] = { ...next[removedIndex]!, startScale: previous.endScale };
+    zoomStep.cancel();
+    const saved = next.length ? next : undefined;
+    onZoomPreview?.(clip.id, next.length ? next : null);
+    sendZoom(saved);
+    onFocusEdit?.(clip.id, null);
+    if (next.length) onSelectZoomRange?.(next[Math.min(removedIndex, next.length - 1)]!.id);
   };
 
   return <>
@@ -517,44 +589,65 @@ function PropertiesForm({ clip, track, asset, project, disabledReason, onTransfo
     }}>
       <Section name="Zoom" sections={sections}>
         <fieldset disabled={disabled}>
-          <legend>Two-point zoom</legend>
-          {!zoom ? <>
-            <p className="muted">Zoom smoothly between two points in this clip, like a slow push-in.</p>
-            <div className="row">
-              <button type="button" onClick={() => {
-                if (disabled) return;
-                setZoom(ZOOM_DEFAULT);
-                setError(null);
-                sendZoom(parseZoom(ZOOM_DEFAULT)!);
-              }}>Add zoom</button>
-            </div>
-          </> : <>
+          <legend>Zoom ranges</legend>
+          <p className="muted">The start handle begins the scale transition; the end handle finishes it. Later ranges start at the previous range's ending scale.</p>
+          <div className="row"><button type="button" onClick={addZoomRange}>Add zoom range</button></div>
+          {selectedZoom && zoom && <>
+            <label>Selected range
+              <select aria-label="Zoom range" value={selectedZoom.id} onChange={(event) => onSelectZoomRange?.(event.target.value)}>
+                {zoomRanges.map((range, index) => <option key={range.id} value={range.id}>
+                  Range {index + 1} ({Math.round(range.startPercent)}%–{Math.round(range.endPercent)}%)
+                </option>)}
+              </select>
+            </label>
+            <p className="zoom-range-summary">
+              Range {selectedZoomIndex + 1} · {zoom.start || "—"}%–{zoom.end || "—"}% · {zoom.startScale || "—"}% → {zoom.endScale || "—"}%
+            </p>
             <RangeBar min={0} max={100} disabled={disabled} start={zoomHandle("start")} end={zoomHandle("end")}
               fills={[[clamp(zoomPoint("start"), 0, 100), clamp(zoomPoint("end"), 0, 100)]]} onSettle={zoomStep.flush} />
-            <p className="muted range-bar-caption"><span>Start</span><span>End</span></p>
+            <p className="muted range-bar-caption"><span>Transition starts</span><span>Transition ends</span></p>
             <div className="row">
-              <button type="button" onClick={() => setPointAtPlayhead("start")}>Set start at playhead</button>
-              <button type="button" onClick={() => setPointAtPlayhead("end")}>Set end at playhead</button>
+              <button type="button" onClick={() => setPointAtPlayhead("start")}>Set transition start at playhead</button>
+              <button type="button" onClick={() => setPointAtPlayhead("end")}>Set transition end at playhead</button>
             </div>
-            {(["start", "end"] as const).map((side) => <SliderField key={side} label={`Zoom ${side} point (% of clip)`}
+            {(["start", "end"] as const).map((side) => <SliderField key={side} label={`Transition ${side} time (% of clip)`}
               value={zoom[side]} min={0} max={100} slider={false}
               onValue={(value, kind) => changeZoom(side, value, kind)} onSettle={zoomStep.flush} />)}
-            <SliderField label="Start scale (%)" value={zoom.startScale} min={ZOOM_SCALE_MIN * 100} max={ZOOM_SCALE_MAX * 100}
-              onValue={(value, kind) => changeZoom("startScale", value, kind)} onSettle={zoomStep.flush} />
+            {zoomRanges.findIndex((range) => range.id === selectedZoom.id) === 0
+              ? <SliderField label="Start scale (%)" value={zoom.startScale} min={ZOOM_SCALE_MIN * 100} max={ZOOM_SCALE_MAX * 100}
+                onValue={(value, kind) => changeZoom("startScale", value, kind)} onSettle={zoomStep.flush} />
+              : <p className="muted">Start scale: {zoom.startScale}% (continues from the previous range)</p>}
             <SliderField label="End scale (%)" value={zoom.endScale} min={ZOOM_SCALE_MIN * 100} max={ZOOM_SCALE_MAX * 100}
               onValue={(value, kind) => changeZoom("endScale", value, kind)} onSettle={zoomStep.flush} />
-            <p className="muted">Holds the start scale until the start point, eases smoothly to the end scale, then holds it. Zooms around the clip's center from Appearance and combines with Appearance and animations.</p>
-            <p className="muted">Preview updates while you drag; releasing, leaving a box or pressing Enter saves one Undo step. Points follow the clip when you trim or change speed; a split keeps the same motion on both halves.</p>
+            <details className="zoom-advanced">
+              <summary>Advanced options</summary>
+              <div className="zoom-advanced-content">
+                <label>Zoom easing
+                  <select aria-label="Zoom easing" value={zoom.easing} onChange={(event) => changeZoom("easing", event.target.value, "settle")}>
+                    {ZoomEasingSchema.options.map((easing) => <option key={easing} value={easing}>
+                      {easing === "ease-in" ? "Ease In" : easing === "ease-out" ? "Ease Out" : easing === "smoothstep" ? "Smoothstep" : "Linear"}
+                    </option>)}
+                  </select>
+                </label>
+                <p className="muted">Set a focus point to pan toward during this zoom. Pick it in Preview or adjust its source coordinates.</p>
+                <SliderField label="Focus X (%)" value={zoom.focusX} min={0} max={100}
+                  onValue={(value, kind) => changeZoom("focusX", value, kind)} onSettle={zoomStep.flush} />
+                <SliderField label="Focus Y (%)" value={zoom.focusY} min={0} max={100}
+                  onValue={(value, kind) => changeZoom("focusY", value, kind)} onSettle={zoomStep.flush} />
+                <p className="muted">Focus uses the original source frame, even when crop hides it. Pan follows the same easing and stays anchored to the clip's Appearance position.</p>
+                <div className="row">
+                  <button type="button" aria-pressed={focusEditRangeId === selectedZoom.id}
+                    onClick={() => onFocusEdit?.(clip.id, focusEditRangeId === selectedZoom.id ? null : selectedZoom.id)}>
+                    {focusEditRangeId === selectedZoom.id ? "Stop picking focus" : "Pick focus in Preview"}
+                  </button>
+                </div>
+                {focusEditRangeId === selectedZoom.id && <p className="muted">Click the clip in Preview to set this range's source focus point.</p>}
+              </div>
+            </details>
             <div className="row">
-              <button type="button" onClick={() => {
-                if (disabled) return;
-                zoomStep.cancel();
-                setZoom(null);
-                setError(null);
-                onZoomPreview?.(clip.id, null);
-                sendZoom(undefined);
-              }}>Remove zoom</button>
+              <button type="button" onClick={removeSelectedZoom}>Remove zoom range</button>
             </div>
+            <p className="muted">Preview updates while you edit; releasing a control or pressing Enter saves one Undo step. Splitting a clip preserves scale and focus motion frame by frame.</p>
           </>}
         </fieldset>
       </Section>
@@ -581,7 +674,7 @@ export function ClipProperties(props: Props) {
   return <section className="pane clip-properties" aria-label="Clip properties">
     <h2>Properties</h2>
     {found && asset ? <PropertiesForm {...props} {...found} asset={asset} sections={sections}
-      key={JSON.stringify([found.clip, found.track.id])} /> : <p className="placeholder">Select a timeline clip to edit its properties.</p>}
+      key={JSON.stringify([found.clip, found.track.id, props.selectedZoomRangeId])} /> : <p className="placeholder">Select a timeline clip to edit its properties.</p>}
     {props.cropControls && found && asset && found.track.kind !== "audio" && <Section name="Crop" sections={sections}>
       <CropProperties project={props.project} selectedClipId={props.selectedClipId}
         controls={props.cropControls} disabledReason={props.disabledReason} />

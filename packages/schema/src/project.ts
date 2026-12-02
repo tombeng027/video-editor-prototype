@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { ClipAnimationsSchema } from "./animations.js";
-import { ClipZoomSchema } from "./zoom.js";
+import { ClipZoomsSchema } from "./zoom.js";
 import { CaptionCueSchema, hasUnsupportedCaptionControls } from "./captions.js";
 
-export const SCHEMA_VERSION = 6 as const;
+export const SCHEMA_VERSION = 7 as const;
 
 export const RationalSchema = z.object({
   num: z.number().int().positive(),
@@ -70,7 +70,7 @@ export const ClipSchema = z.object({
   transform: TransformSchema.optional(),
   crop: ClipCropSchema.optional(),
   animations: ClipAnimationsSchema.optional(),
-  zoom: ClipZoomSchema.optional(),
+  zoomRanges: ClipZoomsSchema.optional(),
   volume: ClipVolumeSchema.optional(),
 });
 export type Clip = z.infer<typeof ClipSchema>;
@@ -152,6 +152,27 @@ export type Project = z.infer<typeof ProjectSchema>;
 
 const LegacyProjectSchema = ProjectSchema.omit({ captionCues: true, textTracks: true }).extend({ schemaVersion: z.literal(1) });
 const Version2ProjectSchema = ProjectSchema.omit({ textTracks: true }).extend({ schemaVersion: z.literal(2) });
+const Version6ZoomSchema = z.strictObject({
+  version: z.literal(1),
+  startPercent: z.number().finite(),
+  endPercent: z.number().finite(),
+  startScale: z.number().min(0.25).max(4),
+  endScale: z.number().min(0.25).max(4),
+}).refine((zoom) => zoom.startPercent < zoom.endPercent);
+const Version6ClipSchema = ClipSchema.omit({ zoomRanges: true }).extend({ zoom: Version6ZoomSchema.optional() });
+const Version6TrackSchema = TrackSchema.extend({ clips: z.array(Version6ClipSchema) });
+const Version6ProjectSchema = ProjectSchema.extend({
+  schemaVersion: z.literal(6),
+  tracks: z.array(Version6TrackSchema),
+});
+
+function hasVersion7ZoomRanges(input: unknown): boolean {
+  if (typeof input !== "object" || input === null || !("tracks" in input) || !Array.isArray(input.tracks)) return false;
+  return input.tracks.some((track: unknown) => {
+    if (typeof track !== "object" || track === null || !("clips" in track) || !Array.isArray(track.clips)) return false;
+    return track.clips.some((clip: unknown) => typeof clip === "object" && clip !== null && "zoomRanges" in clip);
+  });
+}
 
 /** Only saved-project loading migrates older versions; API payloads must use the current schema. */
 export function parseStoredProject(input: unknown):
@@ -159,7 +180,7 @@ export function parseStoredProject(input: unknown):
   | { ok: false; code: "CORRUPT" | "UNSUPPORTED_PROJECT_VERSION"; message: string } {
   const version = z.object({ schemaVersion: z.number().int() }).safeParse(input);
   if (!version.success) return { ok: false, code: "CORRUPT", message: "Project schema version is missing or invalid." };
-  if (![1, 2, 3, 4, 5, SCHEMA_VERSION].includes(version.data.schemaVersion)) {
+  if (![1, 2, 3, 4, 5, 6, SCHEMA_VERSION].includes(version.data.schemaVersion)) {
     return { ok: false, code: "UNSUPPORTED_PROJECT_VERSION", message: `Project schema version ${version.data.schemaVersion} is not supported. Use an app that supports this project version; no files were changed.` };
   }
   if (version.data.schemaVersion < 3 && typeof input === "object" && input !== null && "textTracks" in input) {
@@ -175,6 +196,33 @@ export function parseStoredProject(input: unknown):
       return { ok: false, code: "CORRUPT", message: "Project data is newer than its declared version; formatted words require version 4, text effects require version 5 and text backgrounds require version 6." };
     }
     return { ok: true, migrated: true, project: { ...old.data, schemaVersion: SCHEMA_VERSION } };
+  }
+  if (version.data.schemaVersion === 6) {
+    if (hasVersion7ZoomRanges(input)) {
+      return { ok: false, code: "CORRUPT", message: "Version-6 projects cannot contain version-7 zoom ranges." };
+    }
+    const old = Version6ProjectSchema.safeParse(input);
+    if (!old.success) return { ok: false, code: "CORRUPT", message: `Invalid project fields: ${old.error.issues[0]?.message}` };
+    const project: Project = {
+      ...old.data,
+      schemaVersion: SCHEMA_VERSION,
+      tracks: old.data.tracks.map((track) => ({
+        ...track,
+        clips: track.clips.map((clip) => {
+          const { zoom, ...current } = clip;
+          return {
+            ...current,
+            ...(zoom ? { zoomRanges: [{
+              id: `legacy-${clip.id}`,
+              ...zoom,
+              easing: "smoothstep" as const,
+              focus: { x: 0.5, y: 0.5 },
+            }] } : {}),
+          };
+        }),
+      })),
+    };
+    return { ok: true, migrated: true, project };
   }
   if (version.data.schemaVersion === 2) {
     const legacy = Version2ProjectSchema.safeParse(input);

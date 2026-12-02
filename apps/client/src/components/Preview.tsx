@@ -29,6 +29,8 @@ type Props = {
   /** Enables canvas editing (select, move, resize, layer order) when provided. */
   canvas?: {
     cropControls?: CropControls;
+    focusEditRangeId?: string | null;
+    onFocusPoint?: (clipId: string, rangeId: string, focus: { x: number; y: number }) => void;
     selectedClipId: string | null;
     disabledReason?: string;
     onSelect: (clipId: string) => void;
@@ -40,7 +42,7 @@ type Props = {
 type Overlay = "none" | "empty" | "gap" | "audio" | "error";
 
 const activeKey = (layers: ActiveClip[]) => layers.map(({ clip, asset, track }) =>
-  `${track.id}:${clip.id}:${clip.timelineStart}:${clip.sourceIn}:${clip.sourceOut}:${clip.speed}:${track.muted}:${clip.audioLinked}:${clip.volume ?? 1}:${asset.proxyPath ?? asset.sourcePath}:${JSON.stringify([clip.transform, clip.crop, clip.animations, clip.zoom])}`).join("|");
+  `${track.id}:${clip.id}:${clip.timelineStart}:${clip.sourceIn}:${clip.sourceOut}:${clip.speed}:${track.muted}:${clip.audioLinked}:${clip.volume ?? 1}:${asset.proxyPath ?? asset.sourcePath}:${JSON.stringify([clip.transform, clip.crop, clip.animations, clip.zoomRanges])}`).join("|");
 
 function PreviewLayer({
   config, project, clock, active, visible, retryToken, onError,
@@ -86,8 +88,9 @@ function PreviewLayer({
     }
     const element = current.clip.crop ? cropFrame.current : mediaElement;
     if (element) {
+      const focusGeometry = fittedSize(project.settings, current.asset);
       const transform = animatedTransform(current.clip.animations, clipDuration(current.clip),
-        frame - current.clip.timelineStart, current.clip.transform, current.clip.zoom);
+        frame - current.clip.timelineStart, current.clip.transform, current.clip.zoomRanges, focusGeometry);
       element.style.transform = `translate(${(transform.x - 0.5) * 100}%, ${(transform.y - 0.5) * 100}%) scale(${transform.scale})`;
       element.style.opacity = String(transform.opacity);
     }

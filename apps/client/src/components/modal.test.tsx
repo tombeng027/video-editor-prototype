@@ -399,22 +399,30 @@ describe("shared modal input policy", () => {
     fireEvent.pointerCancel(content);
     fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
     fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
+    const waitForCaptionReady = () => waitFor(() => {
+      expect((screen.getByRole("button", { name: "Delete caption" }) as HTMLButtonElement).disabled).toBe(false);
+    });
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Manual caption" } });
     expect(api.sendCommands).not.toHaveBeenCalled();
     fireEvent.submit(screen.getByRole("form", { name: "Caption editor" }));
     await waitFor(() => expect(screen.getByText("1 cue")).toBeDefined());
+    await waitForCaptionReady();
     fireEvent.keyDown(screen.getByRole("button", { name: "Delete caption" }), { key: "Delete" });
     fireEvent.keyDown(screen.getByRole("button", { name: "Split caption" }), { key: "s" });
     expect(api.sendCommands).toHaveBeenCalledOnce();
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Edited caption" } });
     fireEvent.submit(screen.getByRole("form", { name: "Caption editor" }));
     await waitFor(() => expect(project.captionCues[0]?.text).toBe("Edited caption"));
+    await waitForCaptionReady();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Manual caption"));
+    await waitForCaptionReady();
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     await waitFor(() => expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Edited caption"));
+    await waitForCaptionReady();
     fireEvent.click(screen.getByRole("button", { name: "Delete caption" }));
     await waitFor(() => expect(screen.getByText("0 cues")).toBeDefined());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(screen.getByText("1 cue")).toBeDefined());
     expect(project.tracks).toEqual(originalTracks);
@@ -430,7 +438,8 @@ describe("shared modal input policy", () => {
     project.tracks = [{ id: "crop-track", kind: "video", order: 0, muted: false, locked: false, clips: [{
       id: "crop-clip", assetId: "crop-media", timelineStart: 0, sourceIn: 0, sourceOut: 90, speed: 1, audioLinked: true,
       transform: { x: 0.6, y: 0.4, scale: 0.8, opacity: 0.7 },
-      zoom: { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 },
+      zoomRanges: [{ id: "zoom-1", version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2,
+        easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }],
     }] }];
     const original = structuredClone(project.tracks[0]!.clips[0]!);
     vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
