@@ -2,10 +2,17 @@
 
 [Back to index](./README.md)
 
-Status: **foundation, manual workspace and Preview implemented locally; desktop
+Status: **foundation, manual workspace, SRT interchange and optional burned-in export implemented locally; desktop
 acceptance pending.** One plain-text, timeline-fixed cue lane, saved-project
-migration and undoable commands are available. SRT/burned-in output, styling
-controls and speech generation remain planned.
+migration and undoable commands are available. Styling controls and speech
+generation remain planned.
+
+**Separate editable Text tracks are implemented locally.** These are timed
+picture objects in the main timeline, with font/size/color/bold/italic/alignment,
+position/resize, locks, visibility and ordering above all media. They export by
+default and are not SRT cues; SRT cannot preserve layered typography/placement.
+This document's deferred subtitle styling/generation statements refer only to
+the independent SRT lane, not Text properties.
 
 ## Idea
 
@@ -54,8 +61,8 @@ type CaptionCue = {
   text: string;
 };
 
-// Version-2 projects have captionCues: CaptionCue[] (one lane).
-// Version-1 loading migrates to version 2 with an empty lane.
+// Version-3 projects have captionCues: CaptionCue[] and separate textTracks.
+// Version-1/2 loading migrates explicitly; v1 receives an empty caption lane.
 ```
 
 Cue text is nonblank, at most 2000 characters, and stored verbatim (no markup
@@ -63,11 +70,11 @@ interpretation). Timing uses safe integer project frames. The lane cannot overla
 itself, but adjacent cues are allowed. Manual cues remain fixed in timeline time
 through media edits; source-following generated cues and stale warnings come later.
 Frame-rate changes/first-import FPS adoption are blocked once cues exist.
-Schema v2, explicit v1 migration, unsupported-version guards and exact save/open
+Schema v3, explicit v1/v2 migration, unsupported-version guards and exact save/open
 round-trips are implemented; see [Versioning](./03-data-model.md#versioning).
 The cue array extends editor playback duration and draws subtitles in Preview.
-Engine exports still use media-only duration and do not render cues; the expanded
-workspace and Export dialog explicitly warn about this limitation.
+Default video export includes media and visible Text, without SRT subtitles. Optional burn-in renders saved cues and
+extends through trailing cues over black/silence; SRT can be exported separately.
 
 ### Commands (all undoable, same command layer)
 
@@ -84,8 +91,20 @@ anchoring and generated-candidate insertion remain future slices.
 
 ### Export
 
-- Burned in with FFmpeg (the `subtitles` filter with an ASS file the engine writes from the cues), as an export option.
-- Optional sidecar `.srt` export, which is cheap and useful for platforms that take their own caption files.
+- Implemented: Burn in captions is off by default in video Export. FFmpeg's `ass`
+  filter uses a per-attempt generated ASS file, with frame-exact static-cue
+  timestamps restored before output-rate conversion. Trailing cues extend black
+  video/silence; the SRT lane alone still requires media or visible Text before video export.
+- Implemented: separate saved-cue `.srt` download from the caption workspace.
+  Times use nearest milliseconds; extremely high frame rates may not round-trip
+  every frame. Blank lines inside a cue are rejected with editing guidance.
+- Implemented: UTF-8 `.srt` import, capped at 2 MiB. Full validation precedes any
+  change; nonempty lanes require replacement confirmation. Times round to project
+  frames; raw/rounded overlaps and collapsed cues reject the whole import.
+  Replacement is one confirmed Undo/Redo step without modifying media clips.
+- Native font fallback/wrapping can differ slightly from Preview's fixed
+  white bottom-centered text/shadow. Review a short export for the target language
+  and canvas. Details: [Preview/export](./05-preview-and-export.md#manual-captions-and-subtitle-export).
 
 ## Open design questions
 
@@ -104,7 +123,7 @@ anchoring and generated-candidate insertion remain future slices.
 
 - Keep time in integer frames, which the cue model already assumes.
 - Keep the shared playhead clock and zoom independent of one specific timeline component, so a second lane can reuse them (the current `PlayheadClock` and `timelineMath` already are).
-- Maintain the schema version check and explicit migration hook (v1 to v2 now implemented).
+- Maintain the schema version check and explicit migration hook (v1/v2 to v3 implemented).
 - Keep the Python service modular so a speech module can sit next to vision.
 - Plan the layout so a collapsible panel under the timeline fits (the layout is already configuration driven).
 
@@ -120,6 +139,6 @@ Auto-captions are on the plan, after crop. Recommended phasing, awaiting final o
 
 1. Schema, migration and cue commands with tests (no UI): implemented locally.
 2. Caption panel: text view and timeline view on the shared axis, manual cues only, with preview overlay: implemented locally; desktop acceptance pending.
-3. Export: burned-in and `.srt`, plus `.srt` import.
+3. Export: burned-in and `.srt`, plus `.srt` import: implemented locally; native acceptance pending.
 4. Speech module and the generate-captions quick action as a candidate.
 5. Follow-the-edits behaviour and the stale-caption warning.

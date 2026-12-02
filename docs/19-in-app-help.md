@@ -21,7 +21,43 @@ changing selection, or intentionally pausing/resuming playback.
   outcome/stage/operation applicability and safe next actions. Unknown-error
   fallback explains uncertainty, file-only failures, preview availability and
   failed renders. Generic unexpected failures remain uncatalogued investigation
-  tasks. Development task reports stay in their separate editor disclosure.
+  tasks. Show developer tools is an off-by-default local visibility preference
+  for maintainers/contributors. Development task reports stay in their separate
+  editor disclosure and are not a list of confirmed current bugs.
+- **Report a problem**: a local-only manual report form and saved-report list.
+  Works without the engine or developer tools; no automatic submission.
+
+## Developer-tools visibility and report sharing
+
+1. Open Help from Projects or the editor, then Errors & troubleshooting.
+2. Enable Show developer tools and close Help. In an open project, expand
+   Developer diagnostics and follow-ups and choose Load local follow-ups.
+   The labeled switch shows On/Off text and a moving thumb; it is reachable with
+   Tab and can be toggled with Space or Enter.
+3. Select/copy the sanitized JSON task report. Review the content, add safe
+   reproduction steps and expected/actual behavior, then manually paste it into
+   [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues).
+   Nothing is sent automatically; do not attach private media or raw logs by default.
+4. Disable Show developer tools to hide the inbox again. The preference is local
+   to this browser profile, not a saved-project property. Storage failures are
+   shown explicitly rather than claiming the preference was saved.
+
+Normal errors, recovery controls and local recording remain active when tools
+are hidden. Recording failures remain visible. Loaded reports show a stable
+follow-up ID, total count and up to five recent occurrence IDs/timestamps, engine
+app versions and supplied diagnostic references. IDs distinguish a group, an
+observation and its optional raw-log reference; none proves a root cause or fix.
+Legacy entries keep their totals without reconstructing missing events. Exact
+source build identifiers are not supplied. Include these IDs when cross-referencing
+an investigation in an issue/PR.
+
+Relaunch after engine/schema updates before loading reports. The first read/record
+upgrades legacy inbox entries locally; older engines cannot read the enriched
+inbox. See the [migration contract](./18-error-catalog-and-recovery.md#stable-ids-and-bounded-history-implemented-locally)
+before switching builds. Saved project formats are unaffected.
+
+Stored resolution cross-references and synchronization remain deferred, not
+available actions. Manual reports use the separate user-facing workflow below.
 
 Preview task guidance explains explicit retry/Play, Relink, optional original-video
 optimization and status refresh before repeating uncertain preparation/cancellation.
@@ -40,6 +76,14 @@ The canonical structured guide/feature content is
 [helpContent.ts](../apps/client/src/helpContent.ts). Reuse/update these entries
 when capabilities change rather than maintaining a second complete help guide.
 Detailed engineering/manual documentation remains linked through this index.
+The local-profile guide explains the separate persistent production/alpha and
+source-development profiles, absence of automatic data transfer/synchronization,
+and project-folder/format compatibility. Updating/moving the alpha does not
+intentionally reset its profile; deleting the app folder alone does not clear it.
+The Windows ZIP guide labels the current build as a local-only preview, explains
+whole-archive extraction, included media tools, unsigned-build caution and manual
+updates into a separate folder. It does not announce a public release or certify
+distribution rights.
 The error tab reads the same
 [executable catalog](../packages/schema/src/errorCatalog.ts) used by recovery UI;
 the [error definitions document](./18-error-catalog-and-recovery.md) explains
@@ -48,7 +92,7 @@ matching, safety and the unknown-error lifecycle.
 ## Interaction and acceptance
 
 - Help uses the existing native modal, focus containment, Escape dismissal and
-  opener-focus restoration. Arrow keys, Home and End navigate the five tabs.
+  opener-focus restoration. Arrow keys, Home and End navigate the six tabs.
 - Only the selected tab panel is rendered. Long content scrolls within the window;
   search works locally by code, title, explanation, next action or operation.
 - Editor shortcuts are suppressed while Help is open. Existing playback is not
@@ -60,6 +104,11 @@ matching, safety and the unknown-error lifecycle.
   status labels; close with Escape and verify focus returns. In an active project,
   open Help during playback and verify it continues; Space/Delete/Undo inside
   Help must not affect playback/timeline. Check the window at narrow app widths.
+- Developer visibility acceptance: with no saved preference, the editor inbox
+  is absent. Enable Show developer tools from either Help launcher, open a project
+  and load local follow-ups. Close/reopen Help or the project and confirm the
+  choice is remembered. Disable it and confirm the inbox disappears without
+  deleting records. Verify ordinary error/recovery notices remain available.
 
 Focused automated checks cover offline content, version/feature honesty, live catalog
 search, keyboard tabs, dismissal/focus restoration, both Help launchers and editor
@@ -67,3 +116,36 @@ shortcut/playback isolation. A real browser check verified catalog search with n
 engine connection, Escape/focus restoration and window fit at a 458x560 viewport.
 This does not certify every desktop size or codec. Help content is client-only;
 animation rendering and saved-schema changes require an app relaunch.
+
+## Manual local report creation and sharing
+
+1. Open Help > Report a problem from Projects or the editor. Fill the title,
+   reproduction steps, expected behavior and actual behavior; description is
+   optional. Character limits are displayed. You can manually include a safe
+   follow-up/occurrence ID in the description if it is relevant.
+2. Do not paste private paths/names, tokens, personal details, media URLs or raw
+   logs. Free text is not automatically sanitized. The app adds only time, a
+   report ID and version metadata already available; unavailable engine/build
+   information remains unknown. Nothing is collected from the active project.
+3. Choose Save report locally. **Saved locally - not sent** is not a submission
+   receipt. Up to ten reports persist in this app/browser profile, separately
+   from automatic engine follow-ups. Storage clearing removes them. Failed saves
+   keep the draft; leaving the tab or closing Help discards unsaved changes.
+4. Choose View report to reopen one. Review/redact the sharing text, select/copy
+   it and manually paste into
+   [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues).
+   No maintainer receives it until you submit it. Support is volunteer and
+   best-effort, without guaranteed response/fix times or implementation promises.
+   Sharing-text edits do not change the stored original and are not persisted.
+5. To free a slot, select Delete selected report and Confirm deletion; Keep report
+   cancels. No automatic eviction, deleting all reports, uploads or sync exists.
+   Deletion changes only that saved local report, not external copies or the
+   automatic inbox. Reload local reports rereads storage and clears selection.
+
+Manual acceptance: without developer tools, create a synthetic report from Help,
+close/reopen Help, view it and confirm the same ID/content. Review/edit sharing
+text, reopen the saved report and confirm the original is unchanged. Check
+cancelled/confirmed deletion using synthetic reports only. Storage-failure and
+capacity tests run in isolated automation; do not clear a real profile or fill a
+user's report storage for acceptance. This client-only slice needs no engine
+relaunch.

@@ -8,9 +8,137 @@ How to launch the prototype on a Windows PC and walk through the manual test che
 
 With an isolated test project, verify Create and Export keep Tab/Shift+Tab inside the dialog and block background pointer/keyboard edits. Cancel/Escape should close an idle dialog and restore its opener focus. During creation, all fields and Cancel stay disabled and Creating explains the non-cancellable request; a failure permits retry and a successful response opens exactly the committed project. During export start preflight and running export, Escape/Close must not dismiss it; Cancel export remains available while running. Picker failure should show `FOLDER_PICK_FAILED` and unlock retry. Do not use user projects to inject failures. General network deadlines, export polling/cancel errors and real picker acceptance remain separate backlog checks.
 
-**Latest manual report:** the owner observed Tab/Shift+Tab traversing menus and Escape doing nothing. Treat keyboard containment and Escape dismissal as failed/unverified until retested in the running desktop app; component tests are not proof of native focus behavior.
+**Latest manual report (2026-12-01):** the owner reports that Tab stays inside
+an idle Export dialog and Escape closes it. This supersedes the earlier failure
+for those checks only. Create, Shift+Tab, focus restoration, background input and
+running-export behavior still need their own acceptance; component tests are not
+proof of every native focus path.
 
-## Prerequisites
+### Project format notice acceptance
+
+- [ ] Open a copy of a version-1 project. Project format information should
+  name the opened project and explain the in-memory migration without looking
+  like a failed edit.
+- [ ] Dismiss migration notice. Only that notice disappears; other warnings
+  remain, no save is triggered and the timeline is unchanged.
+- [ ] Close and open a different project: the old notice must not appear.
+  Reopen a still-version-1 project: its notice should appear again. Do not use
+  an older app to open a project already saved as version 6.
+
+### Editable Text track acceptance
+
+Use an isolated project and a build containing the schema-6 Text backgrounds.
+The schema-6 production app has been relaunched and the production smoke passed.
+An isolated project confirmed that applied background settings survive
+navigating away and reopening. Owner desktop/font/layout acceptance remains
+pending; automated checks are not a substitute for that review.
+The owner's basic rich-text report was "this looks awesome"; individual
+save/reopen/export and edge-case checks below still need explicit acceptance.
+
+**Isolated production smoke (2026-12-02):** enabled a background on the default
+text clip, set color to RGB 32/64/96, opacity to 0.4 and padding to 14 px, then
+applied the edit. After navigating to Projects and reopening the temporary test
+project, the clip retained all three values and the enabled background. The
+production app remains open on this isolated project; the ZIP was not rebuilt.
+
+- [ ] Add text track, move the playhead and choose + Text. A three-second text
+  object appears there; select it and edit multiline text, font, size, color,
+  bold/italic and alignment. Preview valid drafts; verify Apply saves one Undo
+  step and Cancel restores the saved version.
+- [ ] Drag text in Preview, then drag its corner handle horizontally to resize.
+  Check normalized position/scale in Properties. Cancel an unfinished drag with
+  Escape; verify nothing saves. Check portrait and landscape canvas shapes.
+- [ ] Check the dashed selection border/rounded handle at different Preview
+  widths and text scales. Lower text opacity to zero: selection controls should
+  remain visible. Lock the row: the outline becomes muted/dashed and the handle
+  disappears. Bold/Italic should sit side by side as toggle buttons with clear
+  pressed/mixed/focus states and disabled styling while locked.
+- [ ] Double-click the Preview textbox: verify a blinking caret, native word
+  selection, multiline typing and plain-text paste. Enter inserts a newline;
+  Ctrl+Enter or an outside click saves exactly one Undo step; Undo/Redo restores
+  the exact content. Escape cancels. Space, S, Delete, arrow keys and clipboard/
+  native text Undo must not trigger timeline actions. While typing, dragging
+  selects words rather than moving the object; Properties edits are disabled.
+  Blank/control-character content shows guidance without saving. Locked rows
+  cannot enter inline editing; seeking outside the clip cancels an inline draft.
+  Check wrapping, caret and selection at multiple Preview widths/text scales,
+  including trailing newlines and transparent text.
+- [ ] In both the canvas and Properties editor, highlight only a middle word
+  and toggle Bold/Italic using the local toolbar and Ctrl+B/Ctrl+I. Only that
+  range should change; mixed selections show a dashed button state, and
+  applying a mixed format should make the selected range uniformly formatted.
+  At a collapsed caret, toggles affect the next typed characters instead.
+  Select all to format the complete object. Check text-local Undo/Redo before
+  committing, then project Undo/Redo after committing. Opening/closing an
+  unchanged editor must not add an edit, including formatted multiline text.
+- [ ] Paste formatted words: bold/italic survive, unsupported fonts/colors/
+  underline do not. Check blank paragraphs, trailing newlines and soft breaks.
+  Properties Apply/Cancel, changing font/size/color, clip copy/paste/split,
+  save/reopen and a short export must retain the formatted word ranges.
+- [ ] Enable Outline; change color/width. Enable Shadow; change color/opacity/
+  blur and try positive, negative and fractional offsets. Preview changes before
+  Apply; Cancel restores saved effects, Apply saves one Undo step and Undo/Redo
+  restores exact settings. Disabling removes the effect; re-enabling uses defaults.
+  Effects apply to all words without changing existing Bold/Italic ranges.
+  Check scaled/transparent text, disabled controls while locked/typing and clean
+  inline toolbar borders (no inherited text effects). Invalid bounds cannot save.
+  Copy/paste, split, save/reopen and short exports should preserve effects.
+  Stack Text rows and enable SRT burn-in to check effects stay on their own layer.
+  Font/edge/blur rendering may differ slightly between Preview and export.
+- [ ] Enable Background. Change color, opacity and padding; verify the box fits
+  each line's content instead of filling the configured Text-box width. Use
+  multiline and wrapped text, left/center/right alignment, mixed bold/italic,
+  scale and opacity. Check the box doesn't obscure its text or toolbar. Apply,
+  Cancel, Undo/Redo, copy/paste, split, save/reopen and short export should
+  preserve it; compare Preview and export and note font/wrapping differences.
+- [ ] Move/trim text on the shared timeline; move between Text rows. Exact
+  frame fields should agree. Overlap rejects without moving any neighbors.
+  Split at an interior frame, delete a half and Undo/Redo each operation.
+- [ ] Copy saved text, seek to a gap and paste. Check every saved style and
+  position. Pasting over an occupied interval offers Cancel/new Text row;
+  cancellation changes nothing and new-row paste undoes in one step.
+- [ ] Rename/reorder/show/hide/lock Text rows. Text ordering never crosses media;
+  locks prevent clip edits and empty-row removal, but permit visibility/unlock.
+  Remove an empty row and Undo it.
+- [ ] Export a text-only project with Burn in captions off. Text must appear
+  over black with silence. Add video/images and multiple Text layers: all Text
+  stays above media. Enable SRT burn-in: subtitles stay above Text. Hidden Text
+  does not draw; its duration remains. Review font fallback/wrapping.
+- [ ] Close/reopen to verify saved text/style/timing. Open copies of v1 and v2
+  projects, plus v3/v4/v5 projects containing Text: migration leaves files unchanged
+  until a normal save, which writes v6 and retains the old validated main as backup.
+  Never test backward opening
+  against the only copy of an important project.
+
+### Single-clip copy/paste acceptance
+
+Use an isolated test project after loading a build containing this feature:
+
+- [ ] Select a clip with saved trim/speed/volume/appearance/crop/animation/zoom
+  settings. Copy with Ctrl+C, seek to a free gap or the timeline end and paste
+  with Ctrl+V. The new selected clip starts exactly at the unchanged playhead,
+  shares the media and preserves saved settings; the original stays unchanged.
+- [ ] Copy/paste using the toolbar and timeline right-click menu. Right-click
+  selects the targeted clip without seeking; Paste uses the playhead and original
+  track even when another row is selected. Check Escape and menu arrow navigation.
+- [ ] Paste into an occupied interval. Cancel (or Escape) leaves all clips/tracks
+  unchanged. Try again and choose Paste on a new track: only one compatible track
+  and one clip are added, with no shifts/overwrite. Check visual coverage/audio
+  summation and inherited track mute. One Undo removes both; one Redo restores both.
+- [ ] Try audio, still-image and split-video clips. A split-video copy remains
+  silent; copy its separate audio independently if needed. Lock the original
+  track and confirm paste is refused with guidance.
+- [ ] Copy/paste text inside a text field normally. Close/reopen the project and
+  confirm the internal clip clipboard is empty. Do not inject failures or kill
+  processes to test pending-edit recovery on a real project.
+
+**Owner report (2026-12-01):** after the production-stage rebuild/relaunch,
+copy/paste works as expected. Basic desktop flow is accepted; individual checklist
+items above were not separately confirmed. Automated edge-case coverage is not
+blanket native acceptance. Production staging now includes the feature; the
+previously tested ZIP remains unchanged.
+
+## Prerequisites (source setup)
 
 | Tool | Needed for | Check |
 |---|---|---|
@@ -29,6 +157,203 @@ pnpm --filter @ve/desktop setup:electron
 ```
 
 Electron 44 exposes an explicit binary installer rather than an automatic package-install hook. Run `setup:electron` after the first dependency install or an Electron upgrade; it checks the installed version and reuses a matching binary. A successful `pnpm install` alone does not prove desktop readiness. Installer failures are nonzero and must be resolved before launching; startup does not download dependencies.
+
+## Production-launch proof (not a downloadable release)
+
+From the repository root, after source setup:
+
+```powershell
+pnpm build:production
+pnpm --filter @ve/desktop test:production
+pnpm start:production
+```
+
+The build stages `apps\desktop\dist` with `out\main.cjs`, `out\preload.cjs`,
+`client\` built assets, `engine\main.mjs` and a runtime package manifest.
+Close any production-proof window before rebuilding its staged resources.
+This does not change `pnpm dev:desktop` or the daily development launcher.
+Production launch is selected by `--ve-production` (supplied by the start command)
+or Electron's packaged-app state. It ignores `VE_CLIENT_URL` and loads the stable
+`ve-app://editor/` origin without Vite. Its compiled engine uses Electron's own
+executable in Node mode, not `tsx` or the engine source.
+
+| Data/resources | Production mode |
+|---|---|
+| Static client/engine code | Staged app directory; never the default save location |
+| Settings and manual reports | Origin-bound Chromium storage under `%APPDATA%\VideoEditorAlpha` |
+| Recent projects, automatic follow-ups and engine diagnostics | `engine\` under that alpha profile |
+| Default new-project location | Windows Documents directory (including Windows redirection), then `Video Editor Projects` |
+
+The alpha profile is independent of the extracted/staged folder and app version.
+Moving/updating the app does not intentionally reset it; deleting the app folder
+alone does not remove its data. It starts separately from development: no automatic
+copy/migration or synchronization of reports, follow-ups, recent projects or
+preferences. Existing project/media folders are not moved or deleted and can be
+opened explicitly; project-format compatibility warnings still apply. Use copies
+when testing newer builds.
+
+Production mode deliberately sets its own `ENGINE_DATA_DIR` and `PROJECTS_DIR`
+instead of inheriting development values. Contributors can use an **absolute**
+`VE_ALPHA_PROFILE_DIR` to isolate a production-proof profile; do not point it at
+development data or a real user's profile. That override changes profile/engine
+data, not the default Documents project location; choose Location in New project
+for a different project destination.
+
+The Windows-focused smoke command copies the staged app to a fresh temporary
+directory outside the checkout, uses a temporary profile/Documents location and
+synthetic FFmpeg video, opens/closes two test windows, and removes its fixtures.
+It checks built HTML/JS/CSS, secure-context report IDs, authenticated cross-origin
+API calls and token rejection, create/import/media decode/playback, save/reopen,
+manual-report creation through Help and stable report ID/preference storage
+across launches after moving the staged app directory, plus actual Chromium
+profile location and owned engine shutdown. Picker dialogs are stubbed to cancel:
+this verifies the real preload/IPC round trip, **not** actual native picker UI.
+It does not stop the daily development editor.
+
+Latest local result (2026-12-01): the isolated two-launch/relocation smoke passed
+with different ephemeral engine ports. Desktop launch/origin/path regressions
+passed **13 tests**; including the affected Help suite, **4 files / 25 tests** pass.
+This is not a clean-machine test, export/cancellation acceptance or codec matrix.
+The installed Electron binary and configured/PATH FFmpeg/ffprobe are still used;
+no Electron distribution, media binaries, installer or ZIP is assembled here.
+Ollama/Python/vision are not prerequisites for this manual-editing proof.
+This initial source proof is separate from the subsequently implemented Forge
+ZIP workflow below. Supported Windows versions, signing and public distribution/
+license gates remain open.
+See the [release plan](./21-public-test-release-plan.md).
+
+## Local Windows x64 ZIP (not approved for distribution)
+
+The owner selected Electron Forge, bundled media tools and manual updates.
+After installing the current lockfile dependencies, run from the repository root
+on Windows x64 (Node 24 tested; Forge requires Node 22.13 or newer):
+
+```powershell
+pnpm make:zip
+pnpm --filter @ve/desktop test:zip
+```
+
+`make:zip` builds the production stage, verifies application notice evidence,
+then uses Forge 8.0.1 to package
+Electron and create an unsigned archive under
+`apps\desktop\out\forge\make\zip\win32\x64\` named
+`VideoEditorAlpha-<version>-local-preview-win32-x64.zip`, plus a SHA-256 sidecar.
+It does not publish/upload or choose a public prerelease version. The current
+`0.1.0` metadata is not an assigned alpha release tag.
+
+The Forge configuration deliberately disables ASAR so the compiled engine has a
+real working directory. It preserves `/out/` inside the compiled-only stage,
+uses no runtime dependency crawl/hoisted pnpm layout, and retains Electron's
+default RunAsNode support. Development dependencies and Forge configuration are
+stripped from the runtime manifest. Electron's license and Chromium notices,
+the original-code Apache license, FFmpeg vendor license/README/provenance and
+`READ-ME-FIRST.txt` are retained. This is **not** the complete R3 notice/source
+inventory; the full source-compliance review remains a release blocker.
+Production builds now generate `THIRD-PARTY-NOTICES.txt` and
+`APPLICATION-INPUTS.json` in the stage, including client/desktop/engine input
+evidence and original upstream legal texts. The source-side packaging check
+rejects missing license texts, changed application outputs or changed notices
+before media-tool preparation/Forge. The owner-approved, version-scoped
+[author-linked snapshot](../apps/desktop/notices/abstract-logging-2.0.1.json) now
+supplies abstract-logging's MIT text without changing its dependency or guessing
+a historical copyright year. Attribution review and other R3 gates remain open;
+the collector passing does not approve distribution. Retain the
+[maintainer-confirmation reminder](./22-third-party-inventory.md#maintainer-confirmation-follow-up).
+The historical tested ZIP has not been rebuilt and does not contain these new files.
+See the [application-notices follow-up](./22-third-party-inventory.md#application-notices-follow-up---2026-12-01).
+
+For isolated notice analysis, build the client into a new absolute directory
+using `pnpm --filter @ve/client exec vite build --outDir <absolute-client-dir>`,
+then run `node apps\desktop\scripts\build-production.mjs --output-dir
+<new-absolute-stage-dir> --client-dir <absolute-client-dir>`.
+The isolated stage must not already exist and is never deleted by this mode.
+Normal production builds still replace only the usual generated desktop stage.
+These commands compile source; they do not launch the editor or build a ZIP.
+
+The build downloads the versioned Gyan 9.0.2 essentials ZIP, never a floating
+`latest` URL, on first use and verifies its pinned provider SHA-256:
+`60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba`.
+The archive/extraction cache is local under `apps\desktop\out\media-cache`.
+A mismatched cached archive fails explicitly; remove only the named archive and
+retry. Only `ffmpeg.exe` and `ffprobe.exe` are included, not ffplay. Their hashes,
+version/configuration output, vendor GPLv3 designation and upstream source commit
+`946fcce07b` are recorded under `resources\media-tools`. A same-provider checksum
+detects changed bytes; it is not an independent security audit or legal clearance.
+
+Packaged startup requires both included executables and overrides system
+`FFMPEG_PATH`/`FFPROBE_PATH`; it does not silently fall back to PATH. Source
+development and the unpackaged production proof retain their existing tool
+configuration. The packaged app does not download tools at first launch.
+
+For **local owner testing only**, extract the entire archive and run
+`VideoEditorAlpha.exe`, keeping its adjacent files and resources. No Node/pnpm
+or separate FFmpeg install is intended at runtime; Python/Ollama are unnecessary
+for manual editing. Unsigned Windows warnings/reputation are not resolved by
+these checks. Read the included status notice and test on project/media copies.
+For manual updates, close the app fully and extract a newer compatible build to
+a separate folder. Its stable alpha profile and existing project folders remain
+separate; do not overwrite a running app or assume older builds read newer saves.
+
+`test:zip` verifies the archive checksum, extracts to a temporary directory,
+checks included notices/tool hashes and stripped build configuration, and runs
+the **packaged executable** twice using a temporary profile. The app process has
+system tool paths removed, deliberately invalid FFmpeg environment overrides and
+unreachable optional-service endpoints. It verifies authenticated API/CORS,
+missing-token rejection, real Help manual-report creation, synthetic import,
+video decoding/playback, API-driven timeline edits, H.264/AAC export with ffprobe
+size/duration checks, saved-project/report persistence after relocating the whole
+app, and owned direct-child exit/idle engine-port closure. Temporary debugging
+is loopback-only for this smoke invocation, not a normal launch option we enable.
+Windows transient file locks are retried briefly after owned children exit.
+Fixtures/profiles are removed; the running development editor is untouched.
+
+Latest local evidence (2026-12-01): Windows x64 ZIP assembly and extracted-runtime
+smoke passed; **4 files / 25 focused desktop/Help tests**, desktop/client typechecks,
+affected lint and whitespace checks passed. The ZIP is approximately 236 MB.
+The existing client chunk advisory remains. This is not a clean Windows
+VM, native-picker/accessibility matrix, long-media/codec certification,
+active-export shutdown test or release approval. Full JavaScript/CI gates were
+not run. The complete corresponding source/build materials, dependency notices,
+license/patent/distribution review (R3), release hardening/configuration review,
+supported OS versions and other public-release gates remain open. **Do not upload
+or distribute this local preview, including as a public alpha.**
+
+### Owner manual acceptance - 2026-12-01
+
+The owner reports all five requested checks "seem to be fine" for the local ZIP:
+
+1. Native Create/Open/Import pickers, including cancellation.
+2. A short video/audio edit, trim/split/volume and independent export comparison.
+3. Normal close/relaunch and reopening saved edits/media references.
+4. Export cancellation and its confirmed status.
+5. Saving a manual report and retaining its ID after restart.
+
+This is owner-reported acceptance of those basic checks, not independently
+observed exhaustive failure/accessibility/codec/long-media testing. It supersedes
+pending basic acceptance for these cases only, not the broader release matrix.
+The locally inspected package-validation host is Windows 11 Pro x64, OS version
+10.0.26300, build 26300. No separate clean-machine or Windows 10 result was
+provided; do not broaden supported-environment claims from this report.
+
+The owner selected
+[GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues) for
+ordinary feedback and volunteer/best-effort support without guaranteed response/
+fix times or implementation promises. Include app version/build (or say unknown),
+Windows version, reproduction steps and expected/actual behavior; review/redact
+any local Help report before manually submitting it. Sensitive/security reports
+must not be posted publicly; use the [contribution guidance](../CONTRIBUTING.md#reports-and-sponsorship).
+
+The canonical packaged instructions now live in
+[LOCAL-PREVIEW.txt](../apps/desktop/LOCAL-PREVIEW.txt); ZIP assembly copies this
+file rather than maintaining a second inline version. The
+[third-party inventory](./22-third-party-inventory.md) records the exact reviewed
+ZIP and R3 blockers. Documentation/Help updates in this pass have **not** been
+rebuilt into that ZIP; its bytes/checksum and previous runtime evidence remain
+unchanged. No repeated packaged-app or manual test is requested for this pass.
+
+**Observed local development smoke (2026-12-02):** separately from the packaged-app report above, the local Electron build opened with Engine, FFmpeg and Ollama green; Vision was unavailable as expected before its milestone. In a disposable `sample-projects\Smoke review 2026-12-02` project, imported `demo-media\demo-1-counter.mp4` by reference (1920x1080, 30 fps, 15 seconds), added it to the timeline and confirmed Preview playback advanced with the expected color-bar frames. A standard MP4/H.264 export with caption burn-in off completed and the unique output appeared in the project's `exports` folder. This is a focused smoke, not packaged-app acceptance or independent playback verification of the export.
+
+The developer-tools preference was already enabled. Loading the local inbox succeeded and showed one pending grouped `EXPORT_FAILED` job/export follow-up (ID `6056c631-0670-409c-99ad-7b86eb3f3579`, five occurrences recorded 2026-11-19 00:51:38–01:04:44 UTC). The view exposed no occurrence details (0 of 5) and no exact source build; the group ID is not a diagnosis. No raw logs were opened, the cause was not investigated, and the task was not resolved or submitted. The follow-up predates this smoke test. **Owner decision (2026-12-02):** defer investigation, preserve the pending record and treat it as non-blocking; revisit only if it recurs with sufficient hard evidence. The successful smoke export does not resolve the historical occurrences.
 
 ## Quick start (daily use)
 
@@ -68,6 +393,14 @@ This briefly opens the app and checks startup, duplicate refusal, port conflicts
 
 It also checks missing dependency recovery instructions, readiness timeout, early process exit, and rollback after failed desktop startup. An unexpected child exit includes the last stdout/stderr lines in the test failure. A separate suite lock prevents simultaneous test runs. The Windows CI job explicitly installs the Electron binary before these checks; desktop availability on the hosted runner is verified by the test itself.
 
+To run only the launcher `errors.jsonl` privacy regression without launching the app:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-launcher-error-privacy.ps1
+```
+
+It uses an isolated temporary launcher-data directory, verifies stable error/warning codes and warning severity remain, confirms raw exception messages/paths are omitted, and checks fatal locations retain only the script filename and line number. Interactive stderr output is outside this assertion.
+
 To additionally test real launcher-owned Ollama startup/shutdown, install Ollama, leave port 11434 free, unset `OLLAMA_URL`/`OLLAMA_HOST`, and run:
 
 ```powershell
@@ -105,7 +438,7 @@ Launcher failures print `[CODE]`, a brief explanation, the log directory, and th
 | `LOG_STORAGE_LIMIT_EXCEEDED` | Log usage remains above the soft target | Preview cleanup, review protected/legacy logs, or increase the configured target |
 | `DISK_SPACE_LOW` | Free space on the log-storage drive is below the threshold | Free space on that drive; log cleanup may not be enough |
 
-Each launcher invocation creates `sessions\<timestamp-id>\` under the log directory. Its `errors.jsonl` contains UTC timestamp, code, message, and (for fatal errors) script location. Cleanup warnings are logged too. Component stdout/stderr goes to `client.log/.err`, `desktop.log/.err`, and `ollama.log/.err` in that session when started by the launcher. Logs remain local; they are not uploaded automatically. They can contain local paths or other diagnostic details, so review/redact them before sharing.
+Each launcher invocation creates `sessions\<timestamp-id>\` under the log directory. Its `errors.jsonl` contains UTC timestamp, stable code, generic message, and (for fatal errors) the script filename and line number when available, without the absolute path. The record omits raw exception text; interactive launcher error output remains detailed. Cleanup warnings are logged too. Component stdout/stderr goes to `client.log/.err`, `desktop.log/.err`, and `ollama.log/.err` in that session when started by the launcher; this capture is not redacted. The Electron client-resource handler logs only an allowlisted error class and I/O code, but other component output may contain local details. Logs remain local; they are not uploaded automatically. Review/redact them before sharing.
 
 The shared client API helper gives editor API calls a 15-second deadline, aborts the client request at that deadline, validates success/error response shapes, and returns explicit coded failures. This does not cancel or roll back an engine mutation. Create/open, import, commands and export-start use operation-specific recovery where a response can be ambiguous. Recent/default-folder, close, media/proxy status, and other read calls must show failure rather than treating it as empty or current state. K24 remains partial because API-wrapper/UI error behavior and additional media-refresh edges still need systematic acceptance; operation records are bounded and in-memory.
 
@@ -185,6 +518,29 @@ Use synthetic projects/media, not user work; network fault injection is a test t
 
 ### Preview boundary acceptance (K32)
 
+#### Dedicated audio short-cut acceptance
+
+Use an isolated project and a voice recording whose source timing is easy to
+recognize. Keep the original media unchanged.
+
+- [ ] Put the recording on an audio row (or use Split audio), split it, and
+  trim about 0.1 seconds from the start of the second adjacent clip. Close the
+  timeline gap by moving that clip against the first. Play across the join:
+  the removed sound must be skipped, not played as tolerated drift.
+- [ ] Repeat with the second clip starting about 0.1 seconds before the first
+  clip's source end. Playback must repeat the intended source range.
+- [ ] Undo the source trims/moves and play across an unchanged contiguous split:
+  there should be no added pause or repeated section.
+- [ ] Mute the audio row, then unmute it; delete a clip and Undo. Only the
+  current timeline's unmuted clips should be heard. Reopen the saved project
+  and export a short MP4; compare the joins in an independent player.
+
+Component checks verify seeks and continuous-split behavior, not native audio
+quality. Record the commit/build, test media and listening/export result; these
+manual audio checks were reported as working by the owner on 2026-12-01 for the
+local correction. This is scoped workflow acceptance, not sample-accurate or
+all-format playback certification.
+
 #### Preview error catalog adoption
 
 - After engine relaunch, use a disposable project and short copied test media.
@@ -213,7 +569,8 @@ Use synthetic projects/media, not user work; network fault injection is a test t
 - Help search for `PREVIEW_READY_TIMEOUT` explains five seconds, explicit retry
   and optional original-video optimization. Preview availability must not say
   a timeline edit was rejected or promise that export will work.
-- Open **Development: unknown-error follow-ups** in the desktop editor. Loading
+- Enable Show developer tools in Help > Errors & troubleshooting, then open
+  **Developer diagnostics and follow-ups** in the desktop editor. Loading
   must succeed before treating an inbox as empty. Do not remove pending tasks
   merely because new definitions exist; investigate/test exact fingerprints first.
 
@@ -339,9 +696,16 @@ Use synthetic projects, fault-injected API responses and owned test files only. 
 **K26 — expected failures, correlation and privacy**
 
 - Build a bounded inventory of expected filesystem, validation, offline-media, cancellation and cleanup failures at the engine/API boundary. For each, assert the stable domain code and actionable user message; only failures requiring operator diagnosis should receive a diagnostic ID. A normal rejection must not be relabeled as an unexpected 500.
+- The engine preview-job regression deletes a referenced source after import, then replaces it with a directory and injects `EACCES`/`EPERM`/`ENOTDIR` on the source stat. Each case must return HTTP 422 `PROBE_FAILED` with an actionable message, no private path or diagnostic ID, and no proxy encoding; permission/path failures must use synthetic fault injection rather than changing real ACLs.
+- A malformed preview-job action must return HTTP 400 `INVALID_REQUEST` with the stable validation message, exclude submitted paths and invalid values, and leave proxy encoding idle.
+- A stale expected-project identity must return HTTP 409 `PROJECT_CHANGED` with refresh guidance, exclude its submitted folder path, and leave proxy encoding idle.
+- A video with no usable frame-rate information returns HTTP 422 `UNSUPPORTED` with guidance that optimized preview is unavailable; it must not be described as a non-video asset or start proxy encoding.
 - Inject private paths, tokens, request values and exception messages into representative expected and unexpected failures. Assert the intended response fields remain useful while structured engine records contain only the documented allowlist; test stderr and persisted JSONL correlation by matching the displayed UUID.
-- Check legacy launcher/component logs separately from structured engine records. Identify which may include paths or raw output, document that boundary, and do not claim universal redaction or crash-proof capture.
-- Verify sink write/initialization failure leaves engine behavior and stderr diagnostics explicit. Do not silently present persistence as successful when the local diagnostic sink fails.
+- A synthetic unexpected preview-source `EIO` verifies that the HTTP 500 response ID matches both the structured stderr record and persisted JSONL, while the path, token and exception message stay private.
+- For a relink whose post-commit media reconciliation fails, keep command status pending until the hook settles, then return a successful committed result with one `PROJECT_PREPARATION_FAILED` warning. Verify the same diagnostic ID appears in the warning and completed operation status, and private exception details appear in neither response nor structured log.
+- Legacy-log boundary reviewed: Windows launcher component stdout/stderr is captured without redaction. Electron client-resource load failures now log only an allowlisted error class and I/O code; other component output remains potentially path/detail-bearing, and crash-proof capture is not established.
+- Desktop error-summary tests inject private messages/paths, a custom error name and an unrecognized code, verifying only the safe class/code is retained; they do not establish redaction for other component logs.
+- Inject diagnostic-sink initialization and append/write failures. Confirm the reporter returns the server-generated ID, emits its structured record to stderr, and writes one safe `ENGINE_DIAGNOSTIC_SINK_FAILED` warning containing at most an allowlisted I/O code. Assert sink error messages/paths are absent; do not claim the record was persisted.
 
 Record the exact test files and outcomes in the review status. Keep K24/K26 partial until the matrix is covered; these checks do not imply hosted CI, native-picker, real-codec, multi-client, crash-proof persistence or universal redaction acceptance.
 
@@ -355,10 +719,10 @@ These engine/API codes complement the launcher catalog. Import and export consum
 - Search the local stderr capture and engine-owned diagnostics JSONL for the displayed UUID. Windows quick-start captures inherited engine stderr in the session desktop error log; manual starts also persist structured engine diagnostics under the engine data directory. No telemetry or complete crash-proof persistence is claimed.
 - The new JSON record includes time, code, registered route/method and up to three allowlisted error-class/I/O causes (e.g. ENOSPC). It intentionally omits raw exception text/stacks, paths, request/query/parameter/body/header data and caller request IDs. Unknown causes may have only an Error category or no causes; this is not a complete root-cause trace.
 - The engine writes these structured records to `<ENGINE_DATA_DIR>\diagnostics` (default `%USERPROFILE%\.video-editor-prototype\diagnostics`) as JSONL, independently of launcher capture. Each engine run is limited to three 1 MiB files. At startup, inactive runs older than 14 days are removed and inactive runs are pruned toward a 10 MiB soft budget; potentially active runs are preserved, so storage can exceed the target. Sink failures emit a warning to stderr and do not change the underlying operation.
-- Failed proxy background jobs carry a safe `BACKGROUND_JOB_FAILED` diagnostic ID in their status; the preview-failure badge exposes the job message and ID. Verify engine stderr contains the matching structured ID without the injected source path/message. This does not imply other expected or background failures have been correlated.
+- Failed proxy background jobs carry a safe `BACKGROUND_JOB_FAILED` diagnostic ID and a generic message in their status; raw runner and cleanup error text/paths are not exposed there. The preview-failure badge exposes the generic message and ID. Verify engine stderr contains the matching structured ID without the injected source path/message. This does not imply other expected or background failures have been correlated.
 - Unexpected per-file import failures and generic background export failures also carry diagnostic IDs. Import responses show a safe recovery message and ID; export preserves its existing error text and adds the ID. Their structured stderr records contain allowlisted cause metadata, not raw error text or paths. Expected typed import/export failures are not relabeled as unexpected.
 - Unavailable/unknown component details and recovery hints are inline in the status area, so recovery guidance does not depend on hover.
-- Tests inject private strings in all excluded surfaces and verify absence from the new record/response, matching IDs, valid UUIDs, cyclic/deep causes, malformed JSON 4xx and retained UI correlation. Existing logs and expected-domain error messages are not universally redacted by this slice; inspect/redact them before sharing (R5).
+- Tests inject private strings in excluded surfaces and verify absence from structured records, preview responses and failed proxy status, matching IDs, valid UUIDs, cyclic/deep causes, malformed JSON 4xx and retained UI correlation. A cancellation cleanup failure also verifies its path stays out of status and structured logs. Existing component logs and expected-domain error messages are not universally redacted by this slice; inspect/redact them before sharing (R5).
 
 | Code | Meaning | Workaround / next action |
 |---|---|---|
@@ -570,9 +934,24 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   and exclusive end; text follows without moving with clip transforms/crop.
   Literal markup stays text, not styled HTML. Test captions on media, gaps and
   after media ends; editor playback reaches the last cue.
-- [ ] The expanded panel and Export dialog warn that captions are Preview-only.
-  Export still renders media only, with no subtitle burn-in or cue-based duration
-  extension. SRT, styling controls and speech generation are not available yet.
+- [ ] Apply/cancel text drafts, then Import SRT from a small UTF-8 file with
+  multiline text. With existing cues, Cancel replacement: nothing changes.
+  Import again and confirm replacement: only captions change. One Undo restores
+  the old lane; one Redo restores the import. Reopen to check persistence.
+- [ ] Try a malformed or overlapping SRT: reject the whole file, preserving
+  existing captions. UTF-8 is required, the file cap is 2 MiB, times round to
+  project frames, and very short collapsed cues are rejected rather than moved.
+- [ ] Export SRT, check the actual downloaded file and import it into a disposable
+  project with the same frame rate. Verify wording, multiline text and times.
+  Literal markup stays plain text. Blank lines within one cue show export guidance.
+- [ ] Video Export starts with Burn in captions off. A short export should
+  contain no subtitles and end at the last media clip as before.
+- [ ] Enable Burn in captions and export saved cues before/on/after media:
+  captions draw over the picture/gaps; the tail extends over black with silence.
+  Scrub start/exclusive-end boundaries and review native font/wrapping, including
+  your language and portrait/landscape canvases. Try another output frame rate.
+  Unsaved drafts are not rendered. Styling controls and speech generation remain
+  unavailable; these native acceptance checks are separate from synthetic tests.
 
 ### M2 Slice B step 2: timeline and preview
 - [ ] "Add to timeline" places the clip at the start; adding again appends it after the last clip.
@@ -590,6 +969,11 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Select a resized/moved picture at the playhead, then use Fit to canvas below Preview and from its right-click menu. Position resets to center and base scale to 100%; proportions, opacity, crop and effects stay unchanged. Playback pauses. Check Undo/Redo and a short export; a retained zoom may still enlarge the picture. Locked tracks, pending edits and unavailable selections disable Fit.
 - [ ] With zoom/slide effects present, pause partway through the effect, switch to 9:16, resize and move the clip, then switch to 16:9. The selection border and corner handles must follow the actual picture, not its unanimated bounds. Resize/move again, scrub and use Undo/Redo: the animation must remain intact without doubling the saved scale. Fully offscreen slide endpoints show guidance and no resize handles; move inside the slide to edit.
 - [ ] Help > About shows the credit, thank-you note, support link(s) and open-source credits; the link opens in the default browser, not inside the editor window, and the tab still works offline.
+- [ ] Follow the [manual local report walkthrough](./19-in-app-help.md#manual-local-report-creation-and-sharing)
+  with synthetic text: Save report locally must say not sent, reopen must preserve
+  the report ID, sharing edits must not change the saved original, and deletion
+  must require confirmation. Developer tools and an engine connection are not
+  required. Do not paste private app-page content or media URLs into reports.
 - [ ] Previous frame / Next frame beside Play and Left / Right arrows pause playback and move one project frame. Check timecode across a second and a clip cut, including gaps and a fractional-rate project. Playback speed and clip speed must not change the step size. At the start/end, repeated steps stay within the included frames; both buttons are disabled on an empty timeline. Holding an arrow repeats steps.
 - [ ] Frame-step arrows must not move the playhead while typing, adjusting a slider/dropdown, resizing a pane by keyboard, or using Help/Export dialogs. Modified arrows must not step. Selection, saved project state and Undo history remain unchanged. On short owned footage with visibly distinct frames, wait for decoding and verify the actual picture on both sides of a cut; an exact timecode/source seek alone does not certify decoded-frame accuracy.
 - [ ] Play across a cut to another video, then pause; confirm the newly active preview video stops immediately and does not resume from a late playback request.
@@ -650,8 +1034,14 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   read the Undo/Redo reset explanation, then explicitly continue editing. No duplicate
   mutation, automatic unlock, or different-project adoption is allowed.
 - [ ] An uncatalogued edit failure creates one temporary local development task.
-  Repeats increase its count. Open Development: unknown-error follow-ups and load
+  Repeats increase its count. Enable Show developer tools in Help, open
+  Developer diagnostics and follow-ups and load
   the sanitized report; restart and verify it persists. Known errors add no tasks.
+  The follow-up ID must survive reload/restart/repeats. On an isolated fixture,
+  record more than five occurrences with different diagnostic references and
+  verify the latest five retain their own IDs/references/engine versions while
+  the total count remains. Legacy groups gain durable IDs but no invented events.
+  A reference missing from a new occurrence must not be copied from an older one.
   Recording/read failures are visible and do not unlock an unconfirmed edit.
   Follow [the catalog-resolution workflow](./18-error-catalog-and-recovery.md)
   before removing matching records; never clear unrelated pending reports.

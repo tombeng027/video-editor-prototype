@@ -2,7 +2,56 @@
 
 [Back to index](./README.md)
 
-## Manual captions (Preview-only)
+## Dedicated audio preview continuity
+
+Independent audio rows force a seek when the asset, source-to-timeline offset
+or clip speed changes, even when the jump is below normal playback drift
+tolerance. Contiguous same-source splits retain uninterrupted playback. The
+mapping is adopted only after media metadata is available and cleared on Retry
+audio. This matches the video preview's source-continuity policy without
+claiming sample-accurate browser playback. Export and project data are unchanged.
+Focused component regressions cover short forward/backward jumps and contiguous
+splits; native listening acceptance remains separate.
+
+## Editable Text rendering
+
+Visible Text tracks are composited above all video/images, ordered back to
+front by their own track order. Optional burned-in SRT subtitles remain above
+Text. Text clips export by default; `burnCaptions` never disables them.
+Text-only projects render over black with silence. Hidden Text does not draw,
+but its timing remains part of project/export duration.
+
+Preview uses literal browser text with saved font, size, color, bold/italic,
+alignment, box width and center/scale/opacity. Properties previews valid drafts
+without changing saved data or export until Apply. Canvas drags save position
+or proportional scale on release; text stays clipped to the canvas.
+
+Optional formatted runs override bold/italic per word in Preview and ASS export.
+The exporter emits its own bold/italic overrides around escaped literal run text;
+user content cannot supply ASS tags. Newlines and legacy whole-text styles remain
+supported. Canvas/Properties use Lexical for selection formatting and local text
+history; a confirmed edit remains one project history step.
+Export uses per-clip ASS styles/positions/layers and the same frame-index clock
+as subtitle burn-in. The existing per-attempt temporary-file cleanup covers
+text-only, subtitle-only and combined rendering on success/failure/cancel.
+Font fallback and wrapping are native-platform dependent, not pixel-perfect
+between browser and libass. Review a short export in the chosen language/font.
+Whole-text outline and shadow are optional Properties drafts with Apply/Cancel.
+Outline controls color/thickness; shadow controls color/opacity/blur and signed
+horizontal/vertical offsets. Dimensions are project pixels and follow text scale;
+object opacity affects both effects. Selection chrome stays independently visible.
+Preview uses an outside stroke and CSS text shadow; inline text inherits effects
+but its formatting toolbar does not. Export uses a foreground ASS outline and
+a separate colored/alpha shadow event, below its own foreground on the same
+Text layer. Blur is mapped to libass Gaussian blur at half the CSS radius.
+Background is a rectangular content-fit box behind each wrapped line, with
+independent color, opacity and project-pixel padding. Preview clones the inline
+decoration for each wrapped line; export draws a transparent-glyph ASS opaque
+box behind the foreground using scaled padding. It does not fill the configured
+Text box width. Browser/libass wrapping, edges and blur are not certified
+pixel-identical. Review a short export. Text animation controls remain deferred.
+
+## Manual captions and subtitle export
 
 Saved cues are drawn above the picture as bottom-centered white multiline text
 with a dark shadow, scaled with the project canvas independently of clip
@@ -11,11 +60,34 @@ at `start <= frame < end`. Editor playback duration includes caption ends,
 including caption-only projects and cues after media. The shared clock drives
 caption text/playhead updates without rerendering the editor each frame.
 
-This slice deliberately leaves engine exports unchanged: output still ends at
-the last media clip and contains no subtitles. The expanded caption workspace
-and Export dialog warn about this difference. Styling controls, SRT import/export
-and burned-in output are future work; do not promise Preview/export subtitle
-parity yet. See [Captions](./15-captions-concept.md).
+SRT import validates UTF-8 text (up to 2 MiB) and all cue intervals before one
+atomic replacement, with explicit confirmation for a nonempty lane. Timestamps
+round to the nearest project frame using rational arithmetic; raw overlaps,
+frame-rounded overlaps/collapses and invalid text/ranges reject the entire file.
+SRT export downloads saved cues, chronologically numbered with millisecond
+timestamps. Blank lines inside a cue cannot be represented unambiguously and
+produce guidance rather than a misleading file. Markup is literal.
+
+Video Export's `burnCaptions` option defaults to false. When enabled with cues,
+the render plan includes a snapshot of them and extends black/silent gaps through
+their last end. The SRT lane alone still requires media or visible Text for video export.
+The engine writes a per-attempt ASS file beside the partial output, passes only
+its safe generated basename to FFmpeg, and uses that exports directory as cwd.
+Absolute original-media/output paths remain unchanged. The subtitle file is
+removed after the writer exits and before publication, including failure/cancel
+cleanup; cleanup failure prevents a successful result and retains diagnostics.
+
+ASS stores centiseconds. For these static captions, the filter temporarily maps
+one project frame to one centisecond, renders the cues, then restores project
+timestamps before final output-rate/size conversion. This preserves exclusive
+frame boundaries at fractional/high project rates without rounding cue timings
+to ASS's normal clock. Text escaping prevents ASS controls from interpreting
+literal braces/backslash sequences. Real synthetic frame checks cover this path.
+White bottom-centered Arial/bold text, dark outline/shadow and 6% margins follow
+Preview's fixed presentation, but native font fallback/wrapping is not certified
+pixel-identical to browser text. Custom FFmpeg must provide the `ass` filter.
+Styling controls and automatic generation remain future work.
+See [Captions](./15-captions-concept.md).
 
 ## Project canvas aspect controls
 

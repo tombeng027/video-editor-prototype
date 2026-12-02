@@ -6,6 +6,9 @@ Current implementation: M1-M2 capabilities and Windows launcher stabilization, w
 
 For every development session, use the [Development Session Checklist](./20-development-session-checklist.md): budget, scope, documentation, Help, error definitions, follow-ups, validation and handoff.
 
+For issues, pull requests, branches and release versioning, see the
+[contribution workflow](../CONTRIBUTING.md).
+
 ## Product summary
 
 A Windows-first video editor with a planned local LLM assistant (Ollama). The assistant is conversational and suggestive by default, and can run a small set of confirmed "quick actions". The first quick action is the **jump-cut sequence**: given a time range and an action description, find the matching half-second moments and assemble them into a candidate sequence.
@@ -30,16 +33,19 @@ The prototype targets **PC first**. Mobile and standalone on-device editing are 
 | 12 | [Testing and Settings](./12-testing-and-settings.md) | Test strategy, app settings, logging |
 | 13 | [Running and Manual Testing](./13-run-and-manual-testing.md) | Launch steps, test media, manual test checklist |
 | 14 | [Public Participation and Demo Guidance](./14-content-and-marketing.md) | Public purpose, participation, verified demo limits and disclosure checklist |
-| 15 | [Captions](./15-captions-concept.md) | Manual caption workspace/Preview, data contract and future SRT/burn-in/generation plan |
+| 15 | [Captions](./15-captions-concept.md) | Manual caption workspace, SRT interchange and optional burned-in export; generation remains planned |
 | 16 | [Review Plan and System Status](./16-review-plan-and-system-status.md) | Subsystem matrix, specialist review perspectives, evidence, findings and acceptance gates |
 | 17 | [QA and Fix Readiness](./17-qa-and-fix-readiness.md) | QA issue assessment, engineering pre-fix review, reconciliation and post-fix acceptance |
 | 18 | [Error Catalog and Recovery](./18-error-catalog-and-recovery.md) | User-facing error definitions, safe recovery and temporary unknown-error development inbox |
 | 19 | [In-App Help](./19-in-app-help.md) | Offline About, task guides, feature status, animation catalog and searchable error help |
 | 20 | [Development Session Checklist](./20-development-session-checklist.md) | Recurring start/change/validation/handoff duties, including documentation, Help, catalog and credit budget |
+| 21 | [Public Test Release Plan](./21-public-test-release-plan.md) | Polish, release gates, voluntary feedback and build-in-public guidance |
+| 22 | [Third-Party Inventory and Release Blockers](./22-third-party-inventory.md) | Exact local ZIP identity, runtime/package inventory, retained materials and outstanding R3 source/notice obligations |
+| 23 | [Patch Notes](./23-patch-notes.md) | Unreleased local change summary with evidence and reference links |
 
 ## Key decisions at a glance
 
-- **Desktop shell:** Electron (thin wrapper) hosting the React client and launching the engine in development. Native dialogs and engine lifecycle exist; packaging/bundling and path drag-and-drop are planned.
+- **Desktop shell:** Electron hosting the React client and launching the engine. Native dialogs, engine lifecycle, production launch and a local-only Forge ZIP exist; public distribution remains gated. Path drag-and-drop is planned.
 - **Client:** React + TypeScript + Vite, responsive-ready, so Tauri/Capacitor wrappers remain possible later.
 - **Media handling:** imported media is referenced by path by default, with an optional per-import "copy into project" setting.
 - **AI model:** `qwen3:8b` via Ollama (thinking mode off), fallback `llama3.1:8b`; configurable.

@@ -4,6 +4,109 @@
 
 Each milestone should leave the app in a working state.
 
+## Current focus - 2026-12-01
+
+Owner chose to pause release/compliance work and return to feature development.
+Keep the [release evidence and open gates](./22-third-party-inventory.md#development-priority-update---2026-12-01)
+for later; do not make further supplier research/outreach a prerequisite for
+local editing features. External FFmpeg setup is a recorded future option only;
+the existing bundled-tool implementation is unchanged.
+The owner prioritized single-clip timeline copy/paste before the next caption
+slice. Implemented locally: saved-setting snapshots, paste at the playhead on
+the original track, toolbar/keyboard/context-menu actions, and an overlap choice
+of Cancel or a new compatible track. Existing clips never shift or get overwritten;
+paste/new-track creation is one Undo/Redo step. After rebuilding/relaunching the
+production app, the owner reported copy/paste working as expected on 2026-12-01.
+Basic flow accepted; separate edge-case checklist items remain unconfirmed.
+The owner next approved caption SRT import/export and optional burned-in output:
+implemented locally with confirmed SRT replacement, burn-in off by default,
+and black/silent extension through trailing cues when enabled. Native acceptance
+for this new slice remains pending.
+The owner then approved separate editable Text tracks, always above media and
+reorderable among themselves. Implemented locally: text-track creation/name/
+visibility/lock/order/removal, timed objects with typography drafts and Apply/
+Cancel, timeline move/trim/split/delete/copy/paste, canvas position/proportional
+resize, confirmed Undo/Redo, and default Text export including text-only projects.
+SRT remains independent and optionally burns above Text. New saves use schema 3;
+v1/v2 migrate in memory without rewriting on open. Keep pre-upgrade copies.
+Focused checks and an isolated browser smoke pass; native desktop acceptance
+remains pending. At the owner's request, the production app was subsequently
+rebuilt/relaunched with the normal alpha profile; its responsive window and
+owned listening engine were verified. The ZIP remains unchanged.
+The owner's initial Text-track report was "looks good", followed by a request
+to polish selection borders/handles and Properties checkboxes. That focused UI
+polish is implemented with browser verification; individual desktop checklist
+items are not thereby all accepted. The polished production app was subsequently
+rebuilt/relaunched; the owner reported it "looks better".
+The next approved slice adds dashed textbox borders and double-click inline
+plain-text editing with a native caret, newline entry, outside-click/Ctrl+Enter
+commit and Escape cancellation. Whole-text Bold/Italic remain unchanged;
+highlighted-word rich formatting is deferred until inline editing is accepted.
+Focused component/editor history checks, typecheck/lint and an isolated browser
+check pass, including native caret/word selection, wrapping/trailing newlines,
+outside-click commit, validation and locks. At the owner's request, production
+was then rebuilt/relaunched with inline editing; its responsive native window
+and owned listening engine were verified. Native acceptance remains pending.
+The owner's basic inline-editing report was "looks oks"; the owner then approved
+highlighted-word Bold/Italic and using a maintained editor library.
+This slice uses Lexical in canvas and Properties, preserving word-level
+bold/italic, caret typing styles and local text history. Font/size/color/alignment
+remain object-wide. Saved format 4 adds validated runs; versions 1/2/3 migrate
+without rewriting on open, preserving legacy whole-text styles. Clipboard,
+split, project history, Preview and escaped ASS export retain runs.
+Focused validation passes: 34 distinct cases across the selected run and its
+approved single-case correction/rerun, affected typechecks/lint, isolated client
+compilation and browser interaction checks. Native acceptance for this rich-text
+slice is separate from previous inline-editing acceptance. At the owner's request,
+production was rebuilt/relaunched with rich text; its responsive native window
+and owned listening engine were verified. The owner subsequently reported
+"this looks awesome": basic rich-text desktop feedback is positive, while
+explicit save/reopen/export and edge-case acceptance remains outstanding.
+
+The next approved slice adds whole-text outline and shadow; background boxes
+remain deferred. Properties now offers outline color/width and shadow color/
+opacity/blur/signed offsets with live drafts, Apply/Cancel and confirmed
+Undo/Redo. Preview and default Text export render effects; copy/split/history
+and deep render snapshots preserve them. New saves use schema 5; versions
+1/2/3/4 migrate in memory without rewriting on open. Older builds are unsafe
+for new saves; keep pre-upgrade copies.
+All 41 focused tests pass (130 unrelated cases excluded), including real FFmpeg
+effect frames and migration/save/reopen/backup preservation. Affected typechecks,
+lint and isolated client production compilation pass (existing 867.06 kB chunk
+advisory). Browser checks cover effects, draft/Apply/Cancel, formatting retention,
+scaled/transparent selection controls and inline toolbar isolation. Two temporary
+harness issues were encountered; the owner approved one final targeted check,
+which passed. Temporary services/routes/fixtures/build output are removed.
+Native effect acceptance is pending; the active app was not restarted and the
+ZIP was not rebuilt. Full-suite validation remains subject to owner approval.
+At the owner's subsequent request, production was rebuilt and relaunched with
+outline/shadow support. Its responsive native window and owned listening engine
+were verified. The ZIP remains unchanged; native effect acceptance is pending.
+This does not authorize AI expansion, clear deferred diagnostics or certify
+release readiness.
+
+The owner next approved content-fitted Text backgrounds: rectangular boxes
+behind each wrapped line, with color, opacity and project-pixel padding rather
+than filling the configured text-box width. This is implemented in schema 6;
+v1-v5 migrate in memory without rewriting or adding a background. Focused
+schema/migration, Properties, inline-editing, history/copy/snapshot and actual
+FFmpeg render test pass. Affected typechecks and lint pass, as do an isolated client
+production build (existing 869.18 kB chunk advisory) and browser checks for
+content-fit line fragments, draft/Apply/Cancel and rich formatting retention.
+Backgrounds now persist through commands, undo, copy/paste, splits and export.
+The schema-6 production build was rebuilt and relaunched; its production smoke
+passed. In an isolated project, a colored background applied with custom
+opacity/padding remained enabled with those values after navigating away and
+reopening the project. Broader owner desktop acceptance remains pending; the ZIP
+is unchanged.
+
+**Owner triage update (2026-12-02):** the repeated `EXPORT_FAILED` follow-up recorded
+in the [manual smoke report](./13-run-and-manual-testing.md) is deferred and
+non-blocking. Preserve its pending record; do not void or resolve it based on the
+single successful smoke export. Revisit only if it recurs with enough occurrence,
+build and diagnostic evidence to support a valid root-cause investigation. This
+defers that task, not the broader K24/K26 status.
+
 ## M1 - Foundation
 - pnpm monorepo with `apps/desktop` (Electron), `apps/client`, `apps/engine`, `apps/vision` (stub), `packages/schema`, `packages/timeline-core`.
 - Electron shell that launches the engine and loads the client, with a minimal preload API.
@@ -32,7 +135,12 @@ Acceptance is split into three parts:
 - Slice C (render plan, FFmpeg export with progress, cancel and verified output; offline-media check K7; real save status in the top bar; Export dialog): complete. **M2 is complete.**
 
 ## M3 - Timeline usability
-**Entry gate:** the owner has chosen to proceed toward a demoable editor while deferring the remaining stabilization gate. K24/K26 remain partial, and the owner's manual K17 check found Tab/Shift+Tab traversing menus and Escape doing nothing; these are not being marked as passing. Keep their gaps visible in [Review Plan](./16-review-plan-and-system-status.md), and do not describe the product as release-ready.
+**Entry gate:** the owner chose to proceed toward a demoable editor while deferring
+the remaining stabilization gate. K24/K26 remain partial. On 2026-12-01 the owner
+reports idle Export Tab containment and Escape dismissal work, superseding the
+earlier K17 failure for those checks only; broader native modal paths remain
+separate. Keep gaps visible in [Review Plan](./16-review-plan-and-system-status.md),
+and do not describe the product as release-ready.
 
 Diagnostics stabilization: documentation now distinguishes targets from implemented behavior. Windows launcher retention/configuration and terminal storage warnings passed local and hosted safety checks; the engine now also persists bounded, allowlisted structured diagnostics locally. K29's partial-failure and accurate-accounting fix is verified locally; fresh hosted verification remains pending. In-app storage warnings, periodic monitoring and cleanup/recovery controls remain pending (K21); this does not imply a complete diagnostics/settings feature. Optional real owned-Ollama lifecycle verification and fresh hosted verification of the newest local slices remain pending.
 
@@ -219,9 +327,15 @@ Delivered scope and remaining boundary:
     selected-cue editor. Add/apply/delete, drag move/retime, split and merge use
     confirmed autosave/Undo/Redo without changing media selection or clips.
     Preview draws saved plain multiline text with fixed styling. Editor playback
-    includes later cue ends; exports remain media-only with explicit warnings.
-    SRT/burn-in, styling controls and auto-generation remain unavailable.
-    Next planned slice is SRT import/export and burned-in output.
+    includes later cue ends. At this slice exports remained media-only; item 17
+    supersedes that limitation. Styling controls and auto-generation stay planned.
+17. SRT interchange and optional burned-in captions (implemented locally; native
+    acceptance pending): validated UTF-8 import, confirmed replacement as one
+    Undo/Redo batch, separate saved-cue SRT download, and an off-by-default video
+    export checkbox. Burn-in preserves project-frame cue timing before final
+    output-rate conversion, extends trailing cues over black/silence, and cleans
+    per-attempt subtitle files before publication. No AI/style controls or
+    project-format migration are included.
 
 A future custom animation editor is an exploratory idea, not approved build scope.
 Keep the catalog data-driven and behavior versioned so it can grow, but do not
