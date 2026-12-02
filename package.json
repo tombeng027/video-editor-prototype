@@ -9,6 +9,9 @@
     "dev:client": "pnpm --filter @ve/client dev",
     "dev:engine": "pnpm --filter @ve/engine dev",
     "dev:desktop": "pnpm --filter @ve/desktop dev",
+    "build:production": "pnpm --filter @ve/client build && pnpm --filter @ve/desktop build:production",
+    "start:production": "pnpm --filter @ve/desktop start:production",
+    "make:zip": "pnpm build:production && pnpm --filter @ve/desktop make:zip",
     "test": "vitest run",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint ."

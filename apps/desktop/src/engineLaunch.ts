@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
 import path from "node:path";
 import type { EngineInfo } from "./engineArg.js";
+import { clientOrigin } from "./clientOrigin.js";
+export { clientOrigin } from "./clientOrigin.js";
 
 export function generateToken(): string {
   return randomBytes(32).toString("hex");
@@ -21,10 +23,6 @@ export function getFreePort(): Promise<number> {
   });
 }
 
-export function clientOrigin(clientUrl: string): string {
-  return new URL(clientUrl).origin;
-}
-
 export function buildEngineLaunch(opts: {
   engineDir: string;
   execPath: string;
@@ -32,10 +30,13 @@ export function buildEngineLaunch(opts: {
   token: string;
   clientUrl: string;
   baseEnv: NodeJS.ProcessEnv;
+  production?: { dataDir: string; projectsDir: string; mediaToolsDir?: string };
 }) {
   return {
     command: opts.execPath,
-    args: ["--import", "tsx", path.join(opts.engineDir, "src", "main.ts")],
+    args: opts.production
+      ? [path.join(opts.engineDir, "main.mjs")]
+      : ["--import", "tsx", path.join(opts.engineDir, "src", "main.ts")],
     cwd: opts.engineDir,
     env: {
       ...opts.baseEnv,
@@ -44,6 +45,14 @@ export function buildEngineLaunch(opts: {
       ENGINE_TOKEN: opts.token,
       ENGINE_EXIT_WHEN_PARENT_GONE: "1",
       ENGINE_ALLOWED_ORIGINS: clientOrigin(opts.clientUrl),
+      ...(opts.production && {
+        ENGINE_DATA_DIR: opts.production.dataDir,
+        PROJECTS_DIR: opts.production.projectsDir,
+        ...(opts.production.mediaToolsDir && {
+          FFMPEG_PATH: path.join(opts.production.mediaToolsDir, "ffmpeg.exe"),
+          FFPROBE_PATH: path.join(opts.production.mediaToolsDir, "ffprobe.exe"),
+        }),
+      }),
     },
   };
 }

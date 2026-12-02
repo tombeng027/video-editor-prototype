@@ -20,16 +20,26 @@ function Write-LauncherError($record) {
   $code = $record.Exception.Data["code"]
   if (-not $code) { $code = "LAUNCHER_FAILED" }
   $message = "[$code] $($record.Exception.Message)"
+  $recordMessage = "Launcher operation failed."
+  $location = "unknown"
+  if ($record.InvocationInfo -and $record.InvocationInfo.ScriptName) {
+    $scriptFile = [IO.Path]::GetFileName($record.InvocationInfo.ScriptName)
+    if ($scriptFile) {
+      $lineNumber = [int]$record.InvocationInfo.ScriptLineNumber
+      $location = if ($lineNumber -gt 0) { "$scriptFile`:$lineNumber" } else { $scriptFile }
+    }
+  }
   try {
-    @{ time = (Get-Date).ToUniversalTime().ToString("o"); code = $code; message = $record.Exception.Message; location = $record.ScriptStackTrace } |
+    @{ time = (Get-Date).ToUniversalTime().ToString("o"); code = $code; message = $recordMessage; location = $location } |
       ConvertTo-Json -Compress | Add-Content (Join-Path $logFiles "errors.jsonl") -Encoding UTF8
   } catch { Write-Warning "Could not write diagnostic log: $($_.Exception.Message)" }
   [Console]::Error.WriteLine("$message`nLogs: $logs`nRecovery guide: $root\docs\13-run-and-manual-testing.md")
 }
 
 function Write-LauncherWarning([string]$Code, [string]$Message) {
+  $recordMessage = "Launcher warning."
   try {
-    @{ time = (Get-Date).ToUniversalTime().ToString("o"); code = $Code; message = $Message; severity = "warning" } |
+    @{ time = (Get-Date).ToUniversalTime().ToString("o"); code = $Code; message = $recordMessage; severity = "warning" } |
       ConvertTo-Json -Compress | Add-Content (Join-Path $logFiles "errors.jsonl") -Encoding UTF8
   } catch { Write-Warning "Could not write diagnostic log: $($_.Exception.Message)" }
   Write-Warning "[$Code] $Message Logs: $logs"
