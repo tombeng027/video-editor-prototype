@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { closeDiagnosticSink, configureDiagnosticSink } from "./diagnostics.js";
 import { MediaError, interpretProbe, parseRational, probeFile } from "./media.js";
 import { parseRange } from "./mediaRoutes.js";
 import { ProxyManager, proxyArgs, type ProxyRunner } from "./proxy.js";
@@ -25,6 +26,11 @@ if (!hasFfmpeg) {
   if (process.env.CI) throw new Error(msg);
   console.warn(`\n[media.test] ${msg}\n`);
 }
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...original, stat: vi.fn(original.stat) };
+});
 
 describe("probe interpretation", () => {
   const videoStream = { codec_type: "video", avg_frame_rate: "30000/1001", width: 1280, height: 720, duration: "2.002" };
@@ -75,6 +81,190 @@ describe("on-demand preview API", () => {
   const headers = { "x-engine-token": "secret" };
   beforeEach(async () => { tmp = await mkdtemp(path.join(os.tmpdir(), "ve-direct-")); });
   afterEach(async () => { await app?.close(); await rm(tmp, { recursive: true, force: true }); });
+
+  it("returns safe typed failures for missing, non-file, and unreadable preview sources", async () => {
+    const runner = vi.fn<ProxyRunner>(async (job) => { await writeFile(job.outFile, "owned proxy"); });
+    app = await buildApp(loadConfig({ ENGINE_TOKEN: "secret", ENGINE_DATA_DIR: tmp }), undefined, {
+      probe: async () => ({ kind: "video", durationFrames: 60, durationSeconds: 2,
+        fps: { num: 30, den: 1 }, width: 320, height: 180, hasAudio: false }),
+      proxyRunner: runner,
+    });
+    const folder = path.join(tmp, "project"), source = path.join(tmp, "private-source.mp4");
+    await writeFile(source, "owned original");
+    const created = await app.inject({ method: "POST", url: "/project/create", headers, payload: {
+      folder, name: "Missing preview source", fps: { num: 30, den: 1 }, width: 320, height: 180,
+    } });
+    expect(created.statusCode).toBe(200);
+    const opened = created.json();
+    const imported = await app.inject({ method: "POST", url: "/project/import", headers,
+      payload: { paths: [source], mode: "reference" } });
+    expect(imported.statusCode).toBe(200);
+    await rm(source);
+
+    const payload = {
+      assetId: imported.json().project.assets[0].id,
+      action: "prepare",
+      expectedProject: { id: opened.project.id, folder },
+    };
+    const response = await app.inject({ method: "POST", url: "/project/preview-jobs", headers, payload });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      error: {
+        code: "PROBE_FAILED",
+        message: "The original media cannot be read. Check its location and permissions, or relink it.",
+      },
+    });
+    expect(response.body).not.toContain(source);
+    expect(runner).not.toHaveBeenCalled();
+
+    await mkdir(source);
+    const directoryResponse = await app.inject({ method: "POST", url: "/project/preview-jobs", headers, payload });
+    expect(directoryResponse.statusCode).toBe(422);
+    expect(directoryResponse.json()).toEqual({
+      error: {
+        code: "PROBE_FAILED",
+        message: "The original media path is not a file.",
+      },
+    });
+    expect(directoryResponse.body).not.toContain(source);
+    expect(runner).not.toHaveBeenCalled();
+
+    await rm(source, { recursive: true });
+    await writeFile(source, "owned original");
+    const statMock = vi.mocked(stat);
+    const originalStat = statMock.getMockImplementation();
+    if (!originalStat) throw new Error("Expected the mocked stat function to delegate to the real implementation.");
+    for (const code of ["EACCES", "EPERM", "ENOTDIR"]) {
+      statMock.mockClear();
+      const privateError = Object.assign(new Error(`private stat failure ${source}`), { code });
+      statMock.mockImplementation((file, ...args) =>
+        String(file) === source ? Promise.reject(privateError) : originalStat(file, ...args));
+      const permissionResponse = await (async () => {
+        try {
+          const result = await app.inject({ method: "POST", url: "/project/preview-jobs", headers, payload });
+          expect(statMock).toHaveBeenCalledWith(source);
+          return result;
+        } finally {
+          statMock.mockReset();
+          statMock.mockImplementation(originalStat);
+        }
+      })();
+
+      expect(permissionResponse.statusCode).toBe(422);
+      expect(permissionResponse.json()).toEqual({
+        error: {
+          code: "PROBE_FAILED",
+          message: "The original media cannot be read. Check its location and permissions, or relink it.",
+        },
+      });
+      expect(permissionResponse.body).not.toContain(source);
+      expect(permissionResponse.body).not.toContain("private stat failure");
+      expect(runner).not.toHaveBeenCalled();
+    }
+  });
+
+  it("explains when a video has no usable frame rate for optimized preview", async () => {
+    const runner = vi.fn<ProxyRunner>(async (job) => { await writeFile(job.outFile, "owned proxy"); });
+    app = await buildApp(loadConfig({ ENGINE_TOKEN: "secret", ENGINE_DATA_DIR: tmp }), undefined, {
+      probe: async () => ({ kind: "video", durationFrames: 60, durationSeconds: 2,
+        fps: null, width: 320, height: 180, hasAudio: false }),
+      proxyRunner: runner,
+    });
+    const folder = path.join(tmp, "project"), source = path.join(tmp, "unknown-rate.mp4");
+    await writeFile(source, "owned original");
+    const created = await app.inject({ method: "POST", url: "/project/create", headers, payload: {
+      folder, name: "Unknown frame rate", fps: { num: 30, den: 1 }, width: 320, height: 180,
+    } });
+    expect(created.statusCode).toBe(200);
+    const opened = created.json();
+    const imported = await app.inject({ method: "POST", url: "/project/import", headers,
+      payload: { paths: [source], mode: "reference" } });
+    expect(imported.statusCode).toBe(200);
+    expect(imported.json().project.assets[0]).toMatchObject({ kind: "video", fps: null });
+
+    const response = await app.inject({ method: "POST", url: "/project/preview-jobs", headers, payload: {
+      assetId: imported.json().project.assets[0].id,
+      action: "prepare",
+      expectedProject: { id: opened.project.id, folder },
+    } });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toEqual({
+      error: {
+        code: "UNSUPPORTED",
+        message: "The frame rate for this video could not be determined, so an optimized preview cannot be prepared.",
+      },
+    });
+    expect(runner).not.toHaveBeenCalled();
+  });
+
+  it("correlates unexpected preview preparation failures without exposing media details", async () => {
+    const runner = vi.fn<ProxyRunner>(async (job) => { await writeFile(job.outFile, "owned proxy"); });
+    const dataDir = path.join(tmp, "engine-data");
+    app = await buildApp(loadConfig({ ENGINE_TOKEN: "private-token", ENGINE_DATA_DIR: dataDir }), undefined, {
+      probe: async () => ({ kind: "video", durationFrames: 60, durationSeconds: 2,
+        fps: { num: 30, den: 1 }, width: 320, height: 180, hasAudio: false }),
+      proxyRunner: runner,
+    });
+    const folder = path.join(tmp, "project"), source = path.join(tmp, "private-source.mp4");
+    await writeFile(source, "owned original");
+    const created = await app.inject({ method: "POST", url: "/project/create", headers: { "x-engine-token": "private-token" }, payload: {
+      folder, name: "Unexpected preview failure", fps: { num: 30, den: 1 }, width: 320, height: 180,
+    } });
+    expect(created.statusCode).toBe(200);
+    const opened = created.json();
+    const imported = await app.inject({ method: "POST", url: "/project/import", headers: { "x-engine-token": "private-token" },
+      payload: { paths: [source], mode: "reference" } });
+    expect(imported.statusCode).toBe(200);
+
+    const statMock = vi.mocked(stat);
+    const originalStat = statMock.getMockImplementation();
+    if (!originalStat) throw new Error("Expected the mocked stat function to delegate to the real implementation.");
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    configureDiagnosticSink(dataDir);
+    const privateError = Object.assign(new Error(`private preview detail ${source}`), { code: "EIO", path: source });
+    statMock.mockClear();
+    statMock.mockImplementation((file, ...args) =>
+      String(file) === source ? Promise.reject(privateError) : originalStat(file, ...args));
+    try {
+      const response = await app.inject({ method: "POST", url: "/project/preview-jobs",
+        headers: { "x-engine-token": "private-token" },
+        payload: { assetId: imported.json().project.assets[0].id, action: "prepare",
+          expectedProject: { id: opened.project.id, folder } } });
+      expect(response.statusCode).toBe(500);
+      const error = response.json().error;
+      expect(error).toMatchObject({
+        code: "ENGINE_UNEXPECTED_ERROR",
+        diagnosticId: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+        message: "Unexpected engine failure. Check local engine diagnostics using the diagnostic ID. The operation may have committed; reconcile its status before retrying.",
+      });
+      expect(statMock).toHaveBeenCalledWith(source);
+      expect(log).toHaveBeenCalledOnce();
+      const record = String(log.mock.calls[0]![0]);
+      expect(JSON.parse(record)).toMatchObject({
+        code: error.code,
+        diagnosticId: error.diagnosticId,
+        method: "POST",
+        route: "/project/preview-jobs",
+        causes: [{ name: "Error", ioCode: "EIO" }],
+      });
+      const diagnosticsDir = path.join(dataDir, "diagnostics");
+      const [file] = await readdir(diagnosticsDir);
+      const persisted = await readFile(path.join(diagnosticsDir, file!), "utf8");
+      expect(persisted.trim()).toBe(record);
+      const exposed = response.body + record + persisted;
+      for (const privateValue of [source, folder, "private preview detail", "private-token"]) {
+        expect(exposed).not.toContain(privateValue);
+      }
+      expect(runner).not.toHaveBeenCalled();
+    } finally {
+      statMock.mockReset();
+      statMock.mockImplementation(originalStat);
+      log.mockRestore();
+      closeDiagnosticSink();
+    }
+  });
 
   it.each([false, true])("settles active cancel, deduplicates prepare and rejects stale completion (close=%s)", async (close) => {
     let release!: () => void;
@@ -159,8 +349,29 @@ describe("on-demand preview API", () => {
     await app.inject({ method: "POST", url: "/project/open", headers, payload: { folder } });
     expect(runner).not.toHaveBeenCalled();
     const payload = { assetId, action: "prepare", expectedProject: { id: opened.project.id, folder } };
-    expect((await app.inject({ method: "POST", url: "/project/preview-jobs", headers,
-      payload: { ...payload, expectedProject: { id: "wrong", folder } } })).statusCode).toBe(409);
+    const invalid = await app.inject({ method: "POST", url: "/project/preview-jobs", headers,
+      payload: { ...payload, action: "transcode" } });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toEqual({
+      error: {
+        code: "INVALID_REQUEST",
+        message: "Provide an asset, prepare/cancel action and expected project.",
+      },
+    });
+    expect(invalid.body).not.toContain(folder);
+    expect(invalid.body).not.toContain("transcode");
+    expect(runner).not.toHaveBeenCalled();
+    const changedProject = await app.inject({ method: "POST", url: "/project/preview-jobs", headers,
+      payload: { ...payload, expectedProject: { id: "wrong", folder } } });
+    expect(changedProject.statusCode).toBe(409);
+    expect(changedProject.json()).toEqual({
+      error: {
+        code: "PROJECT_CHANGED",
+        message: "The active project changed. Refresh its status before preparing media.",
+      },
+    });
+    expect(changedProject.body).not.toContain(folder);
+    expect(runner).not.toHaveBeenCalled();
     expect((await app.inject({ method: "POST", url: "/project/preview-jobs", headers,
       payload: { ...payload, assetId: "missing" } })).statusCode).toBe(404);
     expect((await app.inject({ method: "POST", url: "/project/preview-jobs", payload })).statusCode).toBe(401);
@@ -322,7 +533,10 @@ describe("ProxyManager", () => {
     manager.enqueue(job("bad"));
     await manager.idle();
     expect(order).toEqual(["ok1", "bad"]);
-    expect(manager.list().find((s) => s.assetId === "bad")).toMatchObject({ state: "failed", message: "boom" });
+    expect(manager.list().find((s) => s.assetId === "bad")).toMatchObject({
+      state: "failed",
+      message: "Optimized preview preparation failed. Check engine diagnostics using the diagnostic ID.",
+    });
     expect(events).toContain("ok1:done");
   });
 
@@ -335,16 +549,22 @@ describe("ProxyManager", () => {
     manager.enqueue(job("bad"));
     await manager.idle();
     const failed = manager.list().find((state) => state.assetId === "bad")!;
-    expect(failed).toMatchObject({ state: "failed", diagnosticId: expect.stringMatching(
+    expect(failed).toMatchObject({
+      state: "failed",
+      message: "Optimized preview preparation failed. Check engine diagnostics using the diagnostic ID.",
+      diagnosticId: expect.stringMatching(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
-    ) });
+      ),
+    });
     expect(log).toHaveBeenCalledOnce();
     const record = String(log.mock.calls[0]![0]);
     expect(JSON.parse(record)).toMatchObject({
       code: "BACKGROUND_JOB_FAILED", diagnosticId: failed.diagnosticId, route: "proxy generation",
       causes: [{ name: "Error" }],
     });
-    expect(record).not.toContain("C:\\Private\\source.mp4");
+    const exposed = record + JSON.stringify(failed);
+    expect(exposed).not.toContain("C:\\Private\\source.mp4");
+    expect(exposed).not.toContain("decoder failed");
   });
 
   it("forgets everything on reset", async () => {
@@ -418,16 +638,23 @@ describe("ProxyManager", () => {
 
   it("reports cancellation cleanup failure instead of claiming cancelled", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const cleanupJob = job("cleanup");
     const manager = new ProxyManager("ffmpeg", async (input) => {
       await mkdir(input.outFile);
       if (!input.signal.aborted) await new Promise<void>((resolve) => input.signal.addEventListener("abort", () => resolve(), { once: true }));
       throw new Error("cancelled");
     });
     managers.push(manager);
-    manager.enqueue(job("cleanup"));
+    manager.enqueue(cleanupJob);
     await manager.cancel("cleanup");
-    expect(manager.list()[0]).toMatchObject({ state: "failed", message: expect.stringContaining("Proxy cleanup failed"),
-      diagnosticId: expect.any(String) });
+    const failed = manager.list()[0]!;
+    expect(failed).toMatchObject({
+      state: "failed",
+      message: "Optimized preview preparation failed. Check engine diagnostics using the diagnostic ID.",
+      diagnosticId: expect.any(String),
+    });
+    expect(failed.message).not.toContain(cleanupJob.outFile);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(cleanupJob.outFile);
     expect(log).toHaveBeenCalled();
   });
 });

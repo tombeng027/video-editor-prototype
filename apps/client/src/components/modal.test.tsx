@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, ProjectResponse } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
@@ -13,8 +14,10 @@ import { Landing } from "./Landing.js";
 import { Editor } from "./Editor.js";
 import { ExportDialog as ExportDialogComponent } from "./ExportDialog.js";
 import { App } from "../App.js";
-import { DEFAULT_ZOOM, pxToFrame } from "../timelineMath.js";
+import { DEFAULT_ZOOM, framesToPx, pxToFrame } from "../timelineMath.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
+import { newTextClip, newTextTrack } from "../textOps.js";
+import { replaceRichText, selectRichText } from "./richTextTestUtils.js";
 
 const proxyHook = vi.hoisted(() => ({ onDone: undefined as (() => void) | undefined,
   refresh: vi.fn<() => Promise<boolean>>() }));
@@ -37,7 +40,11 @@ vi.mock("../useProxyStatus.js", () => ({
     };
   },
 }));
-vi.mock("./Preview.js", () => ({ Preview: () => <div>Preview fixture</div> }));
+vi.mock("./Preview.js", async () => {
+  const { PreviewText } = await import("./PreviewText.js");
+  return { Preview: ({ project, clock, textControls }: ComponentProps<typeof import("./Preview.js").Preview>) =>
+    <div>Preview fixture<PreviewText project={project} clock={clock} controls={textControls} /></div> };
+});
 
 const config = { url: "http://engine", token: "test" };
 const health: HealthResult = { state: "ok", health: { ok: true, version: "test", components: [] } };
@@ -60,6 +67,17 @@ function bridge(value: DesktopBridge | undefined) {
 function addAssetAction(assetName = "Video") {
   fireEvent.contextMenu(screen.getByRole("listitem", { name: assetName }));
   return screen.getByRole("menuitem", { name: `Add ${assetName} to timeline` });
+}
+
+function clipboardProject(): Project {
+  const project = structuredClone(response.project);
+  project.assets = [{ id: "copy-media", name: "Still", kind: "image", mediaMode: "reference",
+    sourcePath: "C:\\still.png", contentHash: "fixture", durationFrames: 60, fps: null,
+    width: 640, height: 360, hasAudio: false, proxyPath: null }];
+  project.tracks = [{ id: "copy-track", kind: "video", order: 0, muted: false, locked: false, clips: [{
+    id: "copy-source", assetId: "copy-media", timelineStart: 0, sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true,
+  }] }];
+  return project;
 }
 
 beforeEach(() => {
@@ -93,6 +111,271 @@ afterEach(() => {
 });
 
 describe("shared modal input policy", () => {
+  it("creates editable text tracks, saves typography only on Apply, and restores exact text through Undo/Redo", async () => {
+    let project = structuredClone(response.project);
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add text track" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Text" }));
+    const text = await screen.findByLabelText("Text content");
+    const original = structuredClone(project.textTracks);
+    replaceRichText(text, "Hello\nworld");
+    fireEvent.change(screen.getByLabelText("Font"), { target: { value: "Georgia" } });
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "48" } });
+    fireEvent.change(screen.getByLabelText("Text color"), { target: { value: "#ff0000" } });
+    selectRichText(text);
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    fireEvent.click(screen.getByRole("button", { name: "Italic" }));
+    fireEvent.click(screen.getByLabelText("Enable text outline"));
+    fireEvent.change(screen.getByLabelText("Outline color"), { target: { value: "#ff0000" } });
+    fireEvent.change(screen.getByLabelText("Outline width (px)"), { target: { value: "4.5" } });
+    fireEvent.click(screen.getByLabelText("Enable text shadow"));
+    fireEvent.change(screen.getByLabelText("Shadow blur (px)"), { target: { value: "8" } });
+    fireEvent.click(screen.getByLabelText("Enable text background"));
+    fireEvent.change(screen.getByLabelText("Background padding (px)"), { target: { value: "12" } });
+    expect(project.textTracks).toEqual(original);
+    const calls = vi.mocked(api.sendCommands).mock.calls.length;
+    fireEvent.keyDown(text, { key: "v", code: "KeyV", ctrlKey: true });
+    expect(api.sendCommands).toHaveBeenCalledTimes(calls);
+    fireEvent.click(screen.getByRole("button", { name: "Apply text" }));
+    await waitFor(() => expect(project.textTracks[0]!.clips[0]).toMatchObject({
+      text: "Hello\nworld", style: { fontFamily: "Georgia", fontSize: 48, color: "#ff0000",
+        outline: { color: "#ff0000", width: 4.5 }, shadow: { blur: 8, opacity: 0.6 },
+        background: { color: "#000000", opacity: 0.65, padding: 12 } },
+      runs: [{ text: "Hello\nworld", bold: true, italic: true }],
+    }));
+    const edited = structuredClone(project.textTracks);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(project.textTracks).toEqual(original));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => expect(project.textTracks).toEqual(edited));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Apply text" })).toHaveProperty("disabled", false));
+    replaceRichText(screen.getByLabelText("Text content"), "Discard this");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel text changes" }));
+    expect(screen.getByLabelText("Text content").textContent).toBe("Helloworld");
+    expect(project.textTracks).toEqual(edited);
+    expect(screen.getByRole("button", { name: "Export" })).toHaveProperty("disabled", false);
+  });
+  it("saves canvas text as one confirmed Undo/Redo step and keeps typing shortcuts inside the textbox", async () => {
+    let project = structuredClone(response.project);
+    const source = newTextClip(project, 0);
+    project.textTracks = [{ ...newTextTrack(project), clips: [source] }];
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(view.container.querySelector(`[data-clip-id="${source.id}"]`)!);
+    fireEvent.doubleClick(view.container.querySelector(".preview-text-box")!);
+    const input = screen.getByRole("textbox", { name: "Edit text on canvas" });
+    expect(within(screen.getByRole("region", { name: "Text properties" })).getByRole("button", { name: "Bold" }).matches(":disabled")).toBe(true);
+    for (const key of [" ", "s", "Delete", "ArrowRight"]) fireEvent.keyDown(input, { key });
+    fireEvent.keyDown(input, { key: "v", ctrlKey: true });
+    fireEvent.keyDown(input, { key: "z", ctrlKey: true });
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    replaceRichText(input, "Typed on canvas\nLiteral <b>text</b>");
+    selectRichText(input, 0, 5);
+    await act(async () => { fireEvent.click(within(view.container.querySelector<HTMLElement>(".text-canvas-input")!).getByRole("button", { name: "Bold" })); });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(project.textTracks[0]!.clips[0]!.text).toBe("Typed on canvas\nLiteral <b>text</b>"));
+    expect(project.textTracks[0]!.clips[0]!.runs).toEqual([
+      { text: "Typed", bold: true, italic: false }, { text: " on canvas\nLiteral <b>text</b>", bold: false, italic: false },
+    ]);
+    const edited = structuredClone(project.textTracks[0]!.clips[0]);
+    expect(api.sendCommands).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(project.textTracks[0]!.clips[0]).toEqual(source));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => expect(project.textTracks[0]!.clips[0]).toEqual(edited));
+  });
+  it("copies text without rippling media, cancels conflicts or adds a text track as one selected Undo/Redo step", async () => {
+    let project = clipboardProject();
+    const source = newTextClip(project, 0);
+    project.textTracks = [{ ...newTextTrack(project), id: "titles", visible: false, clips: [source] }];
+    const before = structuredClone(project);
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.contextMenu(view.container.querySelector(`[data-clip-id="${source.id}"]`)!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
+    fireEvent.keyDown(window, { key: "v", code: "KeyV", ctrlKey: true });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Paste conflict" })).getByRole("button", { name: "Cancel" }));
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Paste clip" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste on a new track" }));
+    await waitFor(() => expect(project.textTracks).toHaveLength(2));
+    expect(project.tracks).toEqual(before.tracks);
+    expect(project.textTracks[0]).toEqual(before.textTracks[0]);
+    const copy = project.textTracks[1]!.clips[0]!;
+    expect(copy).toEqual({ ...source, id: copy.id });
+    expect(copy.id).not.toBe(source.id);
+    expect(project.textTracks[1]!.visible).toBe(false);
+    expect(view.container.querySelector(`[data-clip-id="${copy.id}"]`)?.classList.contains("selected")).toBe(true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(project.textTracks).toEqual(before.textTracks));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => expect(project.textTracks).toHaveLength(2));
+  });
+  it("replaces SRT captions as one confirmed Undo/Redo step and blocks media shortcuts during confirmation", async () => {
+    let project = clipboardProject();
+    project.captionCues = [{ id: "old", start: 0, end: 30, text: "Old caption" }];
+    const before = structuredClone(project);
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    const file = new File([], "captions.srt");
+    Object.defineProperty(file, "arrayBuffer", {
+      value: async () => new TextEncoder().encode("1\n00:00:01,000 --> 00:00:02,000\nImported").buffer,
+    });
+    fireEvent.change(screen.getByLabelText("Import SRT file"), { target: { files: [file] } });
+    await screen.findByRole("dialog", { name: "Replace captions" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    fireEvent.keyDown(window, { key: "v", ctrlKey: true });
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Replace captions" }));
+    await waitFor(() => expect(project.captionCues[0]?.text).toBe("Imported"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(project.captionCues).toEqual(before.captionCues));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => expect(project.captionCues[0]?.text).toBe("Imported"));
+    expect(project.tracks).toEqual(before.tracks);
+  });
+
+  it("pastes at the playhead, blocks duplicate attempts and selects the copy after receipt confirmation", async () => {
+    const project = clipboardProject();
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({ ok: true, data: {
+        state: "done", attemptId,
+        response: { project: applied.project, inverse: applied.inverse },
+      } })).mockImplementationOnce(async (_config, attemptId) => ({ ok: true, data: {
+        state: "pending", attemptId,
+      } }));
+      return { ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
+    const content = view.container.querySelector(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    const event = new MouseEvent("pointerdown", { bubbles: true, button: 0,
+      clientX: 160 + framesToPx(60, project.settings.fps, DEFAULT_ZOOM) });
+    Object.defineProperty(event, "pointerId", { value: 1 });
+    fireEvent(content, event);
+    fireEvent.pointerUp(content);
+    const timecode = screen.getByLabelText("Playhead time").textContent;
+    fireEvent.keyDown(window, { key: "v", code: "KeyV", ctrlKey: true });
+    await screen.findByRole("button", { name: "Check whether edit saved" });
+    fireEvent.keyDown(window, { key: "v", code: "KeyV", ctrlKey: true });
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+    const commands = vi.mocked(api.sendCommands).mock.calls[0]![1];
+    expect(commands).toMatchObject([{ type: "AddClip", trackId: "copy-track", ripple: false,
+      clip: { timelineStart: 60, sourceIn: 0, sourceOut: 60 } }]);
+    fireEvent.click(screen.getByRole("button", { name: "Check whether edit saved" }));
+    await waitFor(() => expect(view.container.querySelectorAll(".tl-clip")).toHaveLength(2));
+    const copy = commands[0];
+    if (copy?.type !== "AddClip") throw new Error("Expected a single paste command.");
+    expect(view.container.querySelector(`[data-clip-id="${copy.clip.id}"]`)?.classList.contains("selected")).toBe(true);
+    expect(screen.getByLabelText("Playhead time").textContent).toBe(timecode);
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+  });
+
+  it("cancels overlaps without edits or confirms a new-track paste as one Undo/Redo step", async () => {
+    let project = clipboardProject();
+    const before = structuredClone(project.tracks);
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
+    fireEvent.keyDown(window, { key: "v", code: "KeyV", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Paste conflict" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.keyDown(window, { key: "Delete", code: "Delete" });
+    fireEvent.keyDown(window, { key: "v", code: "KeyV", ctrlKey: true });
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(project.tracks).toEqual(before);
+    fireEvent.click(screen.getByRole("button", { name: "Paste clip" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste on a new track" }));
+    await waitFor(() => expect(project.tracks).toHaveLength(2));
+    expect(vi.mocked(api.sendCommands).mock.calls[0]![1]).toMatchObject([
+      { type: "AddTrack", track: { kind: "overlay" } }, { type: "AddClip", ripple: false, clip: { timelineStart: 0 } },
+    ]);
+    expect(project.tracks[0]).toEqual(before[0]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(project.tracks).toEqual(before));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    await waitFor(() => expect(project.tracks).toHaveLength(2));
+    expect(project.tracks[0]).toEqual(before[0]);
+  });
+
+  it.each([false, true])("scopes migration information to each open session (dismissed: %s)", async (dismiss) => {
+    const migration = { code: "PROJECT_MIGRATED", message: "Loaded legacy project in memory." };
+    const recentWarning = { code: "RECENT_UPDATE_FAILED", message: "Recent list could not be updated." };
+    const migrated = { ...response, warnings: [migration, recentWarning] };
+    const other = { ...response, folder: "C:\\Samples\\Other",
+      project: { ...response.project, id: "other", name: "Other" } };
+    vi.mocked(api.openProject)
+      .mockResolvedValueOnce({ ok: true, data: migrated })
+      .mockResolvedValueOnce({ ok: true, data: other })
+      .mockResolvedValueOnce({ ok: true, data: migrated });
+    vi.mocked(api.closeProject).mockResolvedValue({ ok: true, data: { ok: true } });
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Recent/ }));
+    const notice = (await screen.findByText("Project format information: Demo")).closest<HTMLElement>("[role=status]")!;
+    expect(notice.classList.contains("error")).toBe(false);
+    expect(within(notice).getByText(migration.message)).toBeDefined();
+    if (dismiss) {
+      await user.click(screen.getByRole("button", { name: "Dismiss migration notice" }));
+      expect(screen.queryByText(migration.message)).toBeNull();
+      expect(screen.getByText(`[${recentWarning.code}] ${recentWarning.message}`)).toBeDefined();
+    }
+    await user.click(screen.getByRole("button", { name: "← Projects" }));
+    await user.click(await screen.findByRole("button", { name: /Recent/ }));
+    await screen.findByText("Other", { selector: "strong" });
+    expect(screen.queryByText(migration.message)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss migration notice" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "← Projects" }));
+    await user.click(await screen.findByRole("button", { name: /Recent/ }));
+    expect(await screen.findByText(migration.message)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Dismiss migration notice" })).toBeDefined();
+  });
+
   it("saves caption UI edits through confirmed history without touching the selected media clip", async () => {
     let project = structuredClone(response.project);
     project.assets = [{
@@ -136,7 +419,7 @@ describe("shared modal input policy", () => {
     await waitFor(() => expect(screen.getByText("1 cue")).toBeDefined());
     expect(project.tracks).toEqual(originalTracks);
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(screen.getByText(/This export will not include subtitles/)).toBeDefined();
+    expect(screen.getByText(/Captions are not included unless Burn in captions is enabled/)).toBeDefined();
   });
   it("applies crop through confirmed commands and Undo/Redo while preserving other clip edits", async () => {
     let project = structuredClone(response.project);
@@ -311,35 +594,56 @@ describe("shared modal input policy", () => {
 
   it("records only sanitized unknown context and shows a persistent local development follow-up report", async () => {
     const diagnosticId = "00000000-0000-4000-8000-000000000022";
+    const followUpId = "00000000-0000-4000-8000-000000000033";
+    const occurrenceId = "00000000-0000-4000-8000-000000000044";
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "NEW_ENGINE_CASE",
       message: "Private C:\\Personal\\secret.mp4", outcome: "not-applied", diagnosticId });
     vi.mocked(api.getUnknownEditErrors).mockResolvedValue({ ok: true, data: { records: [{
       code: "NEW_ENGINE_CASE", stage: "submit", outcome: "not-applied", operation: "track-edit", diagnosticId,
-      appVersion: "0.1.0", count: 1, fingerprint: "NEW_ENGINE_CASE:submit:not-applied:track-edit",
+      appVersion: "0.1.0", count: 3, fingerprint: "NEW_ENGINE_CASE:submit:not-applied:track-edit",
       firstSeen: "2026-11-03T11:00:00.000Z", lastSeen: "2026-11-03T11:00:00.000Z", task: "pending-catalog-update",
+      followUpId, occurrences: [{ occurrenceId, seenAt: "2026-11-03T11:00:00.000Z", appVersion: "0.1.0", diagnosticId }],
     }], capacityReached: false } });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(api.getUnknownEditErrors).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
     await screen.findByText("This edit could not be applied");
     expect(api.recordUnknownEditError).toHaveBeenCalledExactlyOnceWith(config, {
       code: "NEW_ENGINE_CASE", stage: "submit", outcome: "not-applied", operation: "track-edit", diagnosticId,
     });
     expect(JSON.stringify(vi.mocked(api.recordUnknownEditError).mock.calls)).not.toContain("secret.mp4");
-    fireEvent.click(screen.getByText("Development: unknown-error follow-ups", { selector: "summary" }));
+    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    fireEvent.click(screen.getByText("Developer diagnostics and follow-ups", { selector: "summary" }));
     fireEvent.click(screen.getByRole("button", { name: "Load local follow-ups" }));
     const task = await screen.findByText(/Pending: investigate NEW_ENGINE_CASE/);
     fireEvent.click(task);
+    expect(screen.getByText(followUpId)).toBeDefined();
+    expect(screen.getByText(occurrenceId)).toBeDefined();
+    expect(screen.getByText(/Showing 1 of 3 occurrences/)).toBeDefined();
+    expect(screen.getByText(/No missing events have been reconstructed/)).toBeDefined();
     const report = screen.getByRole("textbox", { name: "Development task report (select and copy)" }) as HTMLTextAreaElement;
     expect(report.value).toContain("pending-catalog-update");
+    expect(JSON.parse(report.value)).toMatchObject({ followUpId, occurrences: [{ occurrenceId, diagnosticId }] });
     expect(report.value).not.toContain("Personal");
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("This edit could not be applied");
   });
 
   it("shows unknown-error recording failures without unlocking an unconfirmed edit or claiming it was recorded", async () => {
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "UNREACHABLE", message: "Offline." });
-    vi.mocked(api.getCommandOperation).mockResolvedValue({ ok: true, data: {
-      state: "unknown", attemptId: "00000000-0000-4000-8000-000000000022",
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({ ok: true, data: {
+      state: "unknown", attemptId,
       error: { code: "NEW_ENGINE_CASE", message: "Not recorded." },
-    } });
+    } }));
     vi.mocked(api.recordUnknownEditError).mockResolvedValue({ ok: false, code: "ERROR_INBOX_FULL", message: "Full." });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
@@ -351,10 +655,10 @@ describe("shared modal input policy", () => {
 
   it("keeps a different-project result and failed review load locked without adopting it or resending", async () => {
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
-    vi.mocked(api.getCommandOperation).mockResolvedValue({ ok: true, data: {
-      state: "done", attemptId: "00000000-0000-4000-8000-000000000022",
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({ ok: true, data: {
+      state: "done", attemptId,
       response: { project: { ...response.project, id: "another" }, inverse: [] },
-    } });
+    } }));
     vi.mocked(api.getProject).mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Offline." })
       .mockResolvedValueOnce({ ok: true, data: { ...response, folder: "C:\\Another" } });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
@@ -564,10 +868,10 @@ describe("shared modal input policy", () => {
 
   it("offers a single explicit retry for a confirmed failed save and records only the successful edit for Undo", async () => {
     vi.mocked(api.sendCommands).mockResolvedValueOnce({ ok: false, code: "SAVE_FAILED", message: "Disk full." });
-    vi.mocked(api.getCommandOperation).mockResolvedValueOnce({ ok: true, data: {
-      state: "failed", attemptId: "00000000-0000-4000-8000-000000000051",
+    vi.mocked(api.getCommandOperation).mockImplementationOnce(async (_config, attemptId) => ({ ok: true, data: {
+      state: "failed", attemptId,
       error: { code: "SAVE_FAILED", message: "Disk full." },
-    } });
+    } }));
     vi.mocked(api.sendCommands).mockImplementationOnce(async (_config, commands) => {
       const applied = applyCommands(response.project, commands);
       if (!applied.ok) throw new Error(applied.error.message);
@@ -605,8 +909,8 @@ describe("shared modal input policy", () => {
   it.each(["SAVE_FAILED", "SAVE_CLEANUP_FAILED"])("offers retry only after a later status check confirms %s", async (code) => {
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
     vi.mocked(api.getCommandOperation).mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Offline." })
-      .mockResolvedValueOnce({ ok: true, data: { state: "failed",
-        attemptId: "00000000-0000-4000-8000-000000000051", error: { code, message: "Could not write project." } } });
+      .mockImplementationOnce(async (_config, attemptId) => ({ ok: true, data: { state: "failed",
+        attemptId, error: { code, message: "Could not write project." } } }));
     render(<Editor config={config} project={response.project} folder={response.folder}
       recoveredFromBackup health={health} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
@@ -623,10 +927,10 @@ describe("shared modal input policy", () => {
 
   it("does not label a rejected edit as a failed save", async () => {
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "NOT_FOUND", message: "Track missing." });
-    vi.mocked(api.getCommandOperation).mockResolvedValue({ ok: true, data: {
-      state: "failed", attemptId: "00000000-0000-4000-8000-000000000051",
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({ ok: true, data: {
+      state: "failed", attemptId,
       error: { code: "NOT_FOUND", message: "Track missing." },
-    } });
+    } }));
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("The edit was not applied"));
@@ -639,6 +943,8 @@ describe("shared modal input policy", () => {
     const project = structuredClone(response.project);
     project.assets = [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "C:\\Missing\\Video.mp4",
       contentHash: "hash", durationFrames: 120, fps: { num: 30, den: 1 }, width: 640, height: 360, hasAudio: false, proxyPath: null }];
+    const warning = { code: "PROJECT_PREPARATION_FAILED",
+      message: "The relink was saved, but background media reconciliation failed. Diagnostic ID: 00000000-0000-4000-8000-000000000022" };
     let relinked = false;
     vi.mocked(api.getMediaStatus).mockImplementation(async () => ({
       ok: true, data: { projectId: project.id, offline: relinked ? [] : [
@@ -650,7 +956,7 @@ describe("shared modal input policy", () => {
       const result = applyCommands(project, commands);
       if (!result.ok) throw new Error(result.error.message);
       relinked = true;
-      return { ok: true, data: { project: result.project, inverse: result.inverse } };
+      return { ok: true, data: { project: result.project, inverse: result.inverse, warnings: [warning] } };
     });
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByText("Offline")).toBeDefined());
@@ -661,6 +967,7 @@ describe("shared modal input policy", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Relink Video" }));
     await waitFor(() => expect(screen.queryByText("Offline")).toBeNull());
+    expect(screen.getByText(warning.message, { exact: false })).toBeDefined();
     expect(api.sendCommands).toHaveBeenCalledOnce();
     expect(api.getMediaStatus).toHaveBeenCalledTimes(3);
   });
@@ -725,13 +1032,13 @@ describe("shared modal input policy", () => {
     vi.mocked(api.getProject).mockResolvedValue({
       ok: true, data: { folder: response.folder, recoveredFromBackup: false, project: authoritative },
     });
-    vi.mocked(api.getCommandOperation).mockResolvedValue({
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({
       ok: true, data: {
         state: "failed",
-        attemptId: "00000000-0000-4000-8000-000000000003",
+        attemptId,
         error: { code: "DUPLICATE_ORDER", message: "Track order 1 is already in use." },
       },
-    });
+    }));
     vi.mocked(api.sendCommands)
       .mockResolvedValueOnce({ ok: false, code: "COMMAND_FAILED", message: "Track order collision." })
       .mockImplementationOnce(async (_config, commands) => {
@@ -811,13 +1118,13 @@ describe("shared modal input policy", () => {
     const diagnosticId = "00000000-0000-4000-8000-000000000001";
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "ENGINE_UNEXPECTED_ERROR",
       message: `Check status before retrying. Diagnostic ID: ${diagnosticId}` });
-    vi.mocked(api.getCommandOperation).mockResolvedValue({
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({
       ok: true, data: {
         state: "failed",
-        attemptId: "00000000-0000-4000-8000-000000000002",
+        attemptId,
         error: { code: "ENGINE_UNEXPECTED_ERROR", message: "Check status before retrying.", diagnosticId },
       },
-    });
+    }));
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const addAction = addAssetAction("Fixture video");
     await act(async () => fireEvent.click(addAction));
@@ -835,12 +1142,14 @@ describe("shared modal input policy", () => {
       { id: "c", assetId: "a", timelineStart: 0, sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true },
     ] }];
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
-    vi.mocked(api.getCommandOperation).mockResolvedValue({
-      ok: true, data: { state: "done", attemptId: "00000000-0000-4000-8000-000000000001", response: { project: committed, inverse: [] } },
-    });
-    vi.mocked(api.getCommandOperation).mockResolvedValueOnce({ ok: true, data: {
-      state: "pending", attemptId: "00000000-0000-4000-8000-000000000001",
-    } });
+    const warning = { code: "PROJECT_PREPARATION_FAILED",
+      message: "A background preparation warning was reported for this committed edit. Diagnostic ID: 00000000-0000-4000-8000-000000000023" };
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({
+      ok: true, data: { state: "done", attemptId, response: { project: committed, inverse: [], warnings: [warning] } },
+    }));
+    vi.mocked(api.getCommandOperation).mockImplementationOnce(async (_config, attemptId) => ({ ok: true, data: {
+      state: "pending", attemptId,
+    } }));
     const onClose = vi.fn();
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={onClose} />);
     fireEvent.click(addAssetAction());
@@ -856,8 +1165,51 @@ describe("shared modal input policy", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Check whether edit saved" })).toBeNull());
     expect(api.getCommandOperation).toHaveBeenCalledWith(config, vi.mocked(api.sendCommands).mock.calls[0]![3]);
     expect(addAssetAction().hasAttribute("disabled")).toBe(false);
+    expect(screen.getByText(warning.message, { exact: false })).toBeDefined();
     expect(onClose).not.toHaveBeenCalled();
     expect(api.sendCommands).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects command status for another attempt and recovers only on a matching receipt", async () => {
+    const project = structuredClone(response.project);
+    project.assets = [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "C:\\Video.mp4",
+      contentHash: "hash", durationFrames: 60, fps: { num: 30, den: 1 }, width: 640, height: 360, hasAudio: false, proxyPath: null }];
+    const committed = structuredClone(project);
+    committed.tracks = [{ id: "t", kind: "video", order: 0, muted: false, locked: false, clips: [
+      { id: "c", assetId: "a", timelineStart: 0, sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true },
+    ] }];
+    let requestedAttemptId = "";
+    vi.mocked(api.sendCommands).mockImplementationOnce(async (_config, _commands, _fetch, attemptId) => {
+      requestedAttemptId = attemptId!;
+      return { ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." };
+    });
+    let statusReads = 0;
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => {
+      statusReads++;
+      const otherAttemptId = attemptId === "00000000-0000-4000-8000-000000000002"
+        ? "00000000-0000-4000-8000-000000000003"
+        : "00000000-0000-4000-8000-000000000002";
+      return { ok: true, data: { state: "done", attemptId: statusReads < 3 ? otherAttemptId : attemptId,
+        response: { project: committed, inverse: [] } } };
+    });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(addAssetAction());
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check whether edit saved" })).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("OPERATION_UNKNOWN"));
+    expect(addAssetAction().hasAttribute("disabled")).toBe(true);
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check whether edit saved" })));
+    expect(screen.getByRole("alert").textContent).toContain("OPERATION_UNKNOWN");
+    expect(addAssetAction().hasAttribute("disabled")).toBe(true);
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check whether edit saved" })));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Check whether edit saved" })).toBeNull());
+    expect(addAssetAction().hasAttribute("disabled")).toBe(false);
+    expect(api.getCommandOperation).toHaveBeenCalledTimes(3);
+    expect(api.getCommandOperation).toHaveBeenCalledWith(config, requestedAttemptId);
+    expect(api.sendCommands).toHaveBeenCalledOnce();
   });
 
   it("keeps an ambiguous edit locked after a failed status read and retries the same attempt", async () => {
@@ -872,10 +1224,10 @@ describe("shared modal input policy", () => {
     vi.mocked(api.getCommandOperation)
       .mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Engine offline." })
       .mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Engine offline." })
-      .mockResolvedValueOnce({
-        ok: true, data: { state: "done", attemptId: "00000000-0000-4000-8000-000000000001",
+      .mockImplementationOnce(async (_config, attemptId) => ({
+        ok: true, data: { state: "done", attemptId,
           response: { project: committed, inverse: [] } },
-      });
+      }));
     const onClose = vi.fn();
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={onClose} />);
     fireEvent.click(addAssetAction());
@@ -903,10 +1255,10 @@ describe("shared modal input policy", () => {
       contentHash: "hash", durationFrames: 60, fps: { num: 30, den: 1 }, width: 640, height: 360, hasAudio: false, proxyPath: null }];
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
     const diagnosticId = "00000000-0000-4000-8000-000000000022";
-    vi.mocked(api.getCommandOperation).mockResolvedValue({
-      ok: true, data: { state: "unknown", attemptId: "00000000-0000-4000-8000-000000000001",
+    vi.mocked(api.getCommandOperation).mockImplementation(async (_config, attemptId) => ({
+      ok: true, data: { state: "unknown", attemptId,
         error: { code: "ENGINE_UNEXPECTED_ERROR", message: "Outcome not recorded.", diagnosticId } },
-    });
+    }));
     vi.mocked(api.getProject).mockResolvedValue({ ok: true, data: { ...response, project } });
     const onClose = vi.fn();
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={onClose} />);
@@ -1258,6 +1610,17 @@ describe("export dialog input isolation", () => {
   function correlatedStart(data: import("@ve/schema").ExportState) {
     vi.mocked(api.startExport).mockImplementationOnce(async (_config, attemptId) => ({ ok: true, data: { ...data, attemptId } }));
   }
+  it("keeps burn-in opt-in and freezes its setting while an export is unconfirmed", async () => {
+    vi.mocked(api.startExport).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out" });
+    render(<ExportDialogComponent config={config} projectSettings={response.project.settings} captionCount={2} onClose={vi.fn()} />);
+    const burn = screen.getByRole("checkbox", { name: "Burn in captions" });
+    expect(burn).toHaveProperty("checked", false);
+    fireEvent.click(burn);
+    expect(screen.getByText(/Later cues extend/)).toBeDefined();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Start export" })));
+    expect(vi.mocked(api.startExport).mock.calls[0]![3]).toMatchObject({ burnCaptions: true });
+    expect(burn.closest("fieldset")).toHaveProperty("disabled", true);
+  });
   it("shows diagnostic IDs for failed background export states", async () => {
     const diagnosticId = "00000000-0000-4000-8000-000000000023";
     correlatedStart({
@@ -1708,6 +2071,28 @@ describe("export dialog input isolation", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("preserves last-known offline media status across a failed refresh and retry", async () => {
+    const project = structuredClone(response.project);
+    project.assets = [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "C:\\Video.mp4",
+      contentHash: "hash", durationFrames: 60, fps: { num: 30, den: 1 }, width: 640, height: 360, hasAudio: false, proxyPath: null }];
+    const offline = [{ assetId: "a", name: "Video", path: "C:\\Video.mp4" }];
+    vi.mocked(api.getMediaStatus)
+      .mockResolvedValueOnce({ ok: true, data: { projectId: project.id, offline } })
+      .mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Engine offline." })
+      .mockResolvedValueOnce({ ok: true, data: { projectId: project.id, offline } });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("Offline")).toBeDefined());
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("[UNREACHABLE]"));
+    expect(screen.getByText("Offline")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh media status" }));
+    await waitFor(() => expect(api.getMediaStatus).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText("Offline")).toBeDefined();
+  });
+
   it("does not apply offline status returned for another active project", async () => {
     const project = structuredClone(response.project);
     project.assets = [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "C:\\Video.mp4",
@@ -1719,6 +2104,28 @@ describe("export dialog input isolation", () => {
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("different project"));
     expect(screen.queryByText("Offline")).toBeNull();
+  });
+
+  it("ignores media-status responses from a previous engine configuration", async () => {
+    const project = structuredClone(response.project);
+    project.assets = [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "C:\\Video.mp4",
+      contentHash: "hash", durationFrames: 60, fps: { num: 30, den: 1 }, width: 640, height: 360, hasAudio: false, proxyPath: null }];
+    const oldSnapshot = deferred<Awaited<ReturnType<typeof api.getMediaStatus>>>();
+    vi.mocked(api.getMediaStatus)
+      .mockReturnValueOnce(oldSnapshot.promise)
+      .mockResolvedValueOnce({ ok: true, data: { projectId: project.id, offline: [] } });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    await waitFor(() => expect(api.getMediaStatus).toHaveBeenCalledOnce());
+
+    view.rerender(<Editor config={{ ...config, url: "http://new-engine" }} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    await waitFor(() => expect(api.getMediaStatus).toHaveBeenCalledTimes(2));
+    await act(async () => oldSnapshot.resolve({
+      ok: true,
+      data: { projectId: project.id, offline: [{ assetId: "a", name: "Video", path: "C:\\Video.mp4" }] },
+    }));
+
+    expect(screen.queryByText("Offline")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("ignores an offline snapshot for an older asset revision in the same project", async () => {
@@ -1762,5 +2169,38 @@ describe("export dialog input isolation", () => {
     expect(await screen.findByText("Refreshed project")).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(api.getProject).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Editor refresh recovery", () => {
+  it("surfaces a stale project refresh after a confirmed edit and allows reconciliation", async () => {
+    const project = structuredClone(response.project);
+    const oldRefresh = deferred<Awaited<ReturnType<typeof api.getProject>>>();
+    let editedProject = project;
+    vi.mocked(api.getProject).mockReturnValueOnce(oldRefresh.promise);
+    vi.mocked(api.sendCommands).mockImplementationOnce(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      editedProject = { ...applied.project, updatedAt: "2099-01-01T00:00:00.000Z" };
+      return { ok: true, data: { project: editedProject, inverse: applied.inverse } };
+    });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    await act(async () => proxyHook.onDone?.());
+    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    await waitFor(() => expect(api.sendCommands).toHaveBeenCalledOnce());
+
+    await act(async () => oldRefresh.resolve({
+      ok: true, data: { folder: response.folder, project, recoveredFromBackup: false },
+    }));
+    expect(screen.getByRole("button", { name: "Select overlay track 1" })).toBeDefined();
+    expect(screen.getByRole("alert").textContent).toContain("project changed while refreshing");
+
+    vi.mocked(api.getProject).mockResolvedValueOnce({
+      ok: true, data: { folder: response.folder, project: editedProject, recoveredFromBackup: false },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh project" }));
+    await waitFor(() => expect(api.getProject).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Select overlay track 1" })).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { link, rm, stat } from "node:fs/promises";
+import { link, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ExportSettingsSchema, resolveExportSettings, type ExportSettings, type ResolvedExportSettings,
@@ -11,6 +11,7 @@ import { resolveAssetPath } from "./importer.js";
 import { probeFile, type MediaInfo } from "./media.js";
 import { SessionError, type ProjectSession } from "./session.js";
 import { reportDiagnostic } from "./diagnostics.js";
+import { captionAss } from "./captionAss.js";
 
 export type ExportRunner = (input: FfmpegRun) => Promise<void>;
 export type ExportFileRemover = typeof rm;
@@ -92,11 +93,12 @@ export class Exporter {
     if (!parsed.success) return Promise.reject(new ExportError("INVALID_EXPORT_SETTINGS", "Choose supported export frame rate, resolution and quality settings."));
     const settings = resolveExportSettings(open.project.settings, parsed.data);
 
-    const plan = buildRenderPlan(open.project);
+    const plan = buildRenderPlan(open.project, settings.burnCaptions);
     if (plan.segments.length === 0) return Promise.reject(new ExportError("EMPTY_TIMELINE", "The timeline is empty. Add a clip before exporting."));
 
     const outFile = path.join(open.folder, "exports", exportFileName(open.project.name, this.now()).replace(/\.mp4$/, `-${randomUUID()}.mp4`));
     const part = `${outFile}.part`;
+    const captionFile = plan.captionCues?.length || plan.textClips?.length ? `${part}.ass` : undefined;
     const controller = new AbortController();
     const epoch = this.epoch;
     const version = this.session.version;
@@ -128,26 +130,40 @@ export class Exporter {
               },
             ]),
           );
-          const args = buildExportArgs(plan, assets, part, settings);
+          if (captionFile) {
+            await writeFile(captionFile, captionAss(plan.captionCues ?? [], plan.width, plan.height, plan.textClips), { flag: "wx" });
+            assertCurrent();
+          }
+          const args = buildExportArgs(plan, assets, part, settings, captionFile && path.basename(captionFile));
           resolve(this.current);
           await this.execute({
-            args, part, outFile, controller, epoch, assertCurrent, attemptId, settings,
+            args, part, outFile, controller, epoch, assertCurrent, attemptId, settings, captionFile,
             expectedSeconds: framesToSeconds(plan.totalFrames, plan.fps),
             frameSeconds: settings.fps.den / settings.fps.num,
           });
         } catch (error) {
           const failure = error instanceof ExportPlanError ? new ExportError(error.code, error.message) : error;
+          let cleanupFailed = false;
+          let cleanupDiagnosticId: string | undefined;
+          if (captionFile) {
+            try { await this.removeFile(captionFile, { force: true }); }
+            catch (cleanupError) {
+              cleanupFailed = true;
+              cleanupDiagnosticId = reportDiagnostic("BACKGROUND_JOB_FAILED", cleanupError, { route: "export caption cleanup" });
+            }
+          }
           if (epoch === this.epoch) {
-            const diagnosticId = controller.signal.aborted || failure instanceof ExportError || failure instanceof SessionError
+            const diagnosticId = cleanupDiagnosticId ?? (controller.signal.aborted || failure instanceof ExportError || failure instanceof SessionError
               ? undefined
-              : reportDiagnostic("BACKGROUND_JOB_FAILED", failure, { method: "POST", route: "/project/export" });
-            this.report(controller.signal.aborted
+              : reportDiagnostic("BACKGROUND_JOB_FAILED", failure, { method: "POST", route: "/project/export" }));
+            this.report(controller.signal.aborted && !cleanupFailed
               ? { state: "cancelled", percent: 0 }
               : {
                 state: "failed",
                 percent: 0,
-                code: "EXPORT_FAILED",
-                message: failure instanceof Error ? failure.message : "Export failed.",
+                code: cleanupFailed ? "EXPORT_CLEANUP_FAILED" : "EXPORT_FAILED",
+                message: cleanupFailed ? "Caption rendering file cleanup failed. Check engine diagnostics."
+                  : failure instanceof Error ? failure.message : "Export failed.",
                 ...(diagnosticId ? { diagnosticId } : {}),
               }, attemptId);
           }
@@ -166,6 +182,7 @@ export class Exporter {
 
   private async execute(job: {
     settings: ResolvedExportSettings;
+    captionFile?: string;
     attemptId?: string;
     args: string[];
     part: string;
@@ -183,6 +200,7 @@ export class Exporter {
       await this.runner({
         ffmpegPath: this.config.ffmpegPath,
         args: job.args,
+        ...(job.captionFile ? { cwd: path.dirname(job.captionFile) } : {}),
         durationSeconds: job.expectedSeconds,
         signal: job.controller.signal,
         onProgress: (fraction) => {
@@ -193,6 +211,8 @@ export class Exporter {
           }
         },
       });
+      job.assertCurrent();
+      if (job.captionFile) await this.removeFile(job.captionFile, { force: true });
       job.assertCurrent();
       const actual = await this.probeDuration(job.part);
       job.assertCurrent();
@@ -215,7 +235,7 @@ export class Exporter {
       this.report({ state: "done", percent: 100, outputPath: job.outFile }, job.attemptId);
     } catch (e) {
       const cleanupErrors: unknown[] = [];
-      for (const file of published ? [job.part, job.outFile] : [job.part]) {
+      for (const file of [...(published ? [job.part, job.outFile] : [job.part]), ...(job.captionFile ? [job.captionFile] : [])]) {
         try { await this.removeFile(file, { force: true }); }
         catch (error) { cleanupErrors.push(error); }
       }

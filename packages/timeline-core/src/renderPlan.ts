@@ -1,4 +1,4 @@
-import type { ClipAnimations, ClipCrop, ClipZoom, Project, Rational, Transform } from "@ve/schema";
+import type { CaptionCue, ClipAnimations, ClipCrop, ClipZoom, Project, Rational, TextClip, Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "./reducer.js";
 
 type RenderLayer = {
@@ -32,6 +32,8 @@ export type RenderPlan = {
   totalFrames: number;
   segments: RenderSegment[];
   audioClips: { assetId: string; clipId: string; startFrame: number; durationFrames: number; sourceInFrame: number; speed?: number; sourceOutFrame?: number; volume?: number }[];
+  captionCues?: CaptionCue[];
+  textClips?: { clip: TextClip; layer: number }[];
 };
 
 /**
@@ -39,7 +41,7 @@ export type RenderPlan = {
  * matching the preview; uncovered stretches become gaps. Audio clips remain independent
  * timeline items for mixing over the rendered visual/audio bed.
  */
-export function buildRenderPlan(project: Project): RenderPlan {
+export function buildRenderPlan(project: Project, burnCaptions = false): RenderPlan {
   const tracks = project.tracks.filter((t) => t.kind !== "audio").sort((a, b) => a.order - b.order);
   const clips = tracks.flatMap((t) => t.clips.map((clip) => ({ clip, track: t })));
   const audioClips = project.tracks
@@ -61,12 +63,21 @@ export function buildRenderPlan(project: Project): RenderPlan {
     width: project.settings.width,
     height: project.settings.height,
   };
-  if (clips.length === 0 && allAudioEnd === 0) return { ...base, totalFrames: 0, segments: [], audioClips };
+  const textClips = [...project.textTracks].sort((a, b) => a.order - b.order).flatMap((track, layer) =>
+    track.visible ? track.clips.map((clip) => ({ clip: { ...clip, style: { ...clip.style,
+      ...(clip.style.outline ? { outline: { ...clip.style.outline } } : {}),
+      ...(clip.style.shadow ? { shadow: { ...clip.style.shadow } } : {}),
+      ...(clip.style.background ? { background: { ...clip.style.background } } : {}) }, transform: { ...clip.transform },
+      ...(clip.runs ? { runs: clip.runs.map((run) => ({ ...run })) } : {}) }, layer: layer + 1 })) : []);
+  const textEnd = Math.max(0, ...project.textTracks.flatMap((track) => track.clips.map((clip) => clip.timelineStart + clip.durationFrames)));
+  if (clips.length === 0 && allAudioEnd === 0 && textEnd === 0) return { ...base, totalFrames: 0, segments: [], audioClips };
 
   const totalFrames = Math.max(
     0,
     ...clips.map(({ clip }) => clipEnd(clip)),
     allAudioEnd,
+    textEnd,
+    burnCaptions ? project.captionCues.reduce((end, cue) => Math.max(end, cue.end), 0) : 0,
   );
   const cuts = [...new Set([0, totalFrames, ...clips.flatMap(({ clip }) => [clip.timelineStart, clipEnd(clip)])])].sort(
     (a, b) => a - b,
@@ -111,7 +122,9 @@ export function buildRenderPlan(project: Project): RenderPlan {
       });
     }
   }
-  return { ...base, totalFrames, segments, audioClips };
+  return { ...base, totalFrames, segments, audioClips,
+    ...(textClips.length ? { textClips } : {}),
+    ...(burnCaptions && project.captionCues.length ? { captionCues: project.captionCues.map((cue) => ({ ...cue })) } : {}) };
 }
 
 /** Ids of the assets a plan needs, in first-use order. */

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -290,6 +290,76 @@ describe("export routes (fake FFmpeg)", () => {
     const res = await commands([{ type: "AddAsset", asset: asset("a", path_) }, trackCmd, clipCmd("c1", "a", 0, 0, 90)]);
     expect(res.statusCode).toBe(200);
   };
+
+  it("accepts an atomic SRT-sized caption batch beyond the default HTTP body limit", async () => {
+    const cues: Command[] = Array.from({ length: 600 }, (_, index) => ({
+      type: "AddCaptionCue", cue: { id: `srt-${index}`, start: index * 2, end: index * 2 + 2, text: "x".repeat(2000) },
+    }));
+    const response = await commands(cues);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().project.captionCues).toHaveLength(600);
+  });
+
+  it("reports caption cleanup failure instead of publishing a completed video", async () => {
+    await setup();
+    await commands([{ type: "AddCaptionCue", cue: { id: "caption", start: 0, end: 30, text: "Caption" } }]);
+    removeExportFile = async (file, options) => {
+      if (String(file).endsWith(".ass")) throw new Error("Synthetic locked caption file.");
+      return rm(file, options);
+    };
+    const response = await app.inject({ method: "POST", url: "/project/export", headers,
+      payload: { settings: { burnCaptions: true } } });
+    expect(response.statusCode).toBe(202);
+    expect(await settle()).toMatchObject({ state: "failed", code: "EXPORT_CLEANUP_FAILED", diagnosticId: expect.any(String) });
+    const files = await readdir(path.join(folder, "exports"));
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/\.ass$/);
+  });
+
+  it.each((["captions", "text"] as const).flatMap((content) =>
+    (["done", "failed", "cancelled"] as const).map((outcome) => ({ content, outcome }))))(
+    "cleans private render files for $content when export is $outcome", async ({ content, outcome }) => {
+    const burnCaptions = content === "captions";
+    if (burnCaptions) {
+      await setup();
+      await commands([{ type: "AddCaptionCue", cue: { id: "tail", start: 90, end: 150, text: "Late caption" } }]);
+    } else {
+      const added = await commands([
+        { type: "AddTextTrack", track: { id: "titles", name: "Titles", order: 0, visible: true, locked: false, clips: [] } },
+        { type: "AddTextClip", trackId: "titles", clip: { id: "text", timelineStart: 0, durationFrames: 150, text: "Late caption", width: 0.8,
+          style: { fontFamily: "Arial", fontSize: 32, color: "#ffffff", bold: false, italic: false, align: "center" },
+          transform: { x: 0.5, y: 0.5, scale: 1, opacity: 1 } } },
+      ]);
+      expect(added.statusCode).toBe(200);
+    }
+    const before = (await app.inject({ url: "/project", headers })).json();
+    probed = 5;
+    let captionPath = "";
+    runner = async (input) => {
+      expect(input.durationSeconds).toBe(5);
+      expect(input.cwd).toBe(path.join(folder, "exports"));
+      const files = await readdir(input.cwd!);
+      captionPath = path.join(input.cwd!, files.find((file) => file.endsWith(".ass"))!);
+      expect(await readFile(captionPath, "utf8")).toContain("Late caption");
+      if (outcome === "failed") throw new Error("Synthetic render failure.");
+      if (outcome === "cancelled") {
+        await new Promise<void>((_resolve, reject) => {
+          if (input.signal.aborted) reject(new Error("aborted"));
+          else input.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        });
+      } else await writeFile(input.args.at(-1)!, "fake");
+    };
+    const response = await app.inject({ method: "POST", url: "/project/export", headers,
+      payload: { settings: { burnCaptions } } });
+    expect(response.statusCode).toBe(202);
+    if (outcome === "cancelled") await app.inject({ method: "POST", url: "/project/export/cancel", headers });
+    expect(await settle()).toMatchObject({ state: outcome, settings: { burnCaptions } });
+    expect(captionPath).not.toBe("");
+    await expect(stat(captionPath)).rejects.toMatchObject({ code: "ENOENT" });
+    const outputs = await readdir(path.join(folder, "exports"));
+    expect(outputs).toHaveLength(outcome === "done" ? 1 : 0);
+    expect((await app.inject({ url: "/project", headers })).json()).toEqual(before);
+  });
 
   it("refuses an empty timeline", async () => {
     const res = await start();

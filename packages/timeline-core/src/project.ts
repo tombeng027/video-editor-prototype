@@ -23,6 +23,7 @@ export function createEmptyProject(opts: {
     assets: [],
     tracks: [],
     captionCues: [],
+    textTracks: [],
     createdAt: now,
     updatedAt: now,
   };

@@ -157,12 +157,11 @@ export class ProxyManager {
       if (generation !== this.generation) throw new Error("cancelled");
       this.set({ assetId: job.assetId, state: "done", percent: 100 });
     } catch (e) {
-      let message = e instanceof Error ? e.message : "Proxy generation failed.";
+      const message = "Optimized preview preparation failed. Check engine diagnostics using the diagnostic ID.";
       let diagnosticId: string | undefined;
       for (const file of published ? [part, job.outFile] : [part]) {
         try { await rm(file, { force: true }); }
         catch (cleanupError) {
-          message += ` Proxy cleanup failed (${file}): ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`;
           diagnosticId = reportDiagnostic("BACKGROUND_JOB_FAILED", cleanupError, { route: "proxy cleanup" });
         }
       }

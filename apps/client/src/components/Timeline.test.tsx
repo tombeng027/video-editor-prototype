@@ -39,6 +39,34 @@ afterEach(() => {
 });
 
 describe("Timeline visual editing", () => {
+  it("selects the right-clicked clip and exposes copy/paste without moving the playhead", () => {
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    const onCopyClip = vi.fn(), onPasteClip = vi.fn(), onSelect = vi.fn();
+    const props = { project, clock, selectedClipId: "c", offline: new Set<string>(), message: null,
+      onSelect, onSplit: vi.fn(), onDelete: vi.fn(), onTrim: vi.fn(),
+      onAddVisualTrack: vi.fn(), onReorderVisualTrack: vi.fn(), onCopyClip, onPasteClip };
+    const view = render(<Timeline {...props} hasCopiedClip={false} />);
+    act(() => clock.seek(30));
+    fireEvent.contextMenu(view.container.querySelector('[data-clip-id="c"]')!, { clientX: 100, clientY: 100 });
+    expect(onSelect).toHaveBeenCalledWith("c");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
+    expect(onCopyClip).toHaveBeenCalledExactlyOnceWith("c");
+    expect(clock.frame).toBe(30);
+    view.rerender(<Timeline {...props} hasCopiedClip />);
+    fireEvent.contextMenu(view.container.querySelector(".tl-content")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Paste at playhead" }));
+    expect(onPasteClip).toHaveBeenCalledOnce();
+    expect(clock.frame).toBe(30);
+    view.rerender(<Timeline {...props} hasCopiedClip mutationsDisabled />);
+    expect(screen.getByRole("button", { name: "Paste clip" })).toHaveProperty("disabled", true);
+    fireEvent.contextMenu(view.container.querySelector(".tl-content")!);
+    const disabledMenu = screen.getByRole("menu", { name: "Timeline clip actions" });
+    expect(document.activeElement).toBe(disabledMenu);
+    fireEvent.keyDown(disabledMenu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Timeline scroll area" }));
+    clock.dispose();
+  });
   it("shares horizontal scroll, zoom, playhead and caption-only playback duration with the caption lane", () => {
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const p = { ...project, tracks: [], captionCues: [{ id: "cue", start: 300, end: 600, text: "Beyond media" }] };

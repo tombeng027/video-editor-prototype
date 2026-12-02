@@ -8,6 +8,7 @@ import {
   type ApiError,
   type ProjectOperation,
   type CommandOperation,
+  type CommandsResponse,
   type ProjectResponse,
 } from "@ve/schema";
 import { randomUUID } from "node:crypto";
@@ -152,7 +153,8 @@ export function registerProjectRoutes(
     return complete(attemptId, () => session.openFolder(parsed.data.folder), reply);
   });
 
-  app.post("/project/commands", async (req, reply) => {
+  // SRT replacement is one atomic batch; allow JSON overhead above the 2 MiB file limit.
+  app.post("/project/commands", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
     const reject = (status: number, code: string, message: string) =>
       reply.code(status).send({ ...apiError(code, message), outcome: "not-applied" } satisfies ApiError);
     const parsed = CommandsRequestSchema.safeParse(req.body);
@@ -182,15 +184,18 @@ export function registerProjectRoutes(
         operation.status = { state: "failed", attemptId, error: outcome.error };
         return reply.code(422).send({ error: outcome.error, outcome: "not-applied" } satisfies ApiError);
       }
-      const response = { project: outcome.project, inverse: outcome.inverse };
-      operation.status = { state: "done", attemptId, response };
+      let response: CommandsResponse = { project: outcome.project, inverse: outcome.inverse };
       if (parsed.data.commands.some((command) => command.type === "RelinkAsset")) {
         try { await hooks.onRelinked?.(); }
         catch (error) {
-          reportDiagnostic("PROJECT_PREPARATION_FAILED", error, { method: "POST", route: "/project/commands" });
-          throw error;
+          const diagnosticId = reportDiagnostic("PROJECT_PREPARATION_FAILED", error, { method: "POST", route: "/project/commands" });
+          response = { ...response, warnings: [{
+            code: "PROJECT_PREPARATION_FAILED",
+            message: `The relink was saved, but background media reconciliation failed. Use Refresh status to check the latest media and proxy state before continuing; do not repeat the relink. Diagnostic ID: ${diagnosticId}`,
+          }] };
         }
       }
+      operation.status = { state: "done", attemptId, response };
       return response;
     } catch (e) {
       if (operation.status.state === "done") throw e;

@@ -8,6 +8,8 @@ import type {
   Track,
 } from "@ve/schema";
 import { assetDurationInProjectFrames } from "./time.js";
+import { isTextCommand } from "@ve/schema";
+import { applyTextCommand, textTracksError } from "./text.js";
 import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, rescaleAnimation, splitZoom, TrackNameSchema, TransformSchema } from "@ve/schema";
 
 export type CommandResult =
@@ -55,6 +57,7 @@ function allIds(project: Project): Set<string> {
   const ids = new Set<string>();
   project.assets.forEach((a) => ids.add(a.id));
   project.captionCues.forEach((cue) => ids.add(cue.id));
+  project.textTracks.forEach((track) => { ids.add(track.id); track.clips.forEach((clip) => ids.add(clip.id)); });
   project.tracks.forEach((t) => {
     ids.add(t.id);
     t.clips.forEach((c) => ids.add(c.id));
@@ -103,12 +106,15 @@ export function validateProject(project: Project): CommandError | null {
   const orders = new Set<number>();
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
   const clips = new Map(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
-  for (const entity of [...project.assets, ...project.tracks, ...project.tracks.flatMap((track) => track.clips), ...project.captionCues]) {
+  for (const entity of [...project.assets, ...project.tracks, ...project.tracks.flatMap((track) => track.clips), ...project.captionCues,
+    ...project.textTracks, ...project.textTracks.flatMap((track) => track.clips)]) {
     if (ids.has(entity.id)) return { code: "DUPLICATE_ID", message: `ID ${entity.id} is used more than once.` };
     ids.add(entity.id);
   }
   const captionError = captionCuesError(project.captionCues);
   if (captionError) return { code: "INVALID_CAPTION", message: captionError };
+  const textError = textTracksError(project.textTracks);
+  if (textError) return textError;
   for (const track of project.tracks) {
     if (orders.has(track.order)) return { code: "DUPLICATE_ORDER", message: `Track order ${track.order} is used more than once.` };
     orders.add(track.order);
@@ -146,6 +152,7 @@ function replaceTrack(project: Project, track: Track): Project {
 }
 
 export function applyCommand(project: Project, command: Command): CommandResult {
+  if (isTextCommand(command)) return applyTextCommand(project, command, allIds(project));
   switch (command.type) {
     case "AddCaptionCue": {
       if (!CaptionCueSchema.safeParse(command.cue).success) return fail("INVALID_CAPTION", "Caption text or timing is invalid.");
@@ -184,8 +191,8 @@ export function applyCommand(project: Project, command: Command): CommandResult 
     }
 
     case "SetProjectFps": {
-      if (project.tracks.some((t) => t.clips.length > 0) || project.captionCues.length > 0) {
-        return fail("PROJECT_NOT_EMPTY", "The frame rate can only change while the timeline has no clips or caption cues.");
+      if (project.tracks.some((t) => t.clips.length > 0) || project.captionCues.length > 0 || project.textTracks.some((track) => track.clips.length)) {
+        return fail("PROJECT_NOT_EMPTY", "The frame rate can only change while the timeline has no media, text clips or caption cues.");
       }
       return {
         ok: true,

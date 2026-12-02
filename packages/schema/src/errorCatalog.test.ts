@@ -39,6 +39,8 @@ describe("edit error catalog", () => {
     }
     expect(ErrorContextSchema.safeParse({ ...context, code: "C:\\Private\\file" }).success).toBe(false);
     expect(ErrorContextSchema.safeParse({ ...context, diagnosticId: "private" }).success).toBe(false);
+    expect(ErrorContextSchema.safeParse({ ...context,
+      followUpId: "00000000-0000-4000-8000-000000000022", occurrences: [] }).success).toBe(false);
   });
   it("separates import causes and file results from timeline-edit guidance", () => {
     const importing: ErrorContext = { ...context, operation: "import", code: "ALREADY_IMPORTED", stage: "file" };
@@ -67,6 +69,9 @@ describe("edit error catalog", () => {
     expect(pending.catalogued).toBe(true);
     expect(pending.impact).toContain("job's result is unconfirmed");
     expect(pending.impact).not.toContain("Editing and project navigation are paused");
+    const unsupported = editErrorCopy({ code: "UNSUPPORTED", stage: "submit", outcome: "unconfirmed", operation: "preview-prepare" });
+    expect(unsupported.catalogued).toBe(true);
+    expect(unsupported.next).toContain("readable frame-rate information");
     for (const code of ["PREVIEW_JOB_FAILED", "PREVIEW_PLAYBACK_FAILED", "PREVIEW_MEDIA_FAILED", "ENGINE_UNEXPECTED_ERROR"]) {
       expect(editErrorCopy({ ...preview, code }).catalogued).toBe(false);
     }

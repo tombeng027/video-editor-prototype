@@ -29,7 +29,7 @@ const exists = async (file: string) => {
   }
 };
 
-function parseProject(text: string): { project: Project | null; problem: string; migrated?: boolean } {
+function parseProject(text: string): { project: Project | null; problem: string; migratedFromVersion?: 1 | 2 | 3 | 4 | 5 } {
   let json: unknown;
   try { json = JSON.parse(text); }
   catch (error) {
@@ -44,7 +44,12 @@ function parseProject(text: string): { project: Project | null; problem: string;
   const invalid = validateProject(parsed.project);
   return invalid
     ? { project: null, problem: `${invalid.code}: ${invalid.message}` }
-    : { project: parsed.project, problem: "", migrated: parsed.migrated };
+    : { project: parsed.project, problem: "", ...(parsed.migrated ? {
+      migratedFromVersion: typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 1 ? 1 as const
+        : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 2 ? 2 as const
+          : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 3 ? 3 as const
+            : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 4 ? 4 as const : 5 as const,
+    } : {}) };
 }
 
 async function readCandidate(file: string) {
@@ -98,15 +103,15 @@ export async function createProjectFolder(folder: string, project: Project): Pro
 /** Loads and validates a project; falls back to the backup when `project.json` is unreadable. */
 export async function readProject(
   folder: string,
-): Promise<{ project: Project; recoveredFromBackup: boolean; migratedFromVersion?: 1 }> {
+): Promise<{ project: Project; recoveredFromBackup: boolean; migratedFromVersion?: 1 | 2 | 3 | 4 | 5 }> {
   const main = path.join(folder, PROJECT_FILE);
   const backup = path.join(folder, BACKUP_FILE);
   const primary = await readCandidate(main);
-  if (primary.project) return { project: primary.project, recoveredFromBackup: false, ...(primary.migrated ? { migratedFromVersion: 1 as const } : {}) };
+  if (primary.project) return { project: primary.project, recoveredFromBackup: false, ...(primary.migratedFromVersion ? { migratedFromVersion: primary.migratedFromVersion } : {}) };
   const recovered = await readCandidate(backup);
   if (primary.text === null && recovered.text === null) {
     throw new StoreError("NOT_FOUND", "No project was found in that folder.");
   }
-  if (recovered.project) return { project: recovered.project, recoveredFromBackup: true, ...(recovered.migrated ? { migratedFromVersion: 1 as const } : {}) };
+  if (recovered.project) return { project: recovered.project, recoveredFromBackup: true, ...(recovered.migratedFromVersion ? { migratedFromVersion: recovered.migratedFromVersion } : {}) };
   throw new StoreError("CORRUPT", `No usable project or backup exists. ${PROJECT_FILE}: ${primary.problem} ${BACKUP_FILE}: ${recovered.problem}`);
 }

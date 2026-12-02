@@ -15,9 +15,11 @@ import type { LayerAction } from "../timelineOps.js";
 import { fitToCanvasTransform } from "../canvasEdit.js";
 import type { CropControls } from "../cropEdit.js";
 import { PreviewCaptions } from "./PreviewCaptions.js";
+import { PreviewText, type TextCanvasControls } from "./PreviewText.js";
 
 type Props = {
   config: EngineConfig; project: Project; clock: PlayheadClock;
+  textControls?: TextCanvasControls;
   proxyStates?: ReadonlyMap<string, ProxyState>;
   offline?: ReadonlySet<string>;
   onRefreshStatus?: () => void;
@@ -258,6 +260,7 @@ function AudioPreviewLayer({
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const loadedKey = useRef<string | null>(null);
+  const continuity = useRef<{ key: string; sourceOffset: number; speed: number } | null>(null);
   const playFailed = useRef(false);
   const playPending = useRef(false);
   const playRequest = useRef(0);
@@ -297,8 +300,12 @@ function AudioPreviewLayer({
       playPending.current = false;
       el.pause();
     }
-    if (el.readyState >= 1 && (loadedKey.current === key || needsSeek(el.currentTime, wanted, clock.playing, project.settings.fps))) {
-      if (needsSeek(el.currentTime, wanted, clock.playing, project.settings.fps)) el.currentTime = wanted;
+    if (el.readyState >= 1) {
+      const sourceOffset = current.clip.sourceIn - current.clip.timelineStart * current.clip.speed;
+      const discontinuous = continuity.current?.key !== key || continuity.current.sourceOffset !== sourceOffset ||
+        continuity.current.speed !== current.clip.speed;
+      if (discontinuous || needsSeek(el.currentTime, wanted, clock.playing, project.settings.fps)) el.currentTime = wanted;
+      continuity.current = { key, sourceOffset, speed: current.clip.speed };
     }
     if (clock.playing && el.paused && !playPending.current) {
       playPending.current = true;
@@ -318,6 +325,7 @@ function AudioPreviewLayer({
 
   useEffect(() => {
     loadedKey.current = null;
+    continuity.current = null;
     playFailed.current = false;
     playRequest.current++;
     playPending.current = false;
@@ -346,7 +354,7 @@ function AudioPreviewLayer({
 const sourceIdentity = (asset: Project["assets"][number]) => `${asset.id}|${asset.sourcePath}|${asset.contentHash}`;
 
 export function Preview({ config, project: currentProject, clock, proxyStates, offline, onRefreshStatus, refreshingStatus = false,
-  onPreviewJob, previewJobBusy = false, canvas }: Props) {
+  onPreviewJob, previewJobBusy = false, canvas, textControls }: Props) {
   const { playing } = useClockState(clock);
   const [snapping, setSnapping] = useState(true);
   const [playbackSources, setPlaybackSources] = useState(() => new Map(
@@ -386,7 +394,9 @@ export function Preview({ config, project: currentProject, clock, proxyStates, o
       setAudioLayers(activeAudio);
       setAudioError(null);
     }
-    if (active.length === 0) {
+    const activeText = project.textTracks.some((track) => track.visible && track.clips.some((clip) =>
+      frame >= clip.timelineStart && frame < clip.timelineStart + clip.durationFrames));
+    if (active.length === 0 && !activeText) {
       setOverlay(activeAudio.length > 0 ? "audio" : end === 0 ? "empty" : "gap");
     } else {
       setOverlay("none");
@@ -460,6 +470,7 @@ export function Preview({ config, project: currentProject, clock, proxyStates, o
       {!mediaUnavailable && overlay === "gap" && <span className="placeholder">No clip here</span>}
       {!mediaUnavailable && overlay === "audio" && <span className="placeholder">No video at playhead; audio track is active</span>}
       {(mediaUnavailable || visibleOverlay === "error") && <span className="placeholder">Preview unavailable - see guidance below</span>}
+      <PreviewText project={project} clock={clock} controls={textControls} />
       <PreviewCaptions project={project} clock={clock} />
     </div>
       {canvas && (

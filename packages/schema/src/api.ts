@@ -67,6 +67,7 @@ export type CommandsRequest = z.infer<typeof CommandsRequestSchema>;
 export const CommandsResponseSchema = z.object({
   project: ProjectSchema,
   inverse: z.array(CommandSchema),
+  warnings: z.array(z.object({ code: z.string(), message: z.string() })).optional(),
 });
 export type CommandsResponse = z.infer<typeof CommandsResponseSchema>;
 

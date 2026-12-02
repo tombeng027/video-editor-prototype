@@ -194,8 +194,11 @@ export class Importer {
     this.session.assertVersion(version);
     const open = this.session.open!;
     const asset = open.project.assets.find((candidate) => candidate.id === assetId);
-    if (!asset || asset.kind !== "video" || !asset.fps) {
+    if (!asset || asset.kind !== "video") {
       throw new MediaError("UNSUPPORTED", "Choose a video asset to prepare an optimized preview.");
+    }
+    if (!asset.fps) {
+      throw new MediaError("UNSUPPORTED", "The frame rate for this video could not be determined, so an optimized preview cannot be prepared.");
     }
     const file = resolveAssetPath(open.folder, asset);
     let sourceExists: boolean;
@@ -217,6 +220,7 @@ export class Importer {
     return (
       project.settings.fpsFromFirstImport &&
       project.captionCues.length === 0 &&
+      project.textTracks.every((track) => track.clips.length === 0) &&
       !project.assets.some((asset) => asset.kind === "video") &&
       project.tracks.every((t) => t.clips.length === 0)
     );

@@ -134,9 +134,42 @@ describe("safe engine diagnostics", () => {
     const dataDir = tempDir();
     writeFileSync(path.join(dataDir, "not-a-directory"), "fixture");
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     configureDiagnosticSink(path.join(dataDir, "not-a-directory"));
     expect(() => reportDiagnostic("PROJECT_OPERATION_FAILED", new Error("private"))).not.toThrow();
     expect(log).toHaveBeenCalledOnce();
     expect(String(log.mock.calls[0]![0])).not.toContain("private");
+    expect(stderr).toHaveBeenCalledOnce();
+    expect(String(stderr.mock.calls[0]![0])).toContain("[ENGINE_DIAGNOSTIC_SINK_FAILED]");
+  });
+
+  it("keeps the diagnostic ID on stderr when appending to the local sink fails", () => {
+    const dataDir = tempDir();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const append = vi.spyOn(DiagnosticStore.prototype, "append").mockImplementation(() => {
+      throw Object.assign(new Error("private sink path C:\\Secret"), { code: "EACCES", path: "C:\\Secret" });
+    });
+    configureDiagnosticSink(dataDir);
+
+    const id = reportDiagnostic("PROJECT_OPERATION_FAILED",
+      Object.assign(new Error("private operation path C:\\Media"), { code: "ENOENT", path: "C:\\Media" }));
+
+    expect(id).toMatch(uuid);
+    expect(append).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledOnce();
+    const line = String(log.mock.calls[0]![0]);
+    expect(JSON.parse(line)).toMatchObject({
+      code: "PROJECT_OPERATION_FAILED",
+      diagnosticId: id,
+      causes: [{ name: "Error", ioCode: "ENOENT" }],
+    });
+    expect(stderr).toHaveBeenCalledOnce();
+    const sinkWarning = String(stderr.mock.calls[0]![0]);
+    expect(sinkWarning).toContain("[ENGINE_DIAGNOSTIC_SINK_FAILED]");
+    expect(sinkWarning).toContain("(EACCES)");
+    expect(`${line}${sinkWarning}`).not.toContain("private");
+    expect(`${line}${sinkWarning}`).not.toContain("C:\\Secret");
+    expect(`${line}${sinkWarning}`).not.toContain("C:\\Media");
   });
 });

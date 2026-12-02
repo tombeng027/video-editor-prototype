@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import type { TextClip } from "@ve/schema";
+import { applyCommands, createEmptyProject } from "@ve/timeline-core";
+import { copyTextClip, newTextClip, newTextTrack, planPasteText, planSplitText } from "./textOps.js";
+
+function fixture() {
+  const project = createEmptyProject({ id: "p", name: "Text", fps: { num: 30, den: 1 }, width: 640, height: 360 });
+  const clip: TextClip = { ...newTextClip(project, 10), durationFrames: 20,
+    runs: [{ text: "Your ", bold: true, italic: false }, { text: "text", bold: false, italic: true }] };
+  clip.style.outline = { color: "#000000", width: 2 };
+  clip.style.shadow = { color: "#123456", opacity: 0.5, blur: 6, offsetX: -3, offsetY: 3 };
+  clip.style.background = { color: "#102030", opacity: 0.65, padding: 8 };
+  const track = { ...newTextTrack(project), clips: [clip] };
+  project.textTracks = [track];
+  return { project, clip, track };
+}
+describe("text clipboard and splitting", () => {
+  it("snapshots saved text/style and pastes at an adjacent frame without modifying the original", () => {
+    const { project, clip, track } = fixture(), copied = copyTextClip(project, clip.id)!;
+    clip.text = "Changed"; clip.style.fontSize = 100;
+    clip.runs![0]!.text = "Changed"; clip.runs!.splice(1);
+    clip.style.outline!.width = 7; clip.style.shadow!.blur = 20;
+    clip.style.background!.padding = 24;
+    const plan = planPasteText(project, copied, 30);
+    if (!plan.ok) throw new Error(plan.message);
+    const result = applyCommands(project, plan.commands);
+    if (!result.ok) throw new Error(result.error.message);
+    const copy = result.project.textTracks[0]!.clips[1]!;
+    expect(copy).toEqual({ ...copied.clip, id: plan.selectClipId, timelineStart: 30 });
+    expect(copy.style.fontSize).not.toBe(100);
+    expect(copy.runs).toEqual([{ text: "Your ", bold: true, italic: false }, { text: "text", bold: false, italic: true }]);
+    expect(copy.style.outline?.width).toBe(2);
+    expect(copy.style.shadow?.blur).toBe(6);
+    expect(copy.style.background?.padding).toBe(8);
+    expect(result.project.textTracks[0]!.clips[0]).toEqual(clip);
+    expect(result.project.textTracks[0]!.id).toBe(track.id);
+    expect(applyCommands(result.project, result.inverse)).toMatchObject({ ok: true, project });
+    expect(planPasteText(project, copied, 20)).toMatchObject({ ok: false, conflict: true });
+    track.locked = true;
+    expect(planPasteText(project, copied, 30)).toMatchObject({ ok: false, message: expect.stringContaining("Unlock") });
+  });
+  it("splits text into adjacent independent copies and restores the original exactly with one inverse batch", () => {
+    const { project, clip } = fixture(), before = structuredClone(project);
+    const plan = planSplitText(project, clip.id, 20);
+    if (!plan.ok) throw new Error(plan.message);
+    const result = applyCommands(project, plan.commands);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.project.textTracks[0]!.clips.map((item) => [item.timelineStart, item.durationFrames, item.text]))
+      .toEqual([[10, 10, clip.text], [20, 10, clip.text]]);
+    expect(applyCommands(result.project, result.inverse)).toMatchObject({ ok: true, project: before });
+    result.project.textTracks[0]!.clips[1]!.runs![0]!.text = "Independent";
+    result.project.textTracks[0]!.clips[1]!.style.outline!.width = 9;
+    result.project.textTracks[0]!.clips[1]!.style.shadow!.blur = 30;
+    result.project.textTracks[0]!.clips[1]!.style.background!.padding = 30;
+    expect(result.project.textTracks[0]!.clips[0]!.runs).toEqual(before.textTracks[0]!.clips[0]!.runs);
+    expect(result.project.textTracks[0]!.clips[0]!.style).toEqual(before.textTracks[0]!.clips[0]!.style);
+    expect(planSplitText(project, clip.id, 10)).toMatchObject({ ok: false });
+    expect(planSplitText(project, clip.id, 30)).toMatchObject({ ok: false });
+  });
+});

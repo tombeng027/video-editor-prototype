@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 export type FfmpegRun = {
   ffmpegPath: string;
   args: string[];
+  cwd?: string;
   /** Expected output length, used to turn FFmpeg's `out_time` into a 0..1 fraction. */
   durationSeconds: number;
   signal: AbortSignal;
@@ -16,6 +17,7 @@ export function runFfmpeg(input: FfmpegRun): Promise<void> {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
       signal: input.signal,
+      cwd: input.cwd,
     });
     let buffer = "";
     let errorTail = "";

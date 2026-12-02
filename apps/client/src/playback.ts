@@ -28,11 +28,12 @@ export function activeAudioClipsAt(project: Project, frame: number): ActiveClip[
     });
 }
 
-/** Editor playback includes captions; export duration remains media-only in the engine. */
+/** Playback includes all saved media, text clips and SRT cues, including hidden text. */
 export function timelineDuration(project: Project): number {
   let end = 0;
   for (const track of project.tracks) for (const clip of track.clips) end = Math.max(end, clipEnd(clip));
   for (const cue of project.captionCues) end = Math.max(end, cue.end);
+  for (const track of project.textTracks) for (const clip of track.clips) end = Math.max(end, clip.timelineStart + clip.durationFrames);
   return end;
 }
 
