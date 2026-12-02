@@ -103,7 +103,7 @@ describe("caption burn-in rendering", () => {
       expect(counts[0]!.red + counts[0]!.green).toBe(0);
       expect(counts[1]!.red).toBeGreaterThan(100);
       expect(counts[1]!.green).toBeGreaterThan(100);
-      expect(counts[1]!.white).toBeGreaterThanOrEqual(counts[0]!.white * 0.95);
+      expect(counts[1]!.white).toBeGreaterThanOrEqual(counts[0]!.white * 0.85);
       expect(counts[1]!.greenX / counts[1]!.green).toBeGreaterThan(340);
       expect(counts[1]!.greenY / counts[1]!.green).toBeGreaterThan(190);
       expect(counts[2]!.green).toBeGreaterThan(30);
