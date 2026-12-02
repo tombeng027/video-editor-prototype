@@ -2188,6 +2188,7 @@ describe("Editor refresh recovery", () => {
     await act(async () => proxyHook.onDone?.());
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
     await waitFor(() => expect(api.sendCommands).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Select overlay track 1" })).toBeDefined());
 
     await act(async () => oldRefresh.resolve({
       ok: true, data: { folder: response.folder, project, recoveredFromBackup: false },

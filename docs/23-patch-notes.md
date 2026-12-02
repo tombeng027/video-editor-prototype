@@ -10,6 +10,8 @@ distribute the reviewed ZIP. No release version or tag is assigned.
   default.
 - Added separate editable Text tracks with rich formatting, positioning,
   backgrounds and default inclusion in video export.
+- Kept Clip Properties sections open across confirmed edits without relying on
+  delayed native toggle events.
 - Preserved project-format migration and legacy project protection for the new
   caption and Text data.
 
@@ -17,7 +19,8 @@ References: [data model](./03-data-model.md), [preview and export](./05-preview-
 [caption guide](./15-captions-concept.md), and the focused caption/Text tests
 ([CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.test.tsx),
 [Text tracks](../apps/client/src/components/textTracks.test.tsx),
-[caption rendering](../apps/engine/src/captionAss.test.ts)).
+[caption rendering](../apps/engine/src/captionAss.test.ts),
+[Clip Properties](../apps/client/src/components/clipProperties.test.tsx)).
 
 ## Recovery and diagnostics
 
@@ -48,4 +51,5 @@ References: [public test release plan](./21-public-test-release-plan.md),
 - Two later focused K24 media-status regressions passed separately. The local
   development-app smoke is recorded in the [manual test guide](./13-run-and-manual-testing.md).
 - K24/K26 remain partial; recent caption/Text desktop acceptance is pending.
-  No hosted CI refresh, new release build or public distribution clearance is claimed.
+  CI results are tracked on the PR; no new release build or public distribution
+  clearance is claimed.

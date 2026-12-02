@@ -212,8 +212,11 @@ type SectionState = { open: ReadonlySet<string>; onToggle: (name: string, open: 
 
 /** A collapsible section whose open state survives saves; only a new selection collapses it. */
 function Section({ name, sections, children }: { name: string; sections: SectionState; children: ReactNode }) {
-  return <details open={sections.open.has(name)} onToggle={(event) => sections.onToggle(name, event.currentTarget.open)}>
-    <summary>{name}</summary>
+  return <details open={sections.open.has(name)}>
+    <summary onClick={(event) => {
+      event.preventDefault();
+      sections.onToggle(name, !sections.open.has(name));
+    }}>{name}</summary>
     {children}
   </details>;
 }
