@@ -120,13 +120,13 @@ export const HELP_GUIDES = [
     "Clicking or dragging on the canvas pauses playback first; the outline is hidden while playing. The outline shows the clip's resting position, so entrance/exit animations and zoom still play on top of it.",
     "Right-click a picture for Bring forward, Bring to front, Send backward and Send to back. These move the clip to another visual track at the same time, inserting a new track when needed; the timeline shows the result and it is one Undo step. Locked tracks can be selected but not changed.",
   ] },
-  { title: "Zoom between two points", steps: [
-    "Select a video or image clip, expand Zoom in Properties and choose Add zoom. It starts at 25% and 75% of the clip, zooming from 100% to 150%.",
-    "Drag the two handles on the bar, or move the playhead and choose Set start at playhead / Set end at playhead. The start stays before the end; where the handles meet, drag left for the start or right for the end.",
-    "Set Start scale and End scale (25–400%) with the sliders, − / + or the boxes. The clip holds the start scale before the start point, eases smoothly to the end scale, then holds it.",
-    "Zoom scales around the clip's center from Appearance and combines with Appearance and entrance/exit animations. Preview updates while you drag; releasing, leaving a box or pressing Enter saves one Undo step. Remove zoom clears it.",
-    "Points are a percentage of the clip, so they follow trims and speed changes. A split keeps exactly the same zoom motion across both halves. Export matches Preview.",
-    "Zoomed clips show yellow diamond markers on the timeline at the start and end points, joined by a line; hover the clip to see its zoom scales. The markers move live while you drag in Properties.",
+  { title: "Zoom ranges", steps: [
+    "Select a video or image clip, expand Zoom in Properties and choose Add zoom range. It adds a 100% to 150% range at the playhead, fitting it into an available gap. Each clip can have multiple non-overlapping ranges.",
+    "Select a range in Properties or click its bar/markers on the timeline. The start handle begins the scale transition and the end handle finishes it. Move the playhead and choose Set transition start/end at playhead for exact placement. Ranges cannot overlap, and each later range starts at the previous range's ending scale.",
+    "Set Start scale and End scale (25–400%) to choose how far to zoom. Before the first range it holds that range's start scale with centered focus; between ranges the previous end scale/focus holds; after the last range its end state holds.",
+    "Open Advanced options to choose easing or set a focus target. Choose Pick focus in Preview, then click the target. Focus is measured in the original uncropped source and pans relative to the clip's saved Appearance position. Crop does not clamp the target.",
+    "Preview updates while editing; committing a range edit saves one Undo step. Trim and speed keep ranges clip-relative, and splitting preserves the same scale/focus motion across both halves. Export matches Preview.",
+    "Zoomed clips show selectable range bars and start/end markers on the timeline. Their position updates while dragging; locked tracks and audio clips cannot be zoom-edited.",
   ] },
   { title: "Recover preview playback", steps: [
     "Preview notices distinguish offline media, blocked playback, unsupported formats, decode/network failures and a five-second initial video-frame timeout. Error details stays collapsed until needed.",
@@ -160,7 +160,7 @@ export const FEATURE_GROUPS = [
     "Canvas aspect ratio above Preview: 16:9, 9:16, 1:1 or 4:3 changes the saved project and export shape, with Undo/Redo. Playback pauses; clips keep their edits and refit. The long edge is retained where possible, rounding down to even exact-ratio dimensions.",
     "Crop: toggle handles beside Preview or from the picture's right-click menu. Drag an edge/corner to preview, release to save one Undo step, or press Escape to cancel. Properties > Crop has source-percent fields with Apply, Reset and Cancel draft. Free-form and Project aspect locked modes are shared with the right-click menu; aspect lock applies on the next crop edit and adjusts the other dimension around its center. Crop preserves effects, timing and sound.",
     "Five entrance and five exit animation presets for video/images, duration controls, Undo/Redo and a shared Help animation catalog.",
-    "Two-point zoom per visual clip: start and end points with start/end scales, smooth easing, live preview and matching export.",
+    "Multiple non-overlapping zoom ranges per visual clip, with four easing modes, source-relative Preview focus picking, live timeline editing and matching export.",
     "Split audio: move a video clip's sound onto an independent audio-track clip in one undoable step.",
     "Direct supported-original preview, optional optimized previews with prepare/cancel/retry, and original-source MP4 export.",
     "Previous/Next frame transport buttons and Left/Right arrow shortcuts: pause and step one project frame without changing saved edits.",
@@ -169,7 +169,7 @@ export const FEATURE_GROUPS = [
     "Offline manual problem reports in Help: save up to ten in the local app/browser profile, review/redact/copy for manual sharing, and explicitly delete. No automatic uploads or synchronization.",
   ] },
   { title: "Limited / experimental", items: [
-    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available; subtitle styling controls and auto-generation are not. New saves use project schema v6; v1 projects load with an empty caption lane and a migration notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v6 work in older app builds.",
+    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available; subtitle styling controls and auto-generation are not. New saves use project schema v7; older supported projects migrate in memory with a notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v7 work in older app builds.",
     "Crop trims edges in place without automatically refitting, enlarging or recentering the picture. Enter Crop to enable constraint choices; the menu radio dot and Properties status indicate the selected mode. Move/resize, Appearance and Fit controls are unavailable while Crop mode is active. Pixel rounding can slightly change the locked ratio. Extreme source/project ratios outside the crop limits cannot be locked.",
     "This is a development prototype, not a fully certified editor. Test important edits on copies and check short exports.",
     "Browser codec support, long-video responsiveness and audio drift vary. Preview is not sample-accurate or broad codec/color certification.",
@@ -177,7 +177,7 @@ export const FEATURE_GROUPS = [
     "Undo/Redo is session-local and is cleared by uncertain-edit project review. Error catalog covers edit/save, imports, preview and export, but generic unexpected failures still require investigation.",
   ] },
   { title: "Planned - not available yet", items: [
-    "Between-clip transitions, multiple zooms per clip and a custom entrance/exit animation editor.",
+    "Between-clip transitions and a custom entrance/exit animation editor.",
     "Free (non-proportional) resize, rotation and animated crop.",
     "Conversational Ollama assistant, confirmed AI action proposals and AI jump-cut candidates.",
     "Reverse playback, speed ramps, automatic caption generation, caption styling controls and demand-driven preview segments.",

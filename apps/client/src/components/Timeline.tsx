@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Copy, ClipboardPaste, Pause, Play, Scissors, SkipBack, SkipForward, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
-import { TrackNameSchema, type ClipZoom, type Command, type Project } from "@ve/schema";
+import { ClipZoomsSchema, TrackNameSchema, type ClipZoom, type Command, type Project } from "@ve/schema";
 import { applyCommand, assetDurationInProjectFrames, clipDuration, clipEnd, formatTimecode } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { timelineDuration } from "../playback.js";
@@ -16,10 +16,14 @@ type Props = {
   project: Project;
   clock: PlayheadClock;
   selectedClipId: string | null;
+  selectedZoomRangeId?: string | null;
   selectedTrackId?: string | null;
   offline: ReadonlySet<string>;
   message: string | null;
   onSelect: (clipId: string | null) => void;
+  onSelectZoomRange?: (clipId: string, rangeId: string) => void;
+  onZoom?: (clipId: string, zoomRanges?: ClipZoom[]) => void;
+  onZoomPreview?: (clipId: string, zoomRanges: ClipZoom[] | null | undefined) => void;
   onSelectTrack?: (trackId: string | null) => void;
   onDropAsset?: (assetId: string, timelineStart: number, trackId: string | null) => void;
   onSplit: () => void;
@@ -43,8 +47,8 @@ type Props = {
   onCaptionExpand?: () => void;
   onTextCommands?: (commands: Command[]) => Promise<boolean>;
   onAddTextTrack?: () => void;
-  /** Unsaved Properties zoom for one clip; null means the draft removes the zoom. */
-  zoomDraft?: { clipId: string; zoom: ClipZoom | null } | null;
+  /** Unsaved Properties zoom ranges for one clip; null means the draft removes all ranges. */
+  zoomDraft?: { clipId: string; zoomRanges: ClipZoom[] | null } | null;
 };
 
 const RATES = [0.5, 1, 1.5, 2];
@@ -52,7 +56,12 @@ const TAIL_SECONDS = 5;
 const TRACK_LABEL_WIDTH = 160;
 const EDGE_SCROLL_ZONE = 48;
 const MAX_EDGE_SCROLL_PX = 12;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 type TrimDraft = { clipId: string; timelineStart: number; sourceIn: number; sourceOut: number };
+type ZoomMarkerDrag = {
+  pointerId: number; clipId: string; rangeId: string; edge: "start" | "end";
+  initial: ClipZoom[]; draft: ClipZoom[];
+};
 type Gesture =
   | { kind: "scrub" }
   | { kind: "trim"; pointerId: number; pointerStartFrame: number; initial: TrimDraft; draft: TrimDraft; edge: "left" | "right" }
@@ -83,7 +92,8 @@ function Timecode({ clock, project }: { clock: PlayheadClock; project: Project }
 }
 
 export function Timeline({
-  project, clock, selectedClipId, selectedTrackId = null, offline, message, onSelect, onSelectTrack = () => undefined,
+  project, clock, selectedClipId, selectedZoomRangeId = null, selectedTrackId = null, offline, message, onSelect, onSelectZoomRange, onZoom, onZoomPreview,
+  onSelectTrack = () => undefined,
   onSplit, onDelete, onTrim, zoomDraft = null, onSplitAudio,
   onCopyClip, onPasteClip, hasCopiedClip = false,
   onDropAsset,
@@ -106,6 +116,7 @@ export function Timeline({
   const content = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  const zoomMarkerDrag = useRef<ZoomMarkerDrag | null>(null);
   const edgePointerX = useRef<number | null>(null);
   const edgePointerY = useRef<number | null>(null);
   const edgeScrollFrame = useRef<number | null>(null);
@@ -218,6 +229,37 @@ export function Timeline({
   const seekFromPointer = (clientX: number) => {
     const rect = content.current?.getBoundingClientRect();
     if (rect) clock.seek(pxToFrame(clientX - rect.left - TRACK_LABEL_WIDTH, fps, zoom));
+  };
+
+  const updateZoomMarker = (clientX: number) => {
+    const current = zoomMarkerDrag.current;
+    const rect = content.current?.getBoundingClientRect();
+    const clip = current && project.tracks.flatMap((track) => track.clips).find((item) => item.id === current.clipId);
+    if (!current || !rect || !clip) return;
+    const frame = pxToFrame(clientX - rect.left - TRACK_LABEL_WIDTH, fps, zoom);
+    const percent = (frame - clip.timelineStart) / clipDuration(clip) * 100;
+    const index = current.initial.findIndex((range) => range.id === current.rangeId);
+    const range = current.initial[index];
+    if (!range) return;
+    const previousEnd = index > 0 ? current.initial[index - 1]!.endPercent : 0;
+    const nextStart = index < current.initial.length - 1 ? current.initial[index + 1]!.startPercent : 100;
+    const startPercent = current.edge === "start"
+      ? clamp(percent, Math.max(0, previousEnd), range.endPercent - 0.01) : range.startPercent;
+    const endPercent = current.edge === "end"
+      ? clamp(percent, range.startPercent + 0.01, Math.min(100, nextStart)) : range.endPercent;
+    const candidate = current.initial.map((item) => item.id === range.id ? { ...item, startPercent, endPercent } : item);
+    const parsed = ClipZoomsSchema.safeParse(candidate);
+    if (!parsed.success) return;
+    current.draft = parsed.data;
+    onZoomPreview?.(current.clipId, parsed.data);
+  };
+
+  const finishZoomMarkerDrag = (cancelled: boolean) => {
+    const current = zoomMarkerDrag.current;
+    if (!current) return;
+    zoomMarkerDrag.current = null;
+    if (cancelled || JSON.stringify(current.initial) === JSON.stringify(current.draft)) onZoomPreview?.(current.clipId, undefined);
+    else onZoom?.(current.clipId, current.draft);
   };
 
   const stopEdgeScroll = () => {
@@ -524,6 +566,25 @@ export function Timeline({
             const clipEl = target.closest<HTMLElement>("[data-clip-id]");
             const lane = target.closest<HTMLElement>(".tl-lane");
             if (lane?.dataset.trackId) onSelectTrack(lane.dataset.trackId);
+            const zoomMarker = target.closest<HTMLElement>("[data-zoom-range-id]");
+            if (zoomMarker && clipEl?.dataset.clipId && zoomMarker.dataset.zoomRangeId) {
+              const clipId = clipEl.dataset.clipId;
+              const rangeId = zoomMarker.dataset.zoomRangeId;
+              const edge = zoomMarker.dataset.zoomEdge;
+              onSelect(clipId);
+              onSelectZoomRange?.(clipId, rangeId);
+              if (edge === "start" || edge === "end") {
+                const track = project.tracks.find((item) => item.clips.some((candidate) => candidate.id === clipId));
+                const clip = track?.clips.find((candidate) => candidate.id === clipId);
+                const ranges = zoomDraft?.clipId === clipId ? zoomDraft.zoomRanges : clip?.zoomRanges;
+                if (!mutationsDisabled && !track?.locked && clip && ranges?.some((range) => range.id === rangeId)) {
+                  clock.pause();
+                  zoomMarkerDrag.current = { pointerId: e.pointerId, clipId, rangeId, edge, initial: ranges, draft: ranges };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }
+              }
+              return;
+            }
             // Empty-space clicks keep the selected clip so Properties stays on it.
             if (clipEl?.dataset.clipId) onSelect(clipEl.dataset.clipId);
             if (target.closest("[data-trim-handle]")) return;
@@ -560,7 +621,8 @@ export function Timeline({
             seekFromPointer(e.clientX);
           }}
           onPointerMove={(e) => {
-            if (gesture.current?.kind === "trim") {
+            if (zoomMarkerDrag.current?.pointerId === e.pointerId) updateZoomMarker(e.clientX);
+            else if (gesture.current?.kind === "trim") {
               updateTrim(e.clientX);
               updateEdgeScroll(e.clientX, e.clientY);
             } else if (gesture.current?.kind === "move") {
@@ -570,6 +632,11 @@ export function Timeline({
             else if (gesture.current?.kind === "scrub") seekFromPointer(e.clientX);
           }}
           onPointerUp={(event) => {
+            if (zoomMarkerDrag.current?.pointerId === event.pointerId) {
+              updateZoomMarker(event.clientX);
+              finishZoomMarkerDrag(false);
+              return;
+            }
             stopEdgeScroll();
             if (gesture.current?.kind === "trim") updateTrim(event.clientX);
             const current = gesture.current;
@@ -582,7 +649,11 @@ export function Timeline({
             setTrimDraftProject(null);
             setSnapGuideFrame(null);
           }}
-          onPointerCancel={() => {
+          onPointerCancel={(event) => {
+            if (zoomMarkerDrag.current?.pointerId === event.pointerId) {
+              finishZoomMarkerDrag(true);
+              return;
+            }
             stopEdgeScroll();
             gesture.current = null;
             setTrimDraftProject(null);
@@ -687,13 +758,10 @@ export function Timeline({
               )}
               {track.clips.map((clip) => {
                 const asset = project.assets.find((a) => a.id === clip.assetId);
-                const clipZoom = track.kind === "audio" ? undefined
-                  : zoomDraft?.clipId === clip.id ? zoomDraft.zoom ?? undefined : clip.zoom;
-                const zoomStart = clipZoom && Math.min(100, Math.max(0, clipZoom.startPercent));
-                const zoomEnd = clipZoom && Math.min(100, Math.max(0, clipZoom.endPercent));
-                const zoomLabel = clipZoom
-                  ? `Zoom ${Math.round(clipZoom.startScale * 100)}% → ${Math.round(clipZoom.endScale * 100)}%`
-                  : "";
+                const zoomRanges = track.kind === "audio" ? []
+                  : zoomDraft?.clipId === clip.id ? zoomDraft.zoomRanges ?? [] : clip.zoomRanges ?? [];
+                const zoomLabel = zoomRanges.map((range) =>
+                  `${Math.round(range.startScale * 100)}% → ${Math.round(range.endScale * 100)}%`).join(", ");
                 return (
                   <div
                     key={clip.id}
@@ -705,18 +773,32 @@ export function Timeline({
                       left: TRACK_LABEL_WIDTH + framesToPx(clip.timelineStart, fps, zoom),
                       width: framesToPx(clipDuration(clip), fps, zoom),
                     }}
-                    title={`${offline.has(clip.assetId) ? `${asset?.name ?? "Media"} (offline)` : asset?.name ?? ""}${track.kind !== "audio" && !clip.audioLinked ? " · sound on audio track" : ""}${zoomLabel ? ` · ${zoomLabel}` : ""}`}
+                    title={`${offline.has(clip.assetId) ? `${asset?.name ?? "Media"} (offline)` : asset?.name ?? ""}${track.kind !== "audio" && !clip.audioLinked ? " · sound on audio track" : ""}${zoomLabel ? ` · Zoom ${zoomLabel}` : ""}`}
                   >
                     {asset?.name ?? "Missing media"}
-                    {clipZoom && zoomStart !== undefined && zoomEnd !== undefined && (
-                      <span className="tl-zoom" data-testid={`zoom-markers-${clip.id}`} aria-label={zoomLabel}>
-                        <span className="tl-zoom-range" style={{ left: `${zoomStart}%`, width: `${zoomEnd - zoomStart}%` }} />
-                        {clipZoom.startPercent >= 0 && clipZoom.startPercent <= 100 && (
-                          <span className="tl-zoom-point start" data-testid={`zoom-start-${clip.id}`} style={{ left: `${zoomStart}%` }} />
-                        )}
-                        {clipZoom.endPercent >= 0 && clipZoom.endPercent <= 100 && (
-                          <span className="tl-zoom-point end" data-testid={`zoom-end-${clip.id}`} style={{ left: `${zoomEnd}%` }} />
-                        )}
+                    {zoomRanges.length > 0 && (
+                    <span className="tl-zoom" data-testid={`zoom-markers-${clip.id}`} aria-label={`Zoom ${zoomLabel}`}>
+                      {zoomRanges.map((range, index) => {
+                        const start = Math.min(100, Math.max(0, range.startPercent));
+                        const end = Math.min(100, Math.max(0, range.endPercent));
+                        return <span key={range.id}>
+                          <button type="button" className={`tl-zoom-range${selectedZoomRangeId === range.id ? " selected" : ""}`}
+                            data-zoom-range-id={range.id} aria-label={`Select zoom range ${index + 1}`}
+                            aria-pressed={selectedZoomRangeId === range.id}
+                            style={{ left: `${start}%`, width: `${end - start}%` }}
+                            onClick={() => onSelectZoomRange?.(clip.id, range.id)} />
+                          {range.startPercent >= 0 && range.startPercent <= 100 && (
+                            <button type="button" className="tl-zoom-point start" data-zoom-range-id={range.id} data-zoom-edge="start"
+                              aria-label={`Zoom range ${index + 1} start`} style={{ left: `${start}%` }}
+                              onClick={() => onSelectZoomRange?.(clip.id, range.id)} />
+                          )}
+                          {range.endPercent >= 0 && range.endPercent <= 100 && (
+                            <button type="button" className="tl-zoom-point end" data-zoom-range-id={range.id} data-zoom-edge="end"
+                              aria-label={`Zoom range ${index + 1} end`} style={{ left: `${end}%` }}
+                              onClick={() => onSelectZoomRange?.(clip.id, range.id)} />
+                          )}
+                        </span>;
+                      })}
                       </span>
                     )}
                     {!mutationsDisabled && !track.locked && (

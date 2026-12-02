@@ -6,7 +6,7 @@ export function editOperation(commands: Command[], action: "record" | "undo" | "
   if (!command) return "edit";
   switch (command.type) {
     case "SetClipSpeed": return "clip-speed";
-    case "SetClipTransform": case "SetClipAnimations": case "SetClipZoom": return "clip-appearance";
+    case "SetClipTransform": case "SetClipAnimations": case "SetClipZoomRanges": return "clip-appearance";
     case "TrimClip": return "clip-trim";
     case "MoveClip": return "clip-move";
     case "SplitClip": return "clip-split";

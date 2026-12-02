@@ -25,7 +25,8 @@ describe("crop data and commands", () => {
     const project = fixture();
     project.tracks[0]!.clips[0]!.crop = crop;
     project.tracks[0]!.clips[0]!.speed = 2;
-    project.tracks[0]!.clips[0]!.zoom = { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 };
+    project.tracks[0]!.clips[0]!.zoomRanges = [{ id: "zoom-1", version: 1, startPercent: 0, endPercent: 100,
+      startScale: 1, endScale: 2, easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }];
     project.tracks.push({ id: "top", kind: "overlay", order: 1, muted: false, locked: false, clips: [
       { ...project.tracks[0]!.clips[0]!, id: "over", timelineStart: 10, sourceOut: 20 },
     ] });

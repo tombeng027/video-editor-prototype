@@ -113,6 +113,24 @@ Export's resolution settings continue to scale the project shape proportionally.
 Crop's Aspect-locked mode uses this project ratio on each crop edit. Saved crop
 rendering and controls are described below.
 
+## Multiple zoom ranges
+
+Each visual clip can have multiple ordered, non-overlapping zoom ranges. A range
+defines clip-relative start/end points, start/end scale, easing (Linear, Ease In,
+Ease Out or Smoothstep), and a normalized focus point in the original uncropped
+source. Before the first range, its start scale and centered focus are used;
+between ranges, the previous end scale and focus hold; after the last range, its
+end state holds. Adjacent ranges must connect at the same scale.
+
+Preview and FFmpeg evaluate the same easing and focus motion. Panning is relative
+to the clip's saved Appearance position, preserving that position as the focus
+anchor; focus coordinates are not clamped to the crop. Range selection, dragging
+and focus picking do not alter trim, source timing or crop. Trimming and speed
+changes retain clip-relative points. Splitting rebases the full list onto both
+halves, preserving scale and focus at every frame. Version-6 projects migrate an
+existing two-point zoom in memory to one Smoothstep range with centered focus;
+opening alone does not rewrite the project. See the [manual acceptance steps](./13-run-and-manual-testing.md#zoom-range-acceptance).
+
 ## Saved crop rendering (2026-11-10, local)
 
 Saved visual-clip crops trim edges in place in Preview and export. The original

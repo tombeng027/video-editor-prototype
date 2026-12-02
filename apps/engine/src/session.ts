@@ -108,7 +108,7 @@ export class ProjectSession {
       this.current.warnings = await this.updateRecent(folder, project.name);
       if (migratedFromVersion !== undefined) this.current.warnings = [...(this.current.warnings ?? []), {
         code: "PROJECT_MIGRATED",
-        message: `Loaded a version-${migratedFromVersion} project using the version-${SCHEMA_VERSION} format in memory. Opening did not rewrite project files; subsequent saves use version ${SCHEMA_VERSION}. Keep a separate copy before using older app builds, which are not safe for this format, text tracks, per-word formatting, text effects or text backgrounds.`,
+        message: `Loaded a version-${migratedFromVersion} project using the version-${SCHEMA_VERSION} format in memory. Opening did not rewrite project files; subsequent saves use version ${SCHEMA_VERSION}. Keep a separate copy before using older app builds, which are not safe for this format, text tracks, per-word formatting, text effects, text backgrounds or multi-zoom ranges.`,
       }];
       return { ...this.current };
     });

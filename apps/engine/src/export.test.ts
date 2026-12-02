@@ -624,7 +624,8 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
       "-c:v", "libx264", "-pix_fmt", "yuv444p", "-crf", "0", video], { stdio: "ignore" });
     const crop = { left: 0.37, right: 0.11, top: 0.13, bottom: 0.09 };
     const transform = { x: 0.62, y: 0.5, scale: 0.6, opacity: 1 };
-    const zoom = ClipZoomSchema.parse({ version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 1.25 });
+    const zoom = [ClipZoomSchema.parse({ id: "zoom-1", version: 1, startPercent: 0, endPercent: 100,
+      startScale: 1, endScale: 1.25, easing: "smoothstep", focus: { x: 0.5, y: 0.5 } })];
     const animations = ClipAnimationsSchema.parse({ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } });
     for (const kind of ["image", "video"] as const) {
       for (const [width, height] of [[160, 120], [120, 160]] as const) {
@@ -634,7 +635,7 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
         })];
         project.tracks = [{ id: "t", kind: "video", order: 0, muted: false, locked: false, clips: [
           { id: "c", assetId: "source", timelineStart: 0, sourceIn: 0, sourceOut: 30, speed: 1, audioLinked: true,
-            crop, transform, zoom, animations },
+            crop, transform, zoomRanges: zoom, animations },
         ] }];
         const output = path.join(tmp, `crop-${kind}-${width}.mp4`);
         execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(project), new Map<string, ExportAsset>([
@@ -798,11 +799,12 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
       "-c:v", "libx264", "-pix_fmt", "yuv420p", source], { stdio: "ignore" });
     const p = createEmptyProject({ id: "zoom", name: "Zoom", fps, width: 64, height: 64 });
     const base = { x: 0.5, y: 0.5, scale: 0.4, opacity: 1 };
-    const zoom = ClipZoomSchema.parse({ version: 1, startPercent: 20, endPercent: 80, startScale: 1, endScale: 1.75 });
+    const zoom = [ClipZoomSchema.parse({ id: "zoom-1", version: 1, startPercent: 20, endPercent: 80,
+      startScale: 1, endScale: 1.75, easing: "smoothstep", focus: { x: 0.5, y: 0.5 } })];
     const animations = ClipAnimationsSchema.parse({ exit: { id: "exit.fade", version: 1, durationPercent: 20 } });
     p.tracks = [
       { id: "t", kind: "video", order: 0, muted: false, locked: false, clips: [
-        { id: "c", assetId: "red", timelineStart: 0, sourceIn: 0, sourceOut: 45, speed: 1, audioLinked: true, transform: base, animations, zoom },
+        { id: "c", assetId: "red", timelineStart: 0, sourceIn: 0, sourceOut: 45, speed: 1, audioLinked: true, transform: base, animations, zoomRanges: zoom },
       ] },
       { id: "top", kind: "overlay", order: 1, muted: false, locked: false, clips: [
         { id: "cut", assetId: "red", timelineStart: 20, sourceIn: 0, sourceOut: 5, speed: 1, audioLinked: true,
@@ -832,6 +834,33 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
       if (lit) expect(Math.abs(red / lit - 255 * transform.opacity), `zoom frame ${frame} opacity`).toBeLessThan(20);
     }
     expect(animatedTransform(animations, 45, 44, base, zoom).scale).toBeCloseTo(0.7);
+  }, 30_000);
+
+  it("renders an eased source focus at the clip's saved transform anchor", async () => {
+    const width = 64, height = 64, pixels = Buffer.alloc(width * height * 3);
+    for (let y = 28; y < 36; y++) for (let x = 12; x < 20; x++) pixels.set([0, 255, 0], (y * width + x) * 3);
+    const ppm = path.join(tmp, "focus-marker.ppm"), image = path.join(tmp, "focus-marker.png");
+    const output = path.join(tmp, "focus-pan.mp4");
+    await writeFile(ppm, Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`), pixels]));
+    execFileSync("ffmpeg", ["-y", "-i", ppm, "-frames:v", "1", image], { stdio: "ignore" });
+    const p = createEmptyProject({ id: "focus", name: "Focus", fps, width, height });
+    p.assets = [asset("still", image, { kind: "image", fps: null, durationFrames: 30, width, height, hasAudio: false })];
+    const zoomRanges = [ClipZoomSchema.parse({ id: "focus-range", version: 1, startPercent: 0, endPercent: 100,
+      startScale: 1, endScale: 1, easing: "linear", focus: { x: 0.25, y: 0.5 } })];
+    p.tracks = [{ id: "t", kind: "video", order: 0, muted: false, locked: false, clips: [
+      { id: "c", assetId: "still", timelineStart: 0, sourceIn: 0, sourceOut: 30, speed: 1, audioLinked: true, zoomRanges },
+    ] }];
+    const outputArgs = buildExportArgs(buildRenderPlan(p), new Map([["still", { path: image, kind: "image", hasAudio: false }]]), output);
+    execFileSync("ffmpeg", outputArgs, { stdio: "pipe" });
+    expect(ffprobe(output, "stream=nb_read_frames")).toBe("30");
+    const rendered = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: width * height * 3 * 31 });
+    const pixel = (frame: number, x: number, y: number) => Array.from(rendered.subarray((frame * width * height + y * width + x) * 3,
+      (frame * width * height + y * width + x) * 3 + 3));
+    expect(pixel(0, 32, 32)[1]).toBeLessThan(80);
+    expect(pixel(29, 32, 32)[1]).toBeGreaterThan(150);
+    const transform = animatedTransform(undefined, 30, 29, undefined, zoomRanges, { width: 1, height: 1 });
+    expect(transform.x + (zoomRanges[0]!.focus.x - 0.5) * transform.scale).toBeCloseTo(0.5, 1);
   }, 30_000);
 
   it("exports selected output settings with verified rates, dimensions, frames and unchanged timeline timing", async () => {

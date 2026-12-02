@@ -180,42 +180,85 @@ describe("Clip properties", () => {
       expect(p.onSpeed).toHaveBeenCalledExactlyOnceWith("c", 2.6);
     } finally { vi.useRealTimers(); }
   });
-  it("adds a two-point zoom, previews drafts live, saves on release and sets points at the playhead", async () => {
+  it("adds ranges, previews edits, saves on release and adjusts points at the playhead", async () => {
     const onZoom = vi.fn(), onZoomPreview = vi.fn();
     let playhead = 80;
     const p = { ...props(), onZoom, onZoomPreview, playheadFrame: () => playhead };
     const view = render(<ClipProperties {...p} />);
     fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
     await waitFor(() => expect(screen.getByText("Zoom", { selector: "summary" }).closest("details")!.open).toBe(true));
-    fireEvent.click(screen.getByRole("button", { name: "Add zoom" }));
-    const added = { version: 1, startPercent: 25, endPercent: 75, startScale: 1, endScale: 1.5 };
-    expect(onZoom).toHaveBeenLastCalledWith("c", added);
+    fireEvent.click(screen.getByRole("button", { name: "Add zoom range" }));
+    const added = onZoom.mock.calls[0]![1] as NonNullable<Project["tracks"][number]["clips"][number]["zoomRanges"]>;
+    expect(added).toHaveLength(1);
+    expect(added[0]!.startPercent).toBeCloseTo(100 * 80 / 90);
+    expect(added[0]).toMatchObject({ endPercent: 100, startScale: 1, endScale: 1.5,
+      easing: "smoothstep", focus: { x: 0.5, y: 0.5 } });
     const saved = structuredClone(project);
-    saved.tracks[0]!.clips[0]!.zoom = added as never;
-    view.rerender(<ClipProperties {...p} project={saved} />);
+    saved.tracks[0]!.clips[0]!.zoomRanges = added;
+    view.rerender(<ClipProperties {...p} project={saved} selectedZoomRangeId={added[0]!.id} />);
     expect(screen.getByText("Zoom", { selector: "summary" }).closest("details")!.open).toBe(true);
     const endScale = screen.getByRole("slider", { name: "End scale (%) slider" });
     fireEvent.change(endScale, { target: { value: "200" } });
-    expect(onZoomPreview).toHaveBeenLastCalledWith("c", { ...added, endScale: 2 });
+    const edited = [{ ...added[0]!, endScale: 2 }];
+    expect(onZoomPreview).toHaveBeenLastCalledWith("c", edited);
     expect(onZoom).toHaveBeenCalledTimes(1);
     fireEvent.pointerUp(endScale);
-    expect(onZoom).toHaveBeenLastCalledWith("c", { ...added, endScale: 2 });
-    fireEvent.click(screen.getByRole("button", { name: "Set start at playhead" }));
-    expect(screen.getByRole("alert").textContent).toMatch(/before the end/);
+    expect(onZoom).toHaveBeenLastCalledWith("c", edited);
+    playhead = 90;
+    fireEvent.click(screen.getByRole("button", { name: "Set transition start at playhead" }));
+    expect(screen.getByRole("alert").textContent).toMatch(/before transition end/);
     playhead = 9;
-    fireEvent.click(screen.getByRole("button", { name: "Set start at playhead" }));
-    expect(onZoom).toHaveBeenLastCalledWith("c", { ...added, startPercent: 10, endScale: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Set transition start at playhead" }));
+    const moved = [{ ...added[0]!, startPercent: 10, endScale: 2 }];
+    expect(onZoom).toHaveBeenLastCalledWith("c", moved);
     playhead = 200;
-    fireEvent.click(screen.getByRole("button", { name: "Set end at playhead" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set transition end at playhead" }));
     expect(screen.getByRole("alert").textContent).toMatch(/inside this clip/);
-    const endHandle = screen.getByRole("slider", { name: "Zoom end point (% of clip) slider" });
+    const endHandle = screen.getByRole("slider", { name: "Transition end time (% of clip) slider" });
     fireEvent.keyDown(endHandle, { key: "Home" });
-    expect(onZoomPreview).toHaveBeenLastCalledWith("c", expect.objectContaining({ startPercent: 10, endPercent: 11 }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove zoom" }));
+    expect(onZoomPreview).toHaveBeenLastCalledWith("c", [expect.objectContaining({ startPercent: 10, endPercent: 11 })]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove zoom range" }));
     expect(onZoomPreview).toHaveBeenLastCalledWith("c", null);
     expect(onZoom).toHaveBeenLastCalledWith("c", undefined);
-    view.rerender(<ClipProperties {...p} project={saved} selectedClipId="other" />);
+    view.rerender(<ClipProperties {...p} project={saved} selectedClipId="other" selectedZoomRangeId={null} />);
     expect(screen.getByText("Zoom", { selector: "summary" }).closest("details")!.open).toBe(false);
+  });
+  it("keeps basic range controls visible and advanced easing/focus options collapsed", () => {
+    const range = { id: "zoom-1", version: 1 as const, startPercent: 10, endPercent: 60, startScale: 1, endScale: 1.5,
+      easing: "smoothstep" as const, focus: { x: 0.5, y: 0.5 } };
+    const saved = structuredClone(project);
+    saved.tracks[0]!.clips[0]!.zoomRanges = [range];
+    render(<ClipProperties {...props()} project={saved} selectedZoomRangeId={range.id} onZoom={vi.fn()} />);
+    fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
+    expect(screen.getByText("Range 1 · 10%–60% · 100% → 150%")).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "End scale (%) slider" })).toBeTruthy();
+    const advanced = screen.getByText("Advanced options", { selector: "summary" }).closest("details")!;
+    expect(advanced.open).toBe(false);
+    expect(advanced.querySelector('[aria-label="Zoom easing"]')).not.toBeNull();
+    fireEvent.click(screen.getByText("Advanced options", { selector: "summary" }));
+    expect(advanced.open).toBe(true);
+    expect(screen.getByRole("combobox", { name: "Zoom easing" })).toBeTruthy();
+    expect(screen.getByRole("spinbutton", { name: "Focus X (%)" })).toBeTruthy();
+  });
+  it("edits easing and source focus, and enables Preview focus picking for the selected range", () => {
+    const range = { id: "zoom-1", version: 1 as const, startPercent: 10, endPercent: 60, startScale: 1, endScale: 1.5,
+      easing: "smoothstep" as const, focus: { x: 0.5, y: 0.5 } };
+    const saved = structuredClone(project);
+    saved.tracks[0]!.clips[0]!.zoomRanges = [range];
+    const onZoom = vi.fn(), onZoomPreview = vi.fn(), onFocusEdit = vi.fn();
+    render(<ClipProperties {...props()} project={saved} onZoom={onZoom} onZoomPreview={onZoomPreview}
+      selectedZoomRangeId={range.id} onFocusEdit={onFocusEdit} />);
+    fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
+    fireEvent.click(screen.getByText("Advanced options", { selector: "summary" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Zoom easing" }), { target: { value: "linear" } });
+    expect(onZoom).toHaveBeenLastCalledWith("c", [{ ...range, easing: "linear" }]);
+    const focusX = screen.getByRole("spinbutton", { name: "Focus X (%)" });
+    fireEvent.change(focusX, { target: { value: "30" } });
+    expect(onZoomPreview).toHaveBeenLastCalledWith("c", [{ ...range, easing: "linear", focus: { x: 0.3, y: 0.5 } }]);
+    fireEvent.blur(focusX);
+    expect(onZoom).toHaveBeenLastCalledWith("c", [{ ...range, easing: "linear", focus: { x: 0.3, y: 0.5 } }]);
+    fireEvent.click(screen.getByRole("button", { name: "Pick focus in Preview" }));
+    expect(onFocusEdit).toHaveBeenLastCalledWith("c", range.id);
   });
   it("starts compact and independently expands or collapses sections without editing or losing drafts", () => {
     const p = props(), view = render(<ClipProperties {...p} />);

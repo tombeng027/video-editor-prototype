@@ -131,25 +131,23 @@ belongs in that release rather than assuming it. Prefer validated declarative
 animation data, not executable user scripts. Current planning only reserves stable
 preset IDs and behavior versions; it does not commit to a custom-editor architecture.
 
-### Multiple zooms per clip (planned, not scheduled)
+### Multiple zooms per clip (implemented locally)
 
-Owner feedback (2026-11-05): the current single two-point zoom per clip works and
-stays as delivered, but zoom should eventually be addable multiple times at
-different parts of the timeline, with a guided workflow. Plan before building:
+Multi-zoom ranges replace the single two-point zoom. Each clip owns ordered,
+non-overlapping ranges with connected scales, one of four easing modes and an
+uncropped-source focus point. Gaps hold the preceding range's ending scale/focus;
+before the first range, its start scale and centered focus are used. Focus panning
+is relative to the saved Appearance position, and focus may target an area outside
+the current crop.
 
-1. **Guided workflow:** Add zoom starts a new zoom; Set start places a diamond
-   marker at the playhead; after moving the playhead, Set end places the second
-   diamond; then choose start/end scales.
-2. **Multiple ranges:** each zoom has its own points and scales; ranges must not
-   overlap. Clicking a range's diamonds selects it for editing in Properties.
-3. **Draggable timeline markers** that snap like clip edges.
-4. **Optional focus point** so a zoom can target a spot instead of the clip center.
-5. **Data:** convert the single `zoom` to a list (a one-item list for existing
-   projects, no user-visible migration). Split, trim, speed and export handle every
-   range, keeping preview/export parity.
-
-Open questions: should a zoom attach to the timeline and span clips rather than
-one clip; between ranges, hold the last scale or return to 100%; adjustable easing.
+The UI adds a range at the playhead (fitting an available gap), supports selecting
+and dragging range markers on the timeline, and lets the user pick focus in
+Preview. Split, trim and speed preserve motion; Preview and export share the same
+scale/focus evaluation. Before the first range, its start scale and centered focus
+are used. Schema version 7 migrates a version-6 zoom in memory to a single
+Smoothstep range with centered focus. The owner reports the feature looks good
+and has been tested enough for the current pass; detailed checklist edge cases
+remain unconfirmed. See [manual acceptance](./13-run-and-manual-testing.md#zoom-range-acceptance).
 
 ### Crossfades (deferred)
 

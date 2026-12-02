@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import { animatedTransform, type Clip, type Project, type ProxyState } from "@ve/schema";
+import { animatedTransform, fittedSize, type Clip, type Project, type ProxyState } from "@ve/schema";
 import { createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock, type Scheduler } from "../clock.js";
 import { Preview } from "./Preview.js";
@@ -129,7 +129,8 @@ describe("preview clip boundary contract", () => {
     const current = p.tracks[0]!.clips[0]!;
     current.crop = { left: 0.25, right: 0.25, top: 0.1, bottom: 0.1 };
     current.transform = { x: 0.75, y: 0.5, scale: 0.5, opacity: 0.8 };
-    current.zoom = { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 };
+    current.zoomRanges = [{ id: "zoom-1", version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2,
+      easing: "smoothstep", focus: { x: 0.25, y: 0.75 } }];
     current.animations = { entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } };
     const view = show(p, 60);
     const media = view.container.querySelector<HTMLMediaElement | HTMLImageElement>(kind === "image" ? "img" : "video")!;
@@ -145,7 +146,8 @@ describe("preview clip boundary contract", () => {
     expect(media.style.top).toBe("-12.5%");
     for (const frame of [0, 7, 14, 30, 59]) {
       act(() => clock.seek(frame));
-      const expected = animatedTransform(current.animations, 60, frame, current.transform, current.zoom);
+      const expected = animatedTransform(current.animations, 60, frame, current.transform, current.zoomRanges,
+        fittedSize(p.settings, p.assets[0]!));
       const outer = view.container.querySelector<HTMLElement>(".preview-media-frame")!;
       expect(outer.style.transform).toBe(`translate(${(expected.x - 0.5) * 100}%, ${(expected.y - 0.5) * 100}%) scale(${expected.scale})`);
       expect(Number(outer.style.opacity)).toBeCloseTo(expected.opacity);
@@ -166,7 +168,8 @@ describe("preview clip boundary contract", () => {
     expect(media.src).toBe(source);
     expect(view.container.querySelector(".preview-crop-window")).toBeNull();
     expect(view.container.querySelector<HTMLElement>(".preview-media-frame")!.style.transform).toBe("");
-    const expected = animatedTransform(current.animations, 60, clock.frame, current.transform, current.zoom);
+    const expected = animatedTransform(current.animations, 60, clock.frame, current.transform, current.zoomRanges,
+      fittedSize(p.settings, p.assets[0]!));
     expect(media.style.transform).toBe(`translate(${(expected.x - 0.5) * 100}%, ${(expected.y - 0.5) * 100}%) scale(${expected.scale})`);
     view.rerender(<Preview config={{ url: "http://engine", token: "synthetic" }} project={p} clock={clock} />);
     expect(view.container.querySelector(kind === "image" ? "img" : "video")).toBe(media);

@@ -5,6 +5,8 @@ import { canvasTransformToBase, fitToCanvasTransform, snapMove, snapScale, snapT
 import { planLayerClip, type LayerAction } from "./timelineOps.js";
 
 const fps = { num: 30, den: 1 };
+const zoomRange = { id: "zoom-1", version: 1 as const, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2,
+  easing: "smoothstep" as const, focus: { x: 0.5, y: 0.5 } };
 const asset: Asset = {
   id: "a", kind: "video", name: "a.mp4", mediaMode: "reference", sourcePath: "C:/a.mp4", contentHash: "h",
   durationFrames: 300, fps, width: 1280, height: 720, hasAudio: false, proxyPath: null,
@@ -42,7 +44,7 @@ describe("canvas geometry", () => {
     const selected = p.tracks[0]!.clips[0]!;
     selected.transform = { x: 0.8, y: 0.2, scale: 2, opacity: 0.4 };
     selected.crop = { left: 0.1, top: 0, right: 0, bottom: 0 };
-    selected.zoom = { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 };
+    selected.zoomRanges = [zoomRange];
     selected.animations = { entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } };
     const transform = fitToCanvasTransform(selected);
     expect(transform).toEqual({ x: 0.5, y: 0.5, scale: 1, opacity: 0.4 });
@@ -60,19 +62,19 @@ describe("canvas geometry", () => {
     const saved: Clip = {
       ...clip("c", 0, 90), transform: { x: 0.6, y: 0.4, scale: 0.5, opacity: 0.8 },
       animations: { entrance: { id: "entrance.slide-left", version: 1, durationFrames: 30 } },
-      zoom: { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 },
+      zoomRanges: [zoomRange],
     };
     for (const frame of [7, 29, 45, 89]) {
-      const displayed = animatedTransform(saved.animations, 90, frame, saved.transform, saved.zoom);
+      const displayed = animatedTransform(saved.animations, 90, frame, saved.transform, saved.zoomRanges);
       const desired = { ...displayed, x: displayed.x + 0.1, y: displayed.y - 0.05, scale: displayed.scale * 1.2 };
       const base = canvasTransformToBase(saved, frame, desired)!;
-      const actual = animatedTransform(saved.animations, 90, frame, base, saved.zoom);
+      const actual = animatedTransform(saved.animations, 90, frame, base, saved.zoomRanges);
       expect(actual.x).toBeCloseTo(desired.x);
       expect(actual.y).toBeCloseTo(desired.y);
       expect(actual.scale).toBeCloseTo(desired.scale);
       expect(base.opacity).toBe(0.8);
     }
-    const start = animatedTransform(saved.animations, 90, 0, saved.transform, saved.zoom);
+    const start = animatedTransform(saved.animations, 90, 0, saved.transform, saved.zoomRanges);
     expect(canvasTransformToBase(saved, 0, start)).toBeNull();
   });
 

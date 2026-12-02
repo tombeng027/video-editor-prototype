@@ -256,7 +256,7 @@ describe("projectApi", () => {
 
   it("retains project-operation warnings and distinguishes an empty recent list from failure", async () => {
     const project = {
-      schemaVersion: 6, id: "p", name: "Demo", settings: { fps: { num: 30, den: 1 }, width: 640, height: 360, fpsFromFirstImport: false },
+      schemaVersion: 7, id: "p", name: "Demo", settings: { fps: { num: 30, den: 1 }, width: 640, height: 360, fpsFromFirstImport: false },
       assets: [], tracks: [], captionCues: [], textTracks: [], createdAt: "", updatedAt: "",
     };
     const warnings = [{ code: "RECENT_UPDATE_FAILED", message: "Open succeeded; index update failed." }];

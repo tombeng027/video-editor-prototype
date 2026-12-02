@@ -221,12 +221,13 @@ describe("canvas editing", () => {
     portrait.settings = { ...portrait.settings, width: 360, height: 640 };
     const clip = portrait.tracks[1]!.clips[0]!;
     clip.transform = { x: 0.6, y: 0.4, scale: 0.5, opacity: 1 };
-    clip.zoom = { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 };
+    clip.zoomRanges = [{ id: "zoom-1", version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2,
+      easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }];
     const props = setup({ project: portrait, selectedClipId: "pip" });
     act(() => props.clock.seek(45));
     const check = (p: Project, frame: number) => {
       const current = p.tracks[1]!.clips[0]!;
-      const displayed = animatedTransform(current.animations, 90, frame, current.transform, current.zoom);
+      const displayed = animatedTransform(current.animations, 90, frame, current.transform, current.zoomRanges);
       const rect = clipCanvasRect(displayed, p.settings, p.assets[1]);
       const selection = screen.getByTestId("canvas-selection");
       for (const [key, value] of Object.entries(rect)) {
@@ -244,6 +245,16 @@ describe("canvas editing", () => {
     expect(props.onCommit).toHaveBeenLastCalledWith("pip", { x: 0.6, y: 0.4, scale: 1, opacity: 1 });
     act(() => props.clock.seek(90));
     check(landscape, 89);
+  });
+
+  it("maps Preview focus clicks to the uncropped source coordinates", () => {
+    const cropped = structuredClone(project);
+    cropped.tracks[1]!.clips[0]!.crop = { left: 0.25, right: 0.25, top: 0.1, bottom: 0 };
+    const onFocusPoint = vi.fn();
+    const props = setup({ project: cropped, selectedClipId: "pip", focusEditRangeId: "zoom-1", onFocusPoint });
+    fireEvent(props.canvas, pointer("pointerdown", 440, 99));
+    expect(onFocusPoint).toHaveBeenCalledExactlyOnceWith("pip", "zoom-1", expect.objectContaining({ x: 0.25 }));
+    expect(onFocusPoint.mock.calls[0]![2].y).toBeCloseTo(0.6);
   });
 
   it("uses cropped bounds for selection and hit-testing instead of the full source picture", () => {

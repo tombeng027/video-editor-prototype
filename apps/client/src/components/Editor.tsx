@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type CommandsResponse, type Project, type ProjectResponse, type TextClip, type Transform } from "@ve/schema";
 import { PlayheadClock } from "../clock.js";
-import { formatTimecode } from "@ve/timeline-core";
+import { findClip, formatTimecode } from "@ve/timeline-core";
 import { CommandHistory, type HistoryAction } from "../commandHistory.js";
 import type { EngineConfig } from "../engine.js";
 import { diagnosticMessage, getCommandOperation, getMediaStatus, getProject, recordUnknownEditError, sendCommands, updatePreviewJob } from "../projectApi.js";
@@ -110,6 +110,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   }, [config, folder, proxyStatus.refresh, refreshProject]);
   const clock = useMemo(() => new PlayheadClock(), []);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [selectedZoomRangeId, setSelectedZoomRangeId] = useState<string | null>(null);
+  const [focusEditRangeId, setFocusEditRangeId] = useState<string | null>(null);
   const [copiedClip, setCopiedClip] = useState<CopiedClip | null>(null);
   const [copiedText, setCopiedText] = useState<CopiedTextClip | null>(null);
   const [textDraft, setTextDraft] = useState<TextClip | null>(null);
@@ -129,8 +131,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [cropDraft, setCropDraft] = useState<{ clipId: string; crop: ClipCrop } | null>(null);
   useEffect(() => { setCropDraft(null); setCropActive(false); }, [selectedClipId]);
   useEffect(() => { setCropDraft(null); }, [project]);
-  // An unsaved zoom shown in Preview; `zoom: null` previews the clip without its zoom.
-  const [zoomDraft, setZoomDraft] = useState<{ clipId: string; zoom: ClipZoom | null } | null>(null);
+  // Unsaved zoom ranges are visible in Preview; null previews the clip without its ranges.
+  const [zoomDraft, setZoomDraft] = useState<{ clipId: string; zoomRanges: ClipZoom[] | null } | null>(null);
   // Only Preview sees the unsaved slider value; the saved project, history and export stay unchanged until commit.
   const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft && !textDraft ? project : {
     ...project,
@@ -141,8 +143,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         if (clip.id === cropDraft?.clipId) next = { ...next, crop: cropDraft.crop };
         if (clip.id === zoomDraft?.clipId) {
           next = { ...next };
-          delete next.zoom;
-          if (zoomDraft.zoom) next.zoom = zoomDraft.zoom;
+          delete next.zoomRanges;
+          if (zoomDraft.zoomRanges) next.zoomRanges = zoomDraft.zoomRanges;
         }
         return next;
       }),
@@ -152,6 +154,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const selectClip = useCallback((clipId: string | null) => {
     setSelectedClipId(clipId);
+    setSelectedZoomRangeId(null);
+    setFocusEditRangeId(null);
     if (clipId) {
       const current = projectRef.current;
       const track = [...current.tracks, ...current.textTracks].find((track) => track.clips.some((clip) => clip.id === clipId));
@@ -551,11 +555,26 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     void run({ ok: true, commands: [{ type: "SetClipVolume", clipId, ...(volume !== undefined ? { volume } : {}) }] }), [run]);
   const animateClip = useCallback((clipId: string, animations?: ClipAnimations) =>
     void run({ ok: true, commands: [{ type: "SetClipAnimations", clipId, ...(animations ? { animations } : {}) }] }), [run]);
-  const zoomClip = useCallback((clipId: string, zoom?: ClipZoom) =>
-    void run({ ok: true, commands: [{ type: "SetClipZoom", clipId, ...(zoom ? { zoom } : {}) }] })
+  const zoomClip = useCallback((clipId: string, zoomRanges?: ClipZoom[]) =>
+    void run({ ok: true, commands: [{ type: "SetClipZoomRanges", clipId, ...(zoomRanges ? { zoomRanges } : {}) }] })
       .finally(() => setZoomDraft((draft) => draft?.clipId === clipId ? null : draft)), [run]);
-  const previewZoom = useCallback((clipId: string, zoom: ClipZoom | null | undefined) =>
-    setZoomDraft(zoom !== undefined ? { clipId, zoom } : (draft) => draft?.clipId === clipId ? null : draft), []);
+  const previewZoom = useCallback((clipId: string, zoomRanges: ClipZoom[] | null | undefined) =>
+    setZoomDraft(zoomRanges !== undefined ? { clipId, zoomRanges } : (draft) => draft?.clipId === clipId ? null : draft), []);
+  const selectZoomRange = useCallback((clipId: string, rangeId: string) => {
+    if (selectedClipId !== clipId) selectClip(clipId);
+    setSelectedZoomRangeId(rangeId);
+    setFocusEditRangeId(null);
+  }, [selectedClipId, selectClip]);
+  const updateZoomFocus = useCallback((clipId: string, rangeId: string, focus: { x: number; y: number }) => {
+    const clip = findClip(projectRef.current, clipId)?.clip;
+    if (!clip) { setEditMessage("That clip is no longer available. Select it again and retry."); return; }
+    const ranges = clip.zoomRanges?.map((range) => range.id === rangeId ? { ...range, focus } : range);
+    if (!ranges?.some((range) => range.id === rangeId)) {
+      setEditMessage("That zoom range is no longer available. Select it again and retry.");
+      return;
+    }
+    zoomClip(clipId, ranges);
+  }, [zoomClip]);
   const moveClip = useCallback((clipId: string, timelineStart: number, trackId: string) =>
     void run(planMove(projectRef.current, clipId, timelineStart, trackId)), [run]);
   const undo = useCallback(() => {
@@ -864,6 +883,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
               onPreviewJob={(assetId, action) => void previewJob(assetId, action)} previewJobBusy={previewJobBusy || previewJobUnconfirmed || commandLocked}
               canvas={{
                 cropControls,
+                focusEditRangeId,
+                onFocusPoint: updateZoomFocus,
                 selectedClipId, onSelect: selectClip, onDraft: canvasDraft, onCommit: canvasCommit, onLayer: layerClip,
                 disabledReason: commandLocked ? "Resolve the pending edit before changing the canvas."
                   : !importEnabled ? "Canvas editing is disabled while this project is closing." : undefined,
@@ -879,7 +900,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             disabledReason={commandLocked ? "Resolve the pending edit before changing clip properties."
               : !importEnabled ? "Clip properties are disabled while this project is closing." : undefined}
             onTransform={transformClip} onAppearancePreview={previewAppearance} onSpeed={speedClip} onVolume={volumeClip} onAnimations={animateClip}
-            onZoom={zoomClip} onZoomPreview={previewZoom} playheadFrame={() => clock.frame}
+            onZoom={zoomClip} onZoomPreview={previewZoom} selectedZoomRangeId={selectedZoomRangeId}
+            onSelectZoomRange={(rangeId) => { if (selectedClipId) selectZoomRange(selectedClipId, rangeId); }}
+            focusEditRangeId={focusEditRangeId}
+            onFocusEdit={(clipId, rangeId) => { setSelectedZoomRangeId(rangeId); setFocusEditRangeId(rangeId); }}
+            playheadFrame={() => clock.frame}
             cropControls={cropControls}
             liveTransform={canvasLive && appearanceDraft?.clipId === selectedClipId ? appearanceDraft.transform : null} />}
           {assistantOpen && (
@@ -911,10 +936,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             project={project}
             clock={clock}
             selectedClipId={selectedClipId}
+            selectedZoomRangeId={selectedZoomRangeId}
             selectedTrackId={selectedTrackId}
             offline={offline}
             message={editMessage}
             onSelect={selectClip}
+            onSelectZoomRange={selectZoomRange}
+            onZoom={zoomClip}
+            onZoomPreview={previewZoom}
             onSelectTrack={setSelectedTrackId}
             zoomDraft={zoomDraft}
             onDropAsset={dropAsset}

@@ -430,7 +430,8 @@ describe("shared modal input policy", () => {
     project.tracks = [{ id: "crop-track", kind: "video", order: 0, muted: false, locked: false, clips: [{
       id: "crop-clip", assetId: "crop-media", timelineStart: 0, sourceIn: 0, sourceOut: 90, speed: 1, audioLinked: true,
       transform: { x: 0.6, y: 0.4, scale: 0.8, opacity: 0.7 },
-      zoom: { version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2 },
+      zoomRanges: [{ id: "zoom-1", version: 1, startPercent: 0, endPercent: 100, startScale: 1, endScale: 2,
+        easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }],
     }] }];
     const original = structuredClone(project.tracks[0]!.clips[0]!);
     vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {

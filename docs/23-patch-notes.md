@@ -6,6 +6,11 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Added multiple non-overlapping zoom ranges per visual clip, with primary
+  timing/scale controls and collapsed advanced easing/focus options, selectable
+  timeline markers, clarified transition timing labels and preview/export parity.
+  Schema version 7 migrates a saved version-6 two-point zoom in memory to one
+  centered Smoothstep range.
 - Added SRT caption import/export and optional MP4 subtitle burn-in, off by
   default.
 - Added separate editable Text tracks with rich formatting, positioning,
@@ -15,7 +20,8 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 - Preserved project-format migration and legacy project protection for the new
   caption and Text data.
 
-References: [data model](./03-data-model.md), [preview and export](./05-preview-and-export.md),
+References: [data model](./03-data-model.md), [commands and persistence](./04-commands-and-persistence.md),
+[preview and export](./05-preview-and-export.md), [zoom range acceptance](./13-run-and-manual-testing.md#zoom-range-acceptance),
 [caption guide](./15-captions-concept.md), and the focused caption/Text tests
 ([CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.test.tsx),
 [Text tracks](../apps/client/src/components/textTracks.test.tsx),
@@ -50,9 +56,16 @@ References: [public test release plan](./21-public-test-release-plan.md),
   tests, workspace typecheck, workspace lint and `git diff --check`.
 - Two later focused K24 media-status regressions passed separately. The local
   development-app smoke is recorded in the [manual test guide](./13-run-and-manual-testing.md).
+- The multi-zoom-focused regression set passed 255 tests across 11 files;
+  client and engine typechecks passed. This does not include desktop owner
+  acceptance or a full JavaScript suite.
+- The Zoom Properties hierarchy refinement passed all 18 focused Clip Properties
+  tests; the client typecheck and changed-file lint passed.
 - Hardened the ProxyManager reset regression to wait for the runner's abort
   listener instead of a fixed delay; the focused media suite passed 29/29 tests
   ([test](../apps/engine/src/media.test.ts)).
-- K24/K26 remain partial; recent caption/Text desktop acceptance is pending.
+- K24/K26 remain partial. Caption/Text desktop acceptance remains pending;
+  the owner reports multi-zoom looks good and has been tested enough for the
+  current pass, with detailed edge cases still unconfirmed.
   CI results are tracked on the PR; no new release build or public distribution
   clearance is claimed.

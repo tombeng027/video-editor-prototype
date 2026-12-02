@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { ClipZoomSchema, ProjectSchema, splitZoom, zoomFactor, type ClipZoom, type Command, type Project } from "@ve/schema";
+import { ClipZoomsSchema, ProjectSchema, splitZooms, zoomStateAt, type ClipZoom, type Command, type Project } from "@ve/schema";
 import { applyCommands, clipDuration, validateProject } from "./reducer.js";
 import { createEmptyProject } from "./project.js";
 import { buildRenderPlan } from "./renderPlan.js";
 
-const zoom: ClipZoom = { version: 1, startPercent: 25, endPercent: 75, startScale: 1, endScale: 2 };
+const first: ClipZoom = {
+  id: "zoom-1", version: 1, startPercent: 25, endPercent: 50, startScale: 1, endScale: 1.5,
+  easing: "smoothstep", focus: { x: 0.25, y: 0.6 },
+};
+const second: ClipZoom = {
+  id: "zoom-2", version: 1, startPercent: 75, endPercent: 90, startScale: 1.5, endScale: 2,
+  easing: "smoothstep", focus: { x: 0.75, y: 0.25 },
+};
+const zooms = [first, second];
 const fixture = (): Project => ({
   ...createEmptyProject({ id: "p", name: "Zoom", fps: { num: 30, den: 1 }, width: 64, height: 64 }),
   assets: [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "test.mp4",
@@ -19,80 +27,98 @@ function apply(project: Project, commands: Command[]) {
   return result;
 }
 
-describe("two-point zoom", () => {
-  it("holds, eases smoothly and holds again", () => {
-    expect(zoomFactor(zoom, 60, 0)).toBe(1);
-    expect(zoomFactor(zoom, 60, 15)).toBe(1);
-    expect(zoomFactor(zoom, 60, 30)).toBeCloseTo(1.5);
-    expect(zoomFactor(zoom, 60, 20)).toBeLessThan(1.5);
-    expect(zoomFactor(zoom, 60, 45)).toBe(2);
-    expect(zoomFactor(zoom, 60, 59)).toBe(2);
-    expect(zoomFactor(undefined, 60, 30)).toBe(1);
-    expect(ClipZoomSchema.safeParse({ ...zoom, endPercent: 25 }).success).toBe(false);
-    expect(ClipZoomSchema.safeParse({ ...zoom, endScale: 5 }).success).toBe(false);
+describe("zoom ranges", () => {
+  it("holds scale and focus, eases each range and holds between ranges", () => {
+    expect(zoomStateAt(zooms, 60, 0)).toEqual({ scale: 1, focus: { x: 0.5, y: 0.5 } });
+    expect(zoomStateAt(zooms, 60, 15)).toEqual({ scale: 1, focus: { x: 0.5, y: 0.5 } });
+    expect(zoomStateAt(zooms, 60, 22.5)).toEqual({ scale: 1.25, focus: { x: 0.375, y: 0.55 } });
+    expect(zoomStateAt(zooms, 60, 40)).toEqual({ scale: 1.5, focus: first.focus });
+    expect(zoomStateAt(zooms, 60, 49.5)).toEqual({ scale: 1.75, focus: { x: 0.5, y: 0.425 } });
+    expect(zoomStateAt(zooms, 60, 59)).toEqual({ scale: 2, focus: second.focus });
+    expect(zoomStateAt(undefined, 60, 30)).toEqual({ scale: 1, focus: { x: 0.5, y: 0.5 } });
   });
 
-  it("saves, reopens, undoes, redoes and removes a zoom", () => {
+  it("supports each easing and rejects overlap, discontinuous scales and invalid bounds", () => {
+    const progressAtQuarter = (easing: ClipZoom["easing"]) => zoomStateAt([
+      { ...first, startPercent: 0, endPercent: 100, endScale: 2, easing },
+    ], 100, 25).scale;
+    expect(progressAtQuarter("linear")).toBeCloseTo(1.25);
+    expect(progressAtQuarter("ease-in")).toBeCloseTo(1.0625);
+    expect(progressAtQuarter("ease-out")).toBeCloseTo(1.4375);
+    expect(progressAtQuarter("smoothstep")).toBeCloseTo(1.15625);
+    expect(ClipZoomsSchema.safeParse([{ ...first }, { ...second, startPercent: 40 }]).success).toBe(false);
+    expect(ClipZoomsSchema.safeParse([{ ...first }, { ...second, startScale: 1.6 }]).success).toBe(false);
+    expect(ClipZoomsSchema.safeParse([{ ...first, endScale: 5 }]).success).toBe(false);
+  });
+
+  it("saves, reopens, undoes, redoes and removes ranges atomically", () => {
     const p = fixture();
-    const result = apply(p, [{ type: "SetClipZoom", clipId: "c", zoom }]);
-    expect(result.project.tracks[0]!.clips[0]).toEqual({ ...p.tracks[0]!.clips[0], zoom });
+    const result = apply(p, [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: zooms }]);
+    expect(result.project.tracks[0]!.clips[0]).toEqual({ ...p.tracks[0]!.clips[0], zoomRanges: zooms });
     const reopened = ProjectSchema.parse(JSON.parse(JSON.stringify(result.project)));
     expect(validateProject(reopened)).toBeNull();
     const undone = apply(reopened, result.inverse);
     expect(undone.project).toEqual(p);
     expect(apply(undone.project, undone.inverse).project).toEqual(result.project);
-    const removed = apply(result.project, [{ type: "SetClipZoom", clipId: "c" }]);
+    const removed = apply(result.project, [{ type: "SetClipZoomRanges", clipId: "c" }]);
     expect(removed.project).toEqual(p);
     expect(apply(removed.project, removed.inverse).project).toEqual(result.project);
   });
 
-  it("rejects locked tracks, audio clips and reversed points", () => {
+  it("rejects locked tracks, audio clips and invalid ranges", () => {
     const p = fixture(); p.tracks[0]!.locked = true;
-    expect(applyCommands(p, [{ type: "SetClipZoom", clipId: "c", zoom }])).toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
+    expect(applyCommands(p, [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: zooms }]))
+      .toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
     p.tracks[0]!.locked = false;
-    expect(applyCommands(p, [{ type: "SetClipZoom", clipId: "c", zoom: { ...zoom, startPercent: 80 } }]))
+    expect(applyCommands(p, [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: [{ ...first, startPercent: 80 }] }]))
       .toMatchObject({ ok: false, error: { code: "INVALID_ZOOM" } });
     p.tracks[0]!.kind = "audio"; p.assets[0]!.hasAudio = true;
-    expect(applyCommands(p, [{ type: "SetClipZoom", clipId: "c", zoom }])).toMatchObject({ ok: false, error: { code: "INVALID_ZOOM" } });
-    p.tracks[0]!.clips[0]!.zoom = zoom;
+    expect(applyCommands(p, [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: zooms }]))
+      .toMatchObject({ ok: false, error: { code: "INVALID_ZOOM" } });
+    p.tracks[0]!.clips[0]!.zoomRanges = zooms;
     expect(validateProject(p)).toMatchObject({ code: "INVALID_ZOOM" });
   });
 
-  it("keeps points relative to the clip through trim and speed, with exact Undo", () => {
-    const saved = apply(fixture(), [{ type: "SetClipZoom", clipId: "c", zoom }]).project;
+  it("keeps ranges relative to the clip through trim and speed, with exact Undo", () => {
+    const saved = apply(fixture(), [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: zooms }]).project;
     for (const command of [
       { type: "TrimClip", clipId: "c", sourceOut: 30 },
       { type: "SetClipSpeed", clipId: "c", speed: 2 },
     ] satisfies Command[]) {
       const result = apply(saved, [command]);
-      expect(result.project.tracks[0]!.clips[0]!.zoom).toEqual(zoom);
+      expect(result.project.tracks[0]!.clips[0]!.zoomRanges).toEqual(zooms);
       expect(apply(result.project, result.inverse).project).toEqual(saved);
     }
   });
 
-  it("splits with the same scale on every frame, collapsing a half that only holds", () => {
-    const saved = apply(fixture(), [{ type: "SetClipZoom", clipId: "c", zoom }]).project;
-    for (const frame of [10, 15, 24, 45, 50]) {
+  it("splits with identical scale and focus on every frame", () => {
+    const saved = apply(fixture(), [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: zooms }]).project;
+    for (const frame of [10, 15, 24, 30, 45, 50]) {
       const split = apply(saved, [{ type: "SplitClip", clipId: "c", newClipId: "right", frame }]);
       const [left, right] = split.project.tracks[0]!.clips;
       for (let f = 0; f < 60; f++) {
-        const scale = f < frame ? zoomFactor(left!.zoom, clipDuration(left!), f) : zoomFactor(right!.zoom, clipDuration(right!), f - frame);
-        expect(scale, `split ${frame} frame ${f}`).toBeCloseTo(zoomFactor(zoom, 60, f), 9);
+        const actual = f < frame
+          ? zoomStateAt(left!.zoomRanges, clipDuration(left!), f)
+          : zoomStateAt(right!.zoomRanges, clipDuration(right!), f - frame);
+        const expected = zoomStateAt(zooms, 60, f);
+        expect(actual.scale, `split ${frame} scale at ${f}`).toBeCloseTo(expected.scale, 9);
+        expect(actual.focus.x, `split ${frame} focus x at ${f}`).toBeCloseTo(expected.focus.x, 9);
+        expect(actual.focus.y, `split ${frame} focus y at ${f}`).toBeCloseTo(expected.focus.y, 9);
       }
-      expect(split.project.tracks[0]!.clips.every((clip) => !clip.zoom || ClipZoomSchema.safeParse(clip.zoom).success)).toBe(true);
+      expect(split.project.tracks[0]!.clips.every((clip) => !clip.zoomRanges || ClipZoomsSchema.safeParse(clip.zoomRanges).success)).toBe(true);
       expect(apply(split.project, split.inverse).project).toEqual(saved);
     }
-    expect(splitZoom(zoom, 60, 10)).toEqual([undefined, { ...zoom, startPercent: 10, endPercent: 70 }]);
-    expect(splitZoom(zoom, 60, 50)[1]).toEqual({ version: 1, startPercent: 0, endPercent: 100, startScale: 2, endScale: 2 });
+    expect(splitZooms(zooms, 60, 10)[1][0]).toMatchObject({ startPercent: 10, endPercent: 40 });
   });
 
-  it("passes zoom and clip-local offsets to every render segment", () => {
-    const p = fixture(); p.tracks[0]!.clips[0]!.zoom = zoom;
+  it("passes ranges and clip-local offsets to every render segment", () => {
+    const p = fixture(); p.tracks[0]!.clips[0]!.zoomRanges = zooms;
     p.tracks.push({ id: "over", kind: "overlay", order: 1, muted: false, locked: false,
-      clips: [{ ...p.tracks[0]!.clips[0]!, id: "top", timelineStart: 20, sourceOut: 10, zoom: undefined }] });
+      clips: [{ ...p.tracks[0]!.clips[0]!, id: "top", timelineStart: 20, sourceOut: 10, zoomRanges: undefined }] });
     const plan = buildRenderPlan(p);
     const layers = plan.segments.flatMap((segment) => segment.kind === "clip" ? [segment.layers[0]!] : []);
-    expect(layers.map((layer) => [layer.clipOffsetFrames, layer.zoom])).toEqual([[0, zoom], [20, zoom], [30, zoom]]);
+    expect(layers.map((layer) => "zoomRanges" in layer ? [layer.clipOffsetFrames, layer.zoomRanges] : null))
+      .toEqual([[0, zooms], [20, zooms], [30, zooms]]);
     expect(layers[0]!.animations).toBeUndefined();
   });
 });

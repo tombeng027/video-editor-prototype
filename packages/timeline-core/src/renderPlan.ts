@@ -1,17 +1,18 @@
-import type { CaptionCue, ClipAnimations, ClipCrop, ClipZoom, Project, Rational, TextClip, Transform } from "@ve/schema";
+import { fittedSize, type CaptionCue, type ClipAnimations, type ClipCrop, type ClipZoom, type Project, type Rational, type TextClip, type Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "./reducer.js";
 
 type RenderLayer = {
   assetId: string; sourceInFrame: number; clipId: string; speed?: number; sourceOutFrame?: number; transform?: Transform;
   crop?: ClipCrop;
+  focusGeometry?: { width: number; height: number };
   /** The clip's own sound is silenced because its audio was split onto an audio track. */
   audioMuted?: true;
   /** Linear gain for the clip's own sound when below 100%. */
   volume?: number;
 } & (
-  // Present when the clip has time-varying motion (entrance/exit animations and/or a two-point zoom).
-  | { animations?: ClipAnimations; zoom?: ClipZoom; clipDurationFrames: number; clipOffsetFrames: number }
-  | { animations?: undefined; zoom?: undefined; clipDurationFrames?: undefined; clipOffsetFrames?: undefined }
+  // Present when the clip has time-varying motion (entrance/exit animations and/or zoom ranges).
+  | { animations?: ClipAnimations; zoomRanges?: ClipZoom[]; clipDurationFrames: number; clipOffsetFrames: number }
+  | { animations?: undefined; zoomRanges?: undefined; clipDurationFrames?: undefined; clipOffsetFrames?: undefined }
 );
 
 export type RenderSegment =
@@ -96,6 +97,8 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
       else segments.push({ kind: "gap", startFrame: start, durationFrames: end - start });
     } else {
       const layers: RenderLayer[] = active.map(({ clip, track }) => {
+        const asset = project.assets.find((item) => item.id === clip.assetId);
+        const focusGeometry = asset?.width && asset.height ? fittedSize(project.settings, asset) : undefined;
         const layer = {
           assetId: clip.assetId,
           sourceInFrame: clip.sourceIn + (start - clip.timelineStart) * clip.speed,
@@ -106,8 +109,9 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
           ...(clip.audioLinked && !track.muted ? {} : { audioMuted: true as const }),
           ...(clip.volume !== undefined && clip.volume !== 1 ? { volume: clip.volume } : {}),
         };
-        return clip.animations || clip.zoom
-          ? { ...layer, ...(clip.animations ? { animations: clip.animations } : {}), ...(clip.zoom ? { zoom: clip.zoom } : {}),
+        return clip.animations || clip.zoomRanges
+          ? { ...layer, ...(clip.animations ? { animations: clip.animations } : {}),
+            ...(clip.zoomRanges ? { zoomRanges: clip.zoomRanges, ...(focusGeometry ? { focusGeometry } : {}) } : {}),
             clipDurationFrames: clipDuration(clip), clipOffsetFrames: start - clip.timelineStart }
           : layer;
       });

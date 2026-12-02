@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { animatedTransform, clipCanvasRect, type CanvasRect, type ClipCrop, type Project, type Transform } from "@ve/schema";
+import { animatedTransform, clipCanvasRect, fittedSize, type CanvasRect, type ClipCrop, type Project, type Transform } from "@ve/schema";
 import { canLockCrop, editCrop, NO_CROP, type CropControls, type CropMode, type CropSide } from "../cropEdit.js";
 import { clipDuration } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
@@ -35,6 +35,8 @@ type Props = {
   offline?: ReadonlySet<string>;
   selectedClipId: string | null;
   snapping: boolean;
+  focusEditRangeId?: string | null;
+  onFocusPoint?: (clipId: string, rangeId: string, focus: { x: number; y: number }) => void;
   /** Why canvas edits are unavailable; pictures can still be selected. */
   disabledReason?: string;
   onSelect: (clipId: string) => void;
@@ -48,7 +50,8 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 const tidy = (value: number) => Number(value.toFixed(4));
 
 /** Direct manipulation over the Preview: select the top-most picture, drag to move, drag corners to resize. */
-export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapping, disabledReason, onSelect, onDraft, onCommit, onLayer, cropControls }: Props) {
+export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapping, focusEditRangeId, onFocusPoint,
+  disabledReason, onSelect, onDraft, onCommit, onLayer, cropControls }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const cropDrag = useRef<{ clipId: string; pointerId: number; sides: CropSide[]; start: { x: number; y: number };
@@ -75,9 +78,9 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     return activeVisualClipsAt(project, Math.min(frame, last)).filter(({ asset }) => !offline?.has(asset.id));
   }, [frame, offline, project]);
   const displayFrame = Math.min(frame, Math.max(0, timelineDuration(project) - 1));
-  const transforms = useMemo(() => layers.map(({ clip }) =>
+  const transforms = useMemo(() => layers.map(({ clip, asset }) =>
     animatedTransform(clip.animations, clipDuration(clip), displayFrame - clip.timelineStart,
-      clip.transform, clip.zoom)), [displayFrame, layers]);
+      clip.transform, clip.zoomRanges, fittedSize(project.settings, asset))), [displayFrame, layers, project.settings]);
   const rects = useMemo(() => layers.map(({ clip, asset }, index) =>
     clipCanvasRect(transforms[index], project.settings, asset, clip.crop)), [layers, project.settings, transforms]);
   const selectedIndex = layers.findIndex(({ clip }) => clip.id === selectedClipId);
@@ -134,7 +137,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     if (disabledReason || track.locked) return;
     const { x, y } = pointAt(event);
     const base = transforms[index]!;
-    if (!canvasTransformToBase(clip, displayFrame, base)) return;
+    if (!canvasTransformToBase(clip, displayFrame, base, fittedSize(project.settings, layers[index]!.asset))) return;
     drag.current = {
       mode, clipId: clip.id, pointerId: event.pointerId, start: { x, y }, base, rect: rects[index]!,
       others: rects.filter((_, other) => other !== index), moved: false, latest: base,
@@ -148,6 +151,23 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     setMenu(null);
     if (clock.playing) clock.pause();
     const index = hit(event);
+    if (focusEditRangeId) {
+      if (index !== null) {
+        const { clip, track, asset } = layers[index]!;
+        if (clip.id !== selectedClipId || disabledReason || track.locked || croppingActive) {
+          onSelect(clip.id);
+          return;
+        }
+        const transform = transforms[index]!;
+        const geometry = fittedSize(project.settings, asset);
+        const { x, y } = pointAt(event);
+        onFocusPoint?.(clip.id, focusEditRangeId, {
+          x: clamp(0.5 + (x - transform.x) / (geometry.width * transform.scale), 0, 1),
+          y: clamp(0.5 + (y - transform.y) / (geometry.height * transform.scale), 0, 1),
+        });
+      }
+      return;
+    }
     if (cropControls?.active) { if (index !== null) onSelect(layers[index]!.clip.id); return; }
     if (index !== null) begin(event, index, "move");
   };
@@ -212,7 +232,8 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
       next = { ...current.base, scale: tidy(scale) };
     }
     const clip = layers.find(({ clip }) => clip.id === current.clipId)!.clip;
-    const saved = canvasTransformToBase(clip, current.frame, next);
+    const layer = layers.find(({ clip: item }) => item.id === current.clipId)!;
+    const saved = canvasTransformToBase(clip, current.frame, next, fittedSize(project.settings, layer.asset));
     if (!saved) return;
     current.latest = {
       x: tidy(clamp(saved.x, -10, 10)), y: tidy(clamp(saved.y, -10, 10)),
@@ -254,7 +275,8 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
   };
 
   const selected = !playing && selectedIndex >= 0 ? rects[selectedIndex]! : null;
-  const animationEditable = selectedIndex >= 0 && canvasTransformToBase(layers[selectedIndex]!.clip, displayFrame, transforms[selectedIndex]!);
+  const animationEditable = selectedIndex >= 0 && canvasTransformToBase(layers[selectedIndex]!.clip, displayFrame, transforms[selectedIndex]!,
+    fittedSize(project.settings, layers[selectedIndex]!.asset));
   const editable = selected && !disabledReason && !layers[selectedIndex]!.track.locked && animationEditable;
   const cropTarget = layers[selectedIndex];
   const cropSize = cropTarget?.asset.width && cropTarget.asset.height ? { width: cropTarget.asset.width, height: cropTarget.asset.height } : null;

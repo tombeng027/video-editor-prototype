@@ -407,25 +407,40 @@ describe("Timeline visual editing", () => {
     clock.dispose();
   });
 
-  it("marks zoom points on clips, follows the Properties draft and keeps selection on empty clicks", () => {
+  it("selects and drags range markers, follows the Properties draft and keeps selection on empty clicks", () => {
     Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const zoomed = structuredClone(project);
-    zoomed.tracks[0]!.clips[0]!.zoom = { version: 1, startPercent: 20, endPercent: 120, startScale: 1, endScale: 1.5 };
-    const onSelect = vi.fn();
+    const range = { id: "zoom-1", version: 1 as const, startPercent: 20, endPercent: 120, startScale: 1, endScale: 1.5,
+      easing: "smoothstep" as const, focus: { x: 0.5, y: 0.5 } };
+    zoomed.tracks[0]!.clips[0]!.zoomRanges = [range];
+    const onSelect = vi.fn(), onSelectZoomRange = vi.fn(), onZoom = vi.fn(), onZoomPreview = vi.fn();
     const props = {
-      project: zoomed, clock, selectedClipId: "c", offline: new Set<string>(), message: null, onSelect,
+      project: zoomed, clock, selectedClipId: "c", selectedZoomRangeId: range.id, offline: new Set<string>(), message: null, onSelect,
+      onSelectZoomRange, onZoom, onZoomPreview,
       onSplit: vi.fn(), onDelete: vi.fn(), onTrim: vi.fn(), onAddVisualTrack: vi.fn(), onReorderVisualTrack: vi.fn(),
     };
     const view = render(<Timeline {...props} />);
-    expect(screen.getByTestId("zoom-start-c").style.left).toBe("20%");
-    expect(screen.queryByTestId("zoom-end-c")).toBeNull();
+    const start = screen.getByRole("button", { name: "Zoom range 1 start" });
+    expect(start.style.left).toBe("20%");
+    expect(screen.queryByRole("button", { name: "Zoom range 1 end" })).toBeNull();
     expect(screen.getByTestId("zoom-markers-c").getAttribute("aria-label")).toBe("Zoom 100% → 150%");
-    view.rerender(<Timeline {...props} zoomDraft={{ clipId: "c", zoom: { version: 1, startPercent: 10, endPercent: 60, startScale: 1, endScale: 2 } }} />);
-    expect(screen.getByTestId("zoom-start-c").style.left).toBe("10%");
-    expect(screen.getByTestId("zoom-end-c").style.left).toBe("60%");
-    view.rerender(<Timeline {...props} zoomDraft={{ clipId: "c", zoom: null }} />);
+    fireEvent.click(start);
+    expect(onSelectZoomRange).toHaveBeenLastCalledWith("c", range.id);
+    view.rerender(<Timeline {...props} zoomDraft={{ clipId: "c", zoomRanges: [{ ...range, startPercent: 10, endPercent: 60, endScale: 2 }] }} />);
+    expect(screen.getByRole("button", { name: "Zoom range 1 start" }).style.left).toBe("10%");
+    expect(screen.getByRole("button", { name: "Zoom range 1 end" }).style.left).toBe("60%");
+    view.rerender(<Timeline {...props} zoomDraft={{ clipId: "c", zoomRanges: null }} />);
     expect(screen.queryByTestId("zoom-markers-c")).toBeNull();
+    view.rerender(<Timeline {...props} />);
+    const handle = screen.getByRole("button", { name: "Zoom range 1 start" });
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    fireEvent(handle, pointerEvent("pointerdown", { pointerId: 22, clientX: 196 }));
+    fireEvent(content, pointerEvent("pointermove", { pointerId: 22, clientX: 200 }));
+    fireEvent(content, pointerEvent("pointerup", { pointerId: 22, clientX: 200 }));
+    expect(onZoomPreview).toHaveBeenLastCalledWith("c", [expect.objectContaining({ startPercent: expect.any(Number) })]);
+    expect(onZoom).toHaveBeenLastCalledWith("c", [expect.objectContaining({ id: range.id })]);
+    onSelect.mockClear();
     const lane = view.container.querySelector<HTMLElement>('[data-track-id="overlay"]')!;
     fireEvent(lane, pointerEvent("pointerdown", { pointerId: 21, clientX: 400, clientY: 100 }));
     expect(onSelect).not.toHaveBeenCalled();

@@ -6,9 +6,10 @@ export function fitToCanvasTransform(clip: Clip): Transform {
 }
 
 /** Converts displayed geometry back to saved appearance without baking in the current animation. */
-export function canvasTransformToBase(clip: Clip, frame: number, displayed: Transform): Transform | null {
+export function canvasTransformToBase(clip: Clip, frame: number, displayed: Transform,
+  focusGeometry?: { width: number; height: number }): Transform | null {
   const at = (base: Transform) => animatedTransform(clip.animations, clipDuration(clip),
-    frame - clip.timelineStart, base, clip.zoom);
+    frame - clip.timelineStart, base, clip.zoomRanges, focusGeometry);
   const unit = at(NORMAL_TRANSFORM);
   const scale = displayed.scale / unit.scale;
   const origin = at({ ...NORMAL_TRANSFORM, x: 0, y: 0, scale });
