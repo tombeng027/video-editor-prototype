@@ -377,7 +377,7 @@ and export eligibility are not replaced by this preview-specific gate.
 | Preview code | Cause and next action |
 |---|---|
 | `PREVIEW_OFFLINE` | Original unavailable; reconnect/refresh or Relink in Assets. |
-| `PREVIEW_READY_TIMEOUT` | No decoded initial video frame within five seconds; explicit retry, then Play, or optional optimization for original video. Not proof of corruption. |
+| `PREVIEW_READY_TIMEOUT` | Video or audio readiness or playback start exceeded five seconds; explicit retry, then Play, or optional optimization for original video. Not proof of corruption. |
 | `PREVIEW_PLAY_BLOCKED` | Player rejected playback permission; retry, then use an explicit Play gesture. |
 | `PREVIEW_UNSUPPORTED` | Player reported unsupported media; optimize original video, or check a compatible source for audio/already optimized video. |
 | `PREVIEW_NETWORK_FAILED` | Browser media error 2; check engine/file access and refresh. |

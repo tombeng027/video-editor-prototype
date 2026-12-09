@@ -40,6 +40,9 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .development-inbox { padding: 4px 12px; max-height: 200px; overflow: auto; }
 .development-inbox summary { cursor: pointer; color: var(--muted); }
 .development-inbox textarea { display: block; width: 100%; }
+.preview-experiments { padding: 4px 12px; }
+.preview-experiments summary { cursor: pointer; color: var(--muted); }
+.preview-experiments label { display: block; }
 .upper { flex: 1; display: grid; min-height: 120px; overflow-x: auto; }
 .pane { background: var(--pane); padding: 10px 12px; overflow: auto; min-width: 0; min-height: 0; }
 .canvas-aspect { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }

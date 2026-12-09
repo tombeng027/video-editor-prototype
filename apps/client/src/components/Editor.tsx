@@ -15,7 +15,7 @@ import {
   copyTimelineClip, planPasteClip, type CopiedClip, type LayerAction, type Plan,
 } from "../timelineOps.js";
 import { resolveShortcut } from "../shortcuts.js";
-import { Preview } from "./Preview.js";
+import { Preview, PreviewExperiments } from "./Preview.js";
 import { Timeline } from "./Timeline.js";
 import { useProxyStatus } from "../useProxyStatus.js";
 import { AssetsPane } from "./AssetsPane.js";
@@ -109,6 +109,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     if (owner === previewJobGeneration.current) await refreshProject();
   }, [config, folder, proxyStatus.refresh, refreshProject]);
   const clock = useMemo(() => new PlayheadClock(), []);
+  const [experimentalEndFrame, setExperimentalEndFrame] = useState(false);
+  const [conservativeEndFrame, setConservativeEndFrame] = useState(false);
+  const [experimentalSegments, setExperimentalSegments] = useState(false);
+  const [previewTimings, setPreviewTimings] = useState(false);
+  const previewExperiments = { endFrame: experimentalEndFrame, conservativeEndFrame, segments: experimentalSegments, timings: previewTimings };
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [selectedZoomRangeId, setSelectedZoomRangeId] = useState<string | null>(null);
   const [focusEditRangeId, setFocusEditRangeId] = useState<string | null>(null);
@@ -787,6 +792,9 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       {inboxError && <p role="alert" className="error">{inboxError}</p>}
       {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
       {developerTools.enabled && <UnknownErrorInbox config={config} />}
+      {developerTools.enabled && <PreviewExperiments clock={clock} folder={folder} experiments={previewExperiments}
+        onEndFrameChange={setExperimentalEndFrame} onConservativeEndFrameChange={setConservativeEndFrame}
+        onSegmentsChange={setExperimentalSegments} onTimingsChange={setPreviewTimings} />}
       {proxyStatus.error && (
         <div>
           <RecoveryErrorNotice config={config} problem={proxyStatus.problem ??
@@ -871,7 +879,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
               </select>
               <span>{project.settings.width} x {project.settings.height}</span>
             </label>
-            <Preview config={config} project={previewProject} clock={clock} proxyStates={proxyStates} offline={offline}
+            <Preview config={config} project={previewProject} folder={folder} clock={clock} experiments={previewExperiments} proxyStates={proxyStates} offline={offline}
               textControls={{ selectedClipId, onSelect: selectClip, disabled: commandLocked || !importEnabled || Boolean(textDraft),
                 onEditingChange: setCanvasTextEditing,
                 onCommit: (clip) => {

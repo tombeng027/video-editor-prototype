@@ -107,11 +107,11 @@ single successful smoke export. Revisit only if it recurs with enough occurrence
 build and diagnostic evidence to support a valid root-cause investigation. This
 defers that task, not the broader K24/K26 status.
 
-**Feature update (2026-12-02):** multi-zoom ranges are implemented locally on
-`feature/multi-zoom-ranges`. The owner reports the UI looks good and has been
+**Feature update (2026-12-02):** multi-zoom ranges were implemented on
+`feature/multi-zoom-ranges` and merged into `main` as PR #3 (`a1b96a1`).
+The owner reports the UI looks good and has been
 tested enough for this pass; this is positive basic acceptance, not confirmation
 of every edge case in the [manual checklist](./13-run-and-manual-testing.md#zoom-range-acceptance).
-The branch remains uncommitted and unpublished.
 
 ## M1 - Foundation
 - pnpm monorepo with `apps/desktop` (Electron), `apps/client`, `apps/engine`, `apps/vision` (stub), `packages/schema`, `packages/timeline-core`.
@@ -171,9 +171,478 @@ Demo-media progress: still-image import/insertion/preview, visual clip movement 
 3. If measurements require it, separately design demand-driven playable segments for unsupported/slow sources.
 4. Tune preview profiles, encoding/hardware paths and background resource budgets using measured evidence, preserving original-source export.
 
-Phases 1-2 now provide original/silent-video range playback, independent original thumbnails, a five-second initial decoded-frame deadline, project-guarded prepare/cancel/retry, cancellation settlement, existing-cache reuse and paused-only proxy adoption. Import/open/relink no longer queue conversions. Profile/format-version cache invalidation, automatic performance detection, segments, selectable quality/hardware tuning and broad latency certification remain deferred.
+Settings direction:
 
-See [Preview and Export: fast time-to-edit](./05-preview-and-export.md#approved-next-priority-fast-time-to-edit) for implementation boundaries, proposed latency targets, acceptance coverage and interruption risks. These remain targets, not verified long-video performance claims. The owner closed the project before implementation; do not reopen or encode their long source as an automated test.
+- The preview experiment switches are in a collapsed, development-only
+  **Development experiments** panel outside the Preview pane, shown by the
+  **Show developer tools** preference in Help. Hiding the panel leaves enabled
+  experiments active; switches default off and reset on reload. Production
+  gates and playback fallback remain. The owner reported the visibility check
+  looked good.
+- Consider a user-facing Settings menu for validated preview quality and
+  per-device resource limits after measuring performance and resource costs.
+  Do not expose the current experimental switches or temporary limits as
+  production-ready settings. Preview settings must not reduce export quality.
+- The owner prefers user-selectable preview performance profiles to a permanent
+  one-size-fits-all preparation limit, with a future machine-based suggestion.
+  The preliminary [profile design](./05-preview-and-export.md#proposed-preview-performance-profiles)
+  keeps the suggestion advisory and the resource choices subject to validation.
+
+  On 2026-12-09 the owner clarified the intended default: prioritize smooth,
+  seamless-looking editing playback even at higher resource cost. Performance
+  is now the proposed default; Balanced is the user-selectable lower-resource
+  alternative. This supersedes the earlier conservative-default proposal, not
+  the need for measured safety bounds, buffering correctness and production
+  validation. It does not enable experiments in release builds or implement
+  settings. The owner also reported paused transition starts were much better
+  after bounded paused preparation; broader acceptance remains open.
+
+A single exploratory resource comparison on the isolated dense-cut project
+started at 14:01 (about 14 seconds) with each setting combination. Approximately
+40 seconds were sampled per pass on a 12-logical-processor machine, first with
+both experiments off, then with both on. Sampled editor/engine/child-process
+CPU peaked at about 165% versus 375% of one logical processor (about 14% versus
+31% of total logical-processor capacity). Summed process working sets peaked at
+about 1,257 MiB versus 1,748 MiB; shared pages can be counted more than once.
+The experimental pass included preparation after seeking; one FFmpeg process
+was observed at a time, and temporary segment-directory files reached 3.30 MiB
+in the samples. No segment directory was present before that pass.
+These are roughly one-second snapshots, not exact peaks or total resource use;
+short-lived processes and files can be missed. Process I/O includes non-disk
+transfers, so physical disk activity was not measured. Preparation time, GPU
+load and frame/audio accuracy were not established. The runs used different
+timeline zoom and warm-cache conditions and are not a controlled benchmark;
+more representative measurement is needed before setting resource budgets.
+
+Phases 1-2 now provide original/silent-video range playback, independent original thumbnails, a five-second media readiness and playback-start deadline, project-guarded prepare/cancel/retry, cancellation settlement, existing-cache reuse and paused-only proxy adoption. Import/open/relink no longer queue conversions. The local buffering change holds the playhead for active media readiness/start, with focused synthetic coverage. On 2026-12-03 the owner reported a better gap transition, synchronized overlapping audio, working pause/seek, no reload at an unchanged source-contiguous split and good export from the open test project using the November 4 recording. Gaps and cuts that skip source material still loaded in that test. A subsequent local change preloads one upcoming video, but the owner still observed loading at a gap after starting more than five seconds ahead. Local diagnostics identified an outgoing final-frame seek as a source of delay in the observed runs. A temporary, development-only, default-off final-frame preparation experiment has focused and synthetic browser coverage; the later single-cut owner comparison is recorded below. Broad real-media latency, audio synchronization and acceptance remain unverified. Frame-exact behavior, profile/format-version cache invalidation, automatic performance detection, production segments, selectable quality/hardware tuning and broad latency certification remain deferred.
+
+On an isolated copy using a completed 540p proxy, the owner reported greatly
+improved, seamless-looking transitions. Preparing the full recording on this
+machine took 25 minutes 31 seconds and 978 MiB; the experiment-toggle state
+and proxy audio synchronization were not separately confirmed. This observation
+does not establish frame accuracy or long-video acceptance.
+
+On 2026-12-07 an isolated project referenced the owner's approximately 81-minute,
+3440x1440, 60 fps recording with both experiments off and no proxy. The import
+success state appeared in the post-picker action observation after about 1.4
+seconds; the original then appeared in Preview after placement. Two paused seeks
+to approximately 40 and 75 minutes showed changed pictures in post-action
+captures returned after about 1.3 seconds each. These elapsed times include
+desktop-control and observation overhead, are not precise latency measurements,
+and do not establish the one-second seek target, source-frame accuracy or cold
+cache performance. The owner played the single uncut clip for over a minute at
+each position and reported smooth video without visible glitches. This test had
+no clip transitions; the owner also reported clear audio matching visible
+events. This subjective check does not measure audio synchronization or complete
+representative long-video acceptance.
+
+An isolated synthetic reference project now abuts source frames 0-149 and
+300-599 at timeline frame 150, with linked audio. With both experiments off
+and then on, a paused step back from 00:00:05:00 displayed frame 148 at
+00:00:04:29 instead of the expected frame 149; at 00:00:05:00 the image showed
+frame 300. An isolated offscreen Electron test of the same original reproduced
+the mismatch: seeking to 149/30 seconds reported 4.966666 seconds and decoded
+the same image as the interior of frame 148, while seeking one microsecond later
+decoded the same image as the interior of frame 149. This explains the observed
+original-media discrepancy, but does not establish a general fix across media
+formats or rates. Playback advanced across the cut in both configurations.
+The owner's visual impression was acceptable for general use; audible sync and
+frame-exact continuous presentation remain unverified. The displayed
+"Fallback: original" names the available fallback and does not report the
+active player's source, so segment adoption was not established.
+
+A focused offscreen Electron seek experiment compared decoded images against
+interior points of FFprobe-identified presentation intervals. Across 124 sampled
+positions in synthetic 25, 30, 24000/1001 and 60 fps originals, two mixed-rate
+combinations, one dropped-frame VFR example and a nonzero-offset 30 fps segment,
+a one-microsecond forward adjustment matched the interval reference at every
+sampled position. This is not a general guarantee: at a deliberately chosen
+point half a microsecond before a source-frame boundary, that adjustment crossed
+the boundary and selected the next frame. Half a project frame also crossed
+source-frame boundaries in the mixed-rate examples. Do not apply either offset
+universally; investigate a source-timestamp-aware paused-seek approach before
+changing preview behavior. The experiment did not test audio, continuous
+playback, segment-to-original equivalence, real recordings or broad VFR cases.
+
+A further paused, offscreen Electron probe on the original reference found that
+`requestVideoFrameCallback` reported media time 4.933333 for the image decoded
+at the 149/30 boundary, matching frame 148; an interior seek reported 4.966667
+and matched frame 149. This callback identifies the observed frame in this
+fixture, not the next frame's interval or a universal timestamp mapping. A
+short FFprobe interval requested at 4.966666 seconds instead returned frames
+starting at the previous keyframe (0 seconds) and stopped at 0.166667 seconds,
+well before the target. Project assets currently retain average frame rate but
+not individual presentation timestamps or stream start time. A bounded next
+investigation should validate timestamp origins and source/proxy/segment
+mappings before designing any indexed or on-demand paused-seek correction.
+No preview behavior was changed.
+
+The synthetic 149-to-300 cut was also exported using the saved reference
+project, the current render-plan and FFmpeg argument builders, and default
+export settings. Comparing the decoded frame-number region against nearby
+source frames found output frames 147-153 matched source frames 147, 148, 149,
+300, 301, 302 and 303 respectively. This confirms the intended cut in this one
+render-pipeline check despite the paused-preview discrepancy. It does not
+establish audio sync, desktop export UI behavior, continuous preview accuracy
+or frame-accurate export across other media and frame rates.
+
+**Owner decision (2026-12-07):** defer the paused-preview frame discrepancy as
+a non-blocker for current development. Revisit it if misleading cuts affect
+the owner's workflow or frame-accurate preview becomes a product requirement,
+and before making frame-accuracy claims. The existing evidence and limitations
+above remain open; this decision does not certify export, audio sync, other
+formats or overall release readiness.
+
+On 2026-12-07 a synthetic nonzero-offset segment-encoding check matched frame
+luminance and audio pulse timing for two adjacent segments; playback across the
+join and real media remain untested. The proxy argument builder now supports
+validated segment ranges, with real-FFmpeg regressions; two generated segments
+also played sequentially in a separate muted browser test. The default-off
+development editor now prepares and plays eligible nearby short clip groups
+through project-scoped engine routes and a temporary cache. A synthetic browser
+run crossed three adjacent cuts with unmuted segment players and no media error;
+audible sync, seamless presentation, frame accuracy and owner acceptance were
+not established. Groups longer than ten source seconds use the existing
+fallback; production segments and configurable budgets remain deferred.
+
+On the isolated comparison copy without a full-file proxy, the owner reported
+that short-segment preview improved dense-cut playback, but the first transition
+after a long clip still paused. Replaying with segments off was worse; enabling
+both short segments and final-frame preparation appeared smooth, with audio in
+sync and no visible glitches. This was not a controlled cold-cache comparison,
+so it does not identify the cause of the initial pause or establish general
+seamless playback.
+
+A targeted trace at the owner's confirmed 17.3-second cut used the isolated
+copy with short segments enabled and no full-file proxy. With final-frame
+preparation off, the incoming segment was ready before playback, but the
+outgoing original's final-frame seek held video readiness for about 405 ms.
+On one subsequent rewind with final-frame preparation on, the prepared outgoing
+frame was selected and no outgoing seek wait was recorded at that hold. These
+are individual warm-run observations, not a cold-cache benchmark or proof of
+frame-exact rendering or general seamless playback. Temporary instrumentation
+was removed.
+
+**Final-frame production-readiness review (2026-12-07, before the comparison
+below):** keep the experiment
+development-only for now. It verifies source/target readiness before use, keeps
+the normal seek/buffering fallback, and releases superseded prepared players;
+focused mocked-media tests exercise failure, stale mappings and cleanup. The
+prepared player is muted. Preparation failures currently emit a console warning
+and fall back rather than producing a user-facing notice. The switch also
+changes upcoming-player preparation and nearby retention, so it is not an
+isolated final-frame-only change. The earlier resource comparison enabled both
+experiments and cannot attribute cost to this one; the owner's positive cut
+feedback likewise used both. Before considering a production default, compare
+the final-frame switch alone against the existing path on the same real cut,
+check the fallback and picture/audio behavior, and measure its incremental
+resource cost. Keep precise paused-frame accuracy separately deferred and avoid
+claiming a device-independent budget or seamless playback.
+
+On 2026-12-07, one exploratory resource pass per mode used the same isolated
+dense-cut project and started at 00:00:14:01, with short segments off and the
+original source. Sampling began shortly before playback and continued for about
+31 seconds per pass. The sampled editor process-tree CPU peaked at about 170%
+of one logical processor with final-frame preparation off and 163% with it on;
+summed working sets peaked at about 1,361 MiB and 1,512 MiB respectively.
+Samples were about 1.25 seconds apart and may miss short-lived peaks or process
+CPU; shared working-set pages can be counted more than once. The on pass
+followed the off pass without restarting, so cache and retained-memory state
+were not controlled. These observations are not an incremental memory budget or
+a reliable CPU benchmark. Playback advanced beyond the 17.3-second cut in both
+passes, but screenshots and playhead observations do not establish continuous
+picture quality, audio synchronization, final-frame selection or fallback.
+In a separate manual comparison of the cut with short segments off, the owner
+reported a noticeable pause with final-frame preparation off and playback that
+appeared seamless with it on. The owner also reported that audio paused with
+the video in the off pass and played smoothly through that point in the on
+pass. This is subjective feedback on this cut, not proof of precise audio
+synchronization, frame-exact presentation or general seamless playback.
+Fallback failure coverage remains the earlier mocked-media evidence.
+
+**Proposed production path (2026-12-07):** first separate final-frame
+preparation from the experiment's expanded upcoming preloading and nearby
+retention. Preserve the existing normal path's single upcoming player during
+playback, and initially allow at most one additional muted final-frame player
+for an eligible active layer near its end. Do not retain past players or
+prepare upcoming groups' final frames in this first production candidate.
+Select the earliest eligible active ending deterministically; other layers
+continue through the normal hold and buffering path. Reuse the existing
+source, target, readiness and seek checks, cleanup and local failure warning;
+never let speculative preparation bypass the active-media error or timeout
+path. Keep the short-segment experiment independent and development-only.
+
+The proposed two extra video elements are a concurrency ceiling, not a byte,
+decoder or device budget. Disabling paused prewarming and nearby retention may
+reduce the benefit seen in the experiment, so do not assume the previous
+manual result transfers to this narrower candidate. Before enabling it in
+production, add focused regressions for allocation and cleanup, contention,
+source/mapping changes, incomplete/failed preparation and the existing
+buffering fallback; compare picture and audio around the same real cut with
+the candidate off and on, and sample resource use under comparable conditions.
+If benefit, resource cost or fallback behavior is not acceptable, retain the
+development gate rather than treating this proposal as release approval.
+
+**Conservative candidate (2026-12-07):** implemented locally behind a separate
+default-off development control. It cannot be combined with either existing
+experiment, so the normal single upcoming preloader remains unchanged and
+there is no nearby retention or paused prewarming. During playback it prepares
+at most one eligible active group's final frame; ties use track order and IDs.
+It reuses the experimental readiness checks and normal fallback. It is not a
+production profile or a recommendation for any device. Focused preview-boundary
+and control tests passed (82 tests); client typecheck, affected-file lint and
+production client build passed. The production build reported its
+existing large-chunk advisory.
+
+On 2026-12-09, following the same-cut off/on comparison instructions, the owner
+reported seamless-looking playback with the conservative candidate enabled,
+compared with a noticeable transition pause when disabled. This supports the
+candidate on this cut only. The owner separately confirmed uninterrupted audio
+that matched the picture in the enabled pass; this is subjective listening
+acceptance, not precise synchronization measurement. Controlled resource validation, broader
+media acceptance and frame accuracy remain outstanding. Keep the development
+gate; this observation does not establish a production default or device budget.
+
+**Conservative resource observation (2026-12-09):** one off pass followed by one
+on pass sampled the same running editor process tree for about 31 seconds each.
+Both other experiments were off. The owner positioned the baseline paused near
+14 seconds; the on pass started at 00:00:14:03. Sampling began shortly before
+Play and the transport was observed beyond the comparison cut in both passes.
+There were 20 interval samples per pass, approximately 1.5 seconds apart including
+collection overhead. Summed process working sets peaked at about 1,192 MiB off
+and 1,247 MiB on. Coarse sampled CPU peaks were about 203% and 201% of one logical
+processor, respectively; this is not evidence of a CPU improvement. No GPU,
+decoder or I/O cost was measured. Initial UI automation did not change controls;
+the owner prepared the baseline before sampling, after which transport control
+worked. No project edits or restart were performed.
+
+The on pass followed the off pass without a restart or controlled cache reset,
+and wall-clock sampling was not precisely aligned to playback. The approximately
+55 MiB peak difference cannot be attributed solely to the candidate: caches,
+allocation/collection and shared working-set pages affect it, and shared pages
+can be counted more than once. Sampling can miss transient peaks. These are
+exploratory observations, not a byte budget, controlled benchmark or acceptance
+threshold. Controlled resource validation remains open; do not infer savings
+against the older expanded-experiment run under different conditions. The editor
+was left paused with the conservative candidate enabled and other experiments off.
+
+**Conservative regression follow-up (2026-12-09):** the existing mocked-media
+gap/start barrier, pause during loading with independent audio, seeking away
+from a loading clip, and source-contiguous split clock tests now run with the
+candidate both off and on. All eight selected cases and affected-test lint
+passed. This verifies coordination under synthetic media events, not native
+picture/audio smoothness; candidate-specific manual gap, pause/seek and
+contiguous-split acceptance remains separate. No runtime code or open-project
+timeline was changed for this follow-up.
+
+The owner then reported correct resumption across a gap and no unnecessary
+interruption at the tested unchanged contiguous split with the candidate on.
+For pause/seek, the owner instead observed that starting immediately before a
+transition still invokes loading/buffering even after waiting while paused.
+This is consistent with the candidate's deliberate lack of paused preparation;
+it does not establish a new regression or confirm the separate stay-paused
+intent check. Paused transition-start responsiveness remains a known limitation
+to consider in future profiles, not evidence that waiting paused prewarms media.
+
+**Bounded paused preparation (2026-12-09, supersedes the initial candidate's
+playing-only policy):** the owner approved addressing paused transition starts.
+The development candidate now prepares while paused within five timeline
+seconds: at most one upcoming player and one eligible active final-frame player.
+There is still no outgoing retention or upcoming final-frame preparation.
+Paused preparation does not play media or display the prepared final frame;
+the existing readiness checks and buffering fallback remain. Seeking away or
+disabling the candidate releases or updates speculative players. Existing
+mocked-media regressions plus a StrictMode paused-prepare/use/seek-away case
+passed: 87 selected preview-boundary/control tests. Client typecheck, affected
+lint and production client build passed (existing large-chunk advisory).
+An old assertion that no video element exists in a paused gap now instead
+checks no visible video and at most one speculative upcoming player.
+
+Help and manual guidance reflect the change. The owner reported paused starts
+were much better after this update, not that every transition was seamless.
+The earlier resource samples concern the playing-only version and do not
+validate this new paused policy. Profiles,
+export behavior, project persistence and release availability are unchanged.
+
+**Expanded preparation comparison (2026-12-09):** following instructions to
+disable the conservative candidate, enable expanded final-frame preparation
+and leave short segments off, the owner reported picture or audio pauses/glitches
+in all three checks: paused start near the cut, two nearby rewind/replay passes
+and the following dense cuts. The owner rated it about the same as the
+conservative candidate. Exact symptoms, locations and durations were not yet
+isolated; this does not demonstrate a regression or identify the cause. More
+players/retention have not shown a clear benefit in this pass. Do not promote
+the expanded experiment to the default Performance profile on this evidence.
+
+The owner clarified that picture and audio stop together and resume together,
+with a Loading message. Loading occurs on most playhead moves, with variable
+duration, rather than only at a particular cut. This points the next bounded
+investigation toward seek-to-ready responsiveness; it does not establish a
+specific decoder/cache fault. Coordinated buffering is preserving alignment,
+but frequent visible seek waits remain a usability gap. No further replay,
+resource pass or runtime change was performed for this clarification.
+
+**Focused seek-path investigation (2026-12-09):** the owner confirmed noticeable
+waits after individual paused clicks, while scrubbing and after Play at a new
+position. Static tracing found:
+
+- Timeline pointer-down and every scrub pointer-move call `clock.seek`
+  immediately; no application-level coalescing of scrub destinations exists.
+- Active visual slots try to reuse the current track's player, while source
+  assignment is guarded by source identity. Ordinary same-source seeks do not
+  intentionally reopen the source on every move. Crossing gaps, unavailable
+  layers, changing sources and experimental slot promotion can have different
+  lifecycles; this is not a no-remount guarantee.
+- Paused positioning uses half-project-frame seek tolerance; moving to another
+  frame can assign `currentTime` even with the same player/source. Active
+  seeking or insufficient readiness invokes the shared readiness hold. Starting
+  playback also waits for media play promises, with coordinated audio holds.
+- Speculative players target upcoming clip starts and final frames, not a
+  general decoded-frame cache around arbitrary seek destinations. The media
+  routes support byte ranges but send `Cache-Control: no-store`; this alone
+  does not measure browser media buffering, disk caching or decode latency and
+  is not evidence that changing HTTP caching would fix the waits.
+
+Five existing focused source-reuse/readiness/start regressions passed. These
+mocked-media tests do not measure the owner's seek latency. No runtime source
+change, app restart, resource sampling or repeated manual comparison was made.
+The time split between source access, seek/decode readiness and playback start
+remains unmeasured; scrub request churn alone cannot explain individual clicks.
+The next recommended bounded evidence is a local development-only timing trace
+of one paused seek and its Play, without recording paths or footage, before
+choosing a cache, proxy or scheduling change. Do not mask Loading or weaken
+readiness/synchronization checks to claim improved responsiveness.
+
+**Opt-in preview timing trace (2026-12-09):** implemented behind the existing
+development-tools/experiments surface, default off and unavailable in releases.
+Each active video/audio player displays only its latest seek-event,
+readiness-wait and play-promise duration/outcome. Phases can overlap, pending or
+cancelled samples are explicit, and disabling clears values. No paths, source
+positions or footage are collected by the trace, and nothing is logged, saved
+or uploaded. Hiding developer tools leaves an enabled trace active, consistent
+with experiment visibility semantics. Help and manual guidance explain these
+limits. Focused automation passed 89 selected preview-boundary/control cases,
+including deterministic timings, cancellation/stale play completion, visibility
+and release gating. Client typecheck, affected-file lint, production client
+build and whitespace checks passed; existing large-chunk advisory remains.
+
+A single native sample in the isolated comparison project used original media
+with all playback experiments off after development reload. First positioned
+paused at 00:00:04:07 to mount the video, then enabled tracing and sought to
+00:00:08:09 within the same video clip. The video displayed seek 339 ms and
+readiness 346 ms; the independently active audio displayed seek 16 ms and
+readiness 26 ms. After readiness settled, one Play produced 10 ms startup
+samples for both video and audio. These are overlapping media-event intervals,
+not additive, isolated decode or click-to-picture measurements. The sample
+points toward video seek/readiness rather than the subsequent play promise
+as the larger measured interval at this position; it does not separate source
+I/O, decoder work, browser scheduling or competing workload effects, establish
+all-seek behavior, or prove that a particular cache/proxy change will fix it.
+No project edits, restart, new proxies or resource benchmark were performed.
+The editor was left paused at 00:00:15:01 with all experiments and tracing off.
+
+**Existing-proxy seek comparison (2026-12-09):** after owner approval, the
+development editor was launched and the earlier isolated full-proxy project
+opened. With all playback experiments off, the existing 540p proxy was
+available and Preview indicated Optimized preview. After mounting paused at
+00:00:04:09, tracing was enabled and one seek to 00:00:08:09 was made within
+the first clip. Video seek/readiness were 23/53 ms; independent audio
+seek/readiness were 8/45 ms. One subsequent Play reported 54 ms startup for
+each player. The editor was left paused at 00:00:15:10 with tracing and all
+experiments off. No encoding or project timeline edit was performed.
+
+The earlier original sample measured video seek/readiness at 339/346 ms, from
+00:00:04:07 to the same destination. The proxy result is encouraging, but these
+single samples followed different app launches and may have different cache,
+background-load and scheduling conditions; the phases overlap and are not
+decode-only or end-to-end measurements. This does not isolate resolution from
+codec or keyframe spacing, establish typical or worst-case performance, or
+verify frame accuracy or audio presentation. The full proxy previously took
+25 minutes 31 seconds and 978 MiB to prepare, so this evidence does not make
+full-file conversion a suitable prerequisite for editing long videos.
+
+**Long-clip window investigation (2026-12-09):** documented a proposed
+development-only, paused-seek-first approach in
+[Preview and Export](./05-preview-and-export.md#long-clip-paused-seek-experiment).
+It requires explicit in-range checks and source fallback; the current
+whole-group mapping and duration clamp cannot safely support partial windows
+by merely removing the ten-second eligibility limit. Switching back to the
+existing source before playback preserves the existing readiness barriers
+while deferring seamless adjacent-window playback to a separate design.
+
+One five-second 540p/60 fps segment from the comparison recording took
+1,526 ms to encode and occupied 1,209,283 bytes. One recorded warm seek in an
+isolated offscreen Chromium player took 5.5 ms from seeking to seeked; an
+earlier probe produced no captured result. This is not an editor, scheduler,
+source-frame, audio or cold-cache acceptance test. The segment and probe files
+were removed. No runtime code, project timeline or experiment setting changed.
+
+**Paused long-window experiment (2026-12-09):** the existing development-only,
+default-off short-segment control now also requests a frame-aligned window for
+the current paused position in a long source-contiguous group. A window is
+selected only for an in-range paused seek; unavailable, stale or truncated
+windows use the existing source. On Play, a long window is replaced with the
+original/full proxy and the coordinated readiness hold remains active while
+the fallback loads. The **Paused segment source** indicator identifies the
+selected source after loading; it does not certify the displayed frame.
+Short-group segment playback, release gates, export and project data are
+unchanged. Continuous playback across long windows is not implemented.
+
+The focused preview-boundary, segment and control selection passed 101 tests;
+one additional source-replacement regression passed separately. Client
+typecheck, affected-file lint and production client build passed; the existing
+large-chunk advisory remains. These use mocked browser media. Owner desktop
+acceptance, actual frame and audio validation, preparation latency and resource
+cost for this integrated long-window path remain open. No engine change or
+app restart was needed for this slice; development frontend reload can reset
+session experiment switches. One desktop automation attempt to position the
+playhead did not move it; no repeated action or native acceptance was claimed.
+The owner subsequently reported that the experiment "works awesome." The
+specific positions, visible-frame accuracy, audio synchronization and resource
+cost were not separately confirmed, so broader acceptance remains open.
+
+**Reference-frame comparison (2026-12-09):** in an isolated 30 fps project
+with the untrimmed numbered reference clip at timeline zero and no proxy, the
+original source displayed frame 210 at `00:00:07:00` and frame 208 after stepping
+back to `00:00:06:29` (expected 209). With short-segment preview enabled and
+**Paused segment source** visible, those positions likewise displayed frames
+210 and 208 respectively. This is a two-position observation, not proof of
+general frame accuracy or of the discrepancy's cause; a similar original-source
+discrepancy was already documented above. The owner reported that beeps and
+flashes lined up when listening around 7-10 seconds. This is subjective feedback,
+not a measured synchronization test. Long-window playback switches back to the
+original or full proxy, so listening during Play does not validate segment audio
+playback.
+The experimental status text now distinguishes paused windows from fallback
+playback for longer groups.
+
+Earlier, the owner reported the experiment looked better but an adjacent cut still
+paused. In one diagnostic run, incoming preloading was ready ahead of the cut,
+but the outgoing prepared frame was not used and its fallback seek waited about
+440 ms. A focused StrictMode reproduction found that experimental player ref
+cleanup removed its source without restoring it on reattachment. The local
+prototype now restores preparation, with a focused regression; a follow-up
+run selected the ready outgoing frame before that cut. At that stage owner
+acceptance and audio synchronization were pending; the later single-cut
+comparison is recorded above. See the
+[preview acceptance notes](./13-run-and-manual-testing.md#playback-buffering-across-a-gap).
+
+The owner approved an additional development-only experiment for repeated
+transition review: prepare while paused and retain one outgoing layer within
+five seconds of timeline distance, with the existing buffering fallback.
+Focused mocked-media tests cover nearby rewinds, retention bounds and
+invalidation. At that stage a limited read-only transport check crossed the
+owner's adjacent cut twice but did not establish transition smoothness or
+audio synchronization; see the later single-cut comparison above.
+
+The owner next supplied a dense-cut test timeline and approved an experiment
+with a bounded preparation window. The development-only prototype now prepares
+two upcoming discontinuous groups and their nearby final frames, with up to six
+speculative video elements beyond active layers. This limit is temporary;
+measured device costs, transition smoothness and audio synchronization must
+be evaluated before designing a user-configurable per-device limit.
+
+See [Preview and Export: fast time-to-edit](./05-preview-and-export.md#approved-next-priority-fast-time-to-edit) for implementation boundaries, proposed latency targets, acceptance coverage and interruption risks. These remain targets, not verified long-video performance claims. The owner permitted read-only inspection of the supplied long video and testing in the currently open test project; no automatic encoding or source modification was approved.
 
 ### Properties before M4 (owner-approved)
 

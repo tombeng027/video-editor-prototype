@@ -15,6 +15,8 @@ import { RecentProjects } from "./recent.js";
 import { ProjectSession } from "./session.js";
 import { reportDiagnostic } from "./diagnostics.js";
 import { registerUnknownErrorRoutes } from "./unknownErrors.js";
+import { SegmentRoutes } from "./segmentRoutes.js";
+import type { SegmentRunner } from "./segmentPreview.js";
 
 function tokensMatch(expected: string, provided: unknown): boolean {
   if (typeof provided !== "string") return false;
@@ -28,7 +30,7 @@ const apiError = (code: string, message: string): ApiError => ({ error: { code, 
 export async function buildApp(
   config: EngineConfig,
   probes: Probes = defaultProbes,
-  overrides: { proxyRunner?: ProxyRunner; probe?: ProbeFn; exportRunner?: ExportRunner; probeDuration?: DurationProbe; exportFileRemover?: ExportFileRemover; offlineAssetsFinder?: typeof findOfflineAssets } = {},
+  overrides: { proxyRunner?: ProxyRunner; probe?: ProbeFn; exportRunner?: ExportRunner; probeDuration?: DurationProbe; exportFileRemover?: ExportFileRemover; offlineAssetsFinder?: typeof findOfflineAssets; segmentRunner?: SegmentRunner; enableSegmentPreview?: boolean } = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.setErrorHandler((error, request, reply) => {
@@ -82,6 +84,8 @@ export async function buildApp(
   const recent = new RecentProjects(path.join(config.dataDir, "recent.json"));
   registerUnknownErrorRoutes(app, config.dataDir, config.version);
   const session = new ProjectSession(recent);
+  const segments = (overrides.enableSegmentPreview ?? process.env.VE_EXPERIMENTAL_SEGMENTS === "1")
+    ? new SegmentRoutes(session, config.ffmpegPath, overrides.segmentRunner) : null;
   const proxies = new ProxyManager(config.ffmpegPath, overrides.proxyRunner);
   const importer = new Importer(session, proxies, config, overrides.probe);
   const exporter = new Exporter(session, config, overrides.exportRunner, overrides.probeDuration, undefined, overrides.exportFileRemover);
@@ -90,21 +94,22 @@ export async function buildApp(
     onOpened: async () => {
       proxies.reset();
       exporter.reset();
-      await Promise.all([proxies.idle(), exporter.settled()]);
+      await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);
       await importer.reconcileProxies();
     },
     onClosed: async () => {
       proxies.reset();
       exporter.reset();
-      await Promise.all([proxies.idle(), exporter.settled()]);
+      await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);
     },
   }, config.projectsDir);
   registerMediaRoutes(app, session, importer, proxies);
+  segments?.register(app);
   registerExportRoutes(app, session, exporter, overrides.offlineAssetsFinder);
   app.addHook("onClose", async () => {
     proxies.reset();
     exporter.reset();
-    await Promise.all([proxies.idle(), exporter.settled()]);
+    await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);
   });
 
   return app;
