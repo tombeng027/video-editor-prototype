@@ -14,6 +14,11 @@ This is a human/assistant workflow, not an automated enforcement mechanism.
   [QA/fix readiness](./17-qa-and-fix-readiness.md) only for the affected area.
 - [ ] Confirm the next bounded outcome, acceptance criteria and deferred work.
   Distinguish implemented features from planned work and manual acceptance.
+- [ ] When planning, implementing or reviewing a feature, identify its relevant
+  existing controls, preferences, Help, release gates and planned settings.
+  Reuse and integrate relevant surfaces rather than adding a parallel control;
+  flag missing integration, intentional exceptions or deferred work in the
+  handoff. Keep this review focused on the changed feature.
 - [ ] Inspect the video-editor worktree before editing. Preserve existing changes;
   do not clean, commit or modify other projects without agreement.
 - [ ] Consult the [contribution workflow](../CONTRIBUTING.md#contribution-workflow)
@@ -39,6 +44,7 @@ This is a human/assistant workflow, not an automated enforcement mechanism.
 |---|---|---|
 | Plan and status | Record delivered work, remaining limitations and acceptance state; do not mark a whole milestone complete based on one slice | [Milestones](./09-milestones.md); [system status](./16-review-plan-and-system-status.md) for affected findings |
 | Technical documentation | Reflect changed schemas, commands, persistence, UI or media behavior in the relevant existing document; add a new document only for a distinct reference | [Documentation index](./README.md) |
+| Settings and feature integration | Check affected controls against existing preferences, visibility and behavior gates, state/persistence, Help and release availability; distinguish planned settings from implemented ones | [Help behavior](./19-in-app-help.md), [preview performance profile proposal](./05-preview-and-export.md#proposed-preview-performance-profiles) |
 | In-app Help | Update task instructions, actual feature availability and limitations when user-visible behavior changes; keep About/version information truthful | [helpContent.ts](../apps/client/src/helpContent.ts), [Help behavior](./19-in-app-help.md) |
 | Error definitions and recovery | Review new/changed failure paths, readable cause/impact/action, stage/outcome/operation matching and safe buttons | [Executable catalog](../packages/schema/src/errorCatalog.ts), [catalog reference](./18-error-catalog-and-recovery.md) |
 | Animation catalog | When presets change, maintain stable IDs/versions, descriptions/defaults, shared preview/export behavior, saved-project compatibility and Help's live catalog | [Shared animation catalog](../packages/schema/src/animations.ts), [timing contract](./05-preview-and-export.md#entranceexit-animation-catalog) |
@@ -48,6 +54,15 @@ This is a human/assistant workflow, not an automated enforcement mechanism.
 
 Important invariants:
 
+- The local **Show developer tools** preference controls visibility of the
+  editor's developer diagnostics and development experiments. Hiding those
+  controls does not disable enabled experiments; experiments reset on reload
+  and remain unavailable in release builds. Integrate affected new developer
+  controls with the appropriate existing gate rather than assuming a panel is
+  gated merely because it is development-only.
+- Preview performance profiles and machine-based recommendations are proposed,
+  not implemented. Consider relevant new preview optimizations in that design;
+  do not expose unvalidated experiments or imply settings exist already.
 - Help's error tab reads the executable catalog. Update that shared definition and
   its documentation/tests rather than creating a separate list of error messages.
 - Do not add a generic catalog entry solely to suppress unknown-error records.
@@ -67,6 +82,9 @@ Important invariants:
 
 - [ ] Add/update focused regressions for changed behavior, including the relevant
   failure/recovery path. Use isolated synthetic projects, never user work for faults.
+- [ ] When controls or settings change, cover their affected integration: existing
+  preference and visibility gates, behavior while hidden, persistence/reset and
+  release availability as applicable. Record any remaining manual acceptance.
 - [ ] Run the smallest related test selection, affected typechecks/lint and build
   when applicable. Documentation-only changes need no application build or tests
   unless a documentation-specific check covers them.

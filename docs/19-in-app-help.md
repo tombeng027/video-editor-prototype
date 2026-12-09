@@ -23,7 +23,8 @@ changing selection, or intentionally pausing/resuming playback.
   failed renders. Generic unexpected failures remain uncatalogued investigation
   tasks. Show developer tools is an off-by-default local visibility preference
   for maintainers/contributors. Development task reports stay in their separate
-  editor disclosure and are not a list of confirmed current bugs.
+  editor disclosure and are not a list of confirmed current bugs. Development
+  builds also show the preview experiments panel when tools are enabled.
 - **Report a problem**: a local-only manual report form and saved-report list.
   Works without the engine or developer tools; no automatic submission.
 
@@ -38,9 +39,24 @@ changing selection, or intentionally pausing/resuming playback.
    reproduction steps and expected/actual behavior, then manually paste it into
    [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues).
    Nothing is sent automatically; do not attach private media or raw logs by default.
-4. Disable Show developer tools to hide the inbox again. The preference is local
+4. Disable Show developer tools to hide the inbox and development experiments
+   panel again. Hiding does not disable active preview experiments; they reset
+   on reload and are unavailable in release builds. The preference is local
    to this browser profile, not a saved-project property. Storage failures are
    shown explicitly rather than claiming the preference was saved.
+
+Development experiments also contains an opt-in Preview timing trace for the
+latest per-player seek-event, readiness-wait and play-promise durations in
+Preview. Phases can overlap; they are not decode-only or end-to-end latency.
+Values are local in-memory numbers/outcomes, not saved reports or uploaded
+logs. Hiding developer tools leaves tracing active; disable it to clear values.
+Tracing resets off on reload and is unavailable in releases.
+
+The existing short-segment preview experiment also prepares a bounded window
+within a long video group while paused. Playback of long groups returns to the
+existing source; this does not yet prepare seamless joins between windows.
+Its temporary CPU, memory and disk cost and picture/audio accuracy remain
+unvalidated. The experiment is default-off and unavailable in releases.
 
 Normal errors, recovery controls and local recording remain active when tools
 are hidden. Recording failures remain visible. Loaded reports show a stable

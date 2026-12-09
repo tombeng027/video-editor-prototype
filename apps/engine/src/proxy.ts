@@ -23,10 +23,22 @@ export type ProxyRunner = (input: ProxyRunInput) => Promise<void>;
 
 export const PROXY_HEIGHT = 540;
 
-export function proxyArgs(job: Pick<ProxyJob, "source" | "fps" | "hasAudio">, outFile: string): string[] {
+export type ProxySegment = { startSeconds: number; durationSeconds: number };
+
+export function proxyArgs(
+  job: Pick<ProxyJob, "source" | "fps" | "hasAudio">,
+  outFile: string,
+  segment?: ProxySegment,
+): string[] {
+  if (segment && (!Number.isFinite(segment.startSeconds) || segment.startSeconds < 0 ||
+    !Number.isFinite(segment.durationSeconds) || segment.durationSeconds <= 0)) {
+    throw new RangeError("The preview segment must have a nonnegative start and positive finite duration.");
+  }
   return [
     "-y",
+    ...(segment ? ["-ss", String(segment.startSeconds)] : []),
     "-i", job.source,
+    ...(segment ? ["-t", String(segment.durationSeconds)] : []),
     "-map", "0:v:0",
     ...(job.hasAudio ? ["-map", "0:a:0"] : []),
     "-vf", `scale=-2:'min(${PROXY_HEIGHT},ih)'`,

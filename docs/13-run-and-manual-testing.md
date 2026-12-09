@@ -518,6 +518,252 @@ Use synthetic projects/media, not user work; network fault injection is a test t
 
 ### Preview boundary acceptance (K32)
 
+#### Playback buffering across a gap
+
+Use the approved test project and existing media; do not edit the source file.
+
+**Owner report (2026-12-03):** In the open test project using the November 4
+recording, the gap transition felt better and editing felt more accurate. The
+owner also reported the exported output looked good. Reducing the remaining
+loading delay was identified for improvement. The owner subsequently confirmed that
+an overlapping audio track pauses and remains synchronized across the loading
+transition. The owner also reported pause and seek working and loading pauses
+at the correct times while testing cuts. In a separate unchanged-split test,
+the owner reported no pause or reload across the join or after Undo; restoring
+source continuity after moving or trimming also avoided reloading. A gap or
+an adjacent cut that skips source material still caused reloading. Frame-exact
+behavior remains unverified.
+
+After the preload change, the owner reported that loading still appeared at a
+gap even when playback started more than five seconds beforehand. The delay
+was not measured and the preload's readiness was not observed.
+
+In a subsequent local diagnostic run on that project, the next video reached
+ready state about 164 ms after preparation began and was still ready at the
+gap entry about 4.6 seconds later. Separately, the outgoing video's forced
+last-frame seek held playback for about 204 ms before that gap. A second run
+showed a similar outgoing seek taking about 140 ms, with the video clock about
+11 ms short of the target just beforehand. These are local observations, not
+proof of decoded-frame accuracy or a general latency guarantee.
+
+One further local run sampled the browser's most recently submitted frame at
+three outgoing holds. Its reported media time differed from the intended
+target by approximately -17 ms, +17 ms and 0 ms; the project used 30 fps and
+the source reported 60 fps. `currentTime` alone therefore does not establish
+which source frame was submitted. The browser callback is not proof of what
+was actually displayed, and skipping the seek based on a time tolerance alone
+would not establish the existing last-frame guarantee.
+
+An isolated browser experiment used a short synthetic 60 fps H.264 file and
+three video elements: outgoing, prepared final frame, and prepared next clip.
+The canvas-sampled prepared final frame and next clip had the expected colors;
+60 outgoing frame callbacks reported no removed-range timestamps before the
+switch. Preparation took 27 ms, the switch to a visible prepared element
+reached two animation frames in 6 ms, and a separate forced-seek fallback took
+1 ms in that run. Those different timings are not directly comparable or a
+demonstrated improvement: this was a tiny, warm synthetic file, not the editor
+transport or a real-media benchmark. Actual compositor output, audio sync,
+stale-target/incomplete-preparation handling and resource cost remain untested.
+
+The subsequent development-only editor prototype is default-off. In a separate
+synthetic 60 fps color-video run through the actual Preview and clock, sampled
+visible frames included the expected outgoing and incoming colors and no
+removed-range color; 59 outgoing frame callbacks reported no removed-range
+timestamps. An artificially unavailable prepared player exercised the normal
+seek fallback, also without a sampled removed-range color. These checks do not
+prove compositor output, audiovisual synchronization or real-media latency.
+Mocked-media regressions cover preparation readiness, failure, stale mapping,
+source replacement, pause cleanup, crop and the single-player bound.
+A brief read-only run in the owner's project advanced across a gap with the
+experiment enabled, but did not measure the transition or establish audio sync.
+The development reload returned the app to Projects and reset in-memory Undo;
+the saved project was reopened without editing it.
+
+The owner subsequently reported an unwanted pause at an adjacent cut even with
+the experiment enabled. In one local diagnostic run across an existing adjacent
+cut, the incoming player was ready about 4.6 seconds before the outgoing hold.
+The outgoing prepared-frame path was not used, and the normal final-frame seek
+waited about 440 ms. The later boundary guard and playback-start sequence took
+about 10 ms in that observation. Why the prepared outgoing frame was unavailable
+was investigated in one further run: its target was selected, but by the hold
+the player had no preparation state. A focused React StrictMode reproduction
+confirmed that the experimental player's source is removed during ref cleanup
+and not restored when that ref is reattached. The temporary diagnostic test
+failed as expected and was removed; the earlier synthetic fixture did not use
+StrictMode. These timings are a single instrumented observation, not a general
+benchmark or proof of displayed-frame or audio accuracy.
+
+The local prototype now restores preparation on ref reattachment and waits for
+the requested seek to finish. A StrictMode regression covers the lifecycle.
+In one follow-up run at the same adjacent cut, the outgoing frame reported
+ready about 4.1 seconds ahead and was selected for the final hold; no outgoing
+seek wait was recorded there. The boundary guard and playback-start sequence
+still took about 13 ms in that observation, even though the next clip was
+prepared. Owner assessment of transition smoothness and audio sync remains
+pending; these event timings do not certify rendered frames or audible output.
+
+The development experiment now prepares the next video and outgoing final frame
+while paused near a discontinuity and retains one outgoing layer for nearby
+rewinds. Focused mocked-media regressions include StrictMode, five-second
+timeline bounds, repeated reuse, invalidation and an incomplete-preparation
+fallback. A read-only transport check in the open project crossed the adjacent
+cut, paused, rewound and crossed it again; it did not measure the transition,
+inspect player identity or verify displayed frames or audio. The project was
+left paused without timeline edits.
+
+For the dense-cut follow-up, the opt-in prototype now prepares two upcoming
+video groups and their nearby final frames, with a temporary budget of six
+speculative video elements beyond active layers. In a read-only transport
+check, the saved project advanced from about 23 seconds past its dense-cut
+sequence and was paused and returned to that area. This did not measure
+buffering, resource usage, rendered frames or audio synchronization. A
+development reload returned the app to Projects and cleared in-memory Undo;
+the saved project was reopened without timeline edits.
+
+- [ ] With the experiment enabled, play through the dense cuts from about
+  23 seconds, then pause and replay them from nearby positions. Compare with
+  the experiment disabled; check picture continuity and audio synchronization.
+  Record any pauses or resource pressure, and test gaps and contiguous splits.
+  The experimental limit is not yet a user setting.
+
+On 2026-12-03, the owner reported that playback and nearby replay looked
+acceptable, but seeking back after players were released still required loading.
+A separate local proxy feasibility check encoded ten seconds of the same HEVC
+source to the existing 540p H.264 format in 1.52 seconds (2.32 MiB). For six
+corresponding positions, separate FFmpeg software-decode processes took
+228-493 ms per original frame and 58-64 ms per proxy frame, including process
+startup; caches and media lengths differed. This is directional decoder
+evidence, not a measurement of editor transitions or full-file preparation.
+The integrated browser could not decode the original HEVC, so its proxy seek
+results are not an original-versus-proxy comparison. Audio synchronization,
+picture accuracy, resource usage and real editor behavior with the proxy remain
+unmeasured. An isolated copy of that project was subsequently prepared through
+the existing proxy job: the full recording took 25 minutes 31 seconds and
+produced a 978 MiB proxy on this machine. The original project was not modified.
+Owner approval was given to switch the editor to the copy, which clears
+session-local Undo/Redo. The owner reported a great improvement and seamless
+transitions in that playback test. The experiment-toggle state, audio sync and
+frame-exact output were not separately confirmed.
+
+On 2026-12-07, a focused FFmpeg regression checked two 1.5-second synthetic
+segments at nonzero source offsets, including invalid-range rejection, frame
+luminance and audio pulse timing. A separate muted browser test played those
+segments sequentially and sampled distinct frames. It was not the editor and
+did not establish a seamless join, audio synchronization or real-media
+behavior. A later synthetic browser run used the actual development editor and
+three adjacent one-second source-jumping clips: ready segment blobs played to
+the end with unmuted video elements and no media errors. This did not measure
+the visible join, audible sync or real-media accuracy.
+
+For a reusable audiovisual reference, run
+`.\scripts\generate-preview-reference.ps1` from the repository root with FFmpeg
+on PATH. It creates `demo-media\preview-av-reference.mp4`; it refuses to
+overwrite an existing file. `demo-media` is local-only and ignored by Git, so
+regenerate the file on another machine. The Windows script requires Arial,
+FFmpeg's `drawtext`, `testsrc2`, `aevalsrc`, `libx264` and AAC support.
+
+The 20-second, 1280x720, 30 fps H.264 video contains animated test imagery and
+zero-based frame numbers 0-599. A white box appears for the first two frames of
+each second and a 1 kHz audio beep starts at each whole second. For example,
+abut source frames 0-149 and 300-449: the intended cut goes from frame 149 to
+frame 300, with the next flash and beep beginning at that boundary. Use an
+isolated project; do not assume deleting a clip automatically closes the gap.
+This lossy AAC/H.264 reference is useful for comparisons, not sample-accurate
+or displayed-frame certification; codec timing, audio output and capture
+latency need independent measurement. Recorded footage, other frame rates and
+variable-frame-rate cases remain necessary.
+
+- [ ] In a freshly started development desktop, open an isolated project copy.
+  Enable **Show developer tools** in Help > Errors & troubleshooting and close
+  Help. Expand **Development experiments** above the workspace. While paused, enable
+  **Experimental short-segment preview**. The checkbox
+  resets on reload and is disabled while playing. Wait until nearby preparation
+  finishes; play across adjacent short cuts, then pause and replay them from
+  within five timeline seconds. Compare with the experiment off; check visible
+  frames, linked and independent audio, pause, seeks and gaps. If a segment is
+  unavailable, playback uses the existing original/full-proxy source and may
+  buffer. Do not treat this as frame-accuracy certification.
+- [ ] In a long source-contiguous group in the isolated copy, enable the same
+  experiment while paused. Allow the current window to prepare and look for
+  **Paused segment source** in Preview, then seek within it,
+  then seek across a five-source-second window boundary. While a new window is
+  unavailable, the original/full proxy must be used rather than a frozen
+  segment-end frame. Press Play near the boundary and verify playback switches
+  back to that fallback source, buffers if needed and keeps picture and audio
+  coordinated. This long-window path is paused-only; it does not yet provide
+  seamless playback across windows. Compare pictures and responsiveness with
+  the experiment off; real-media and frame-accuracy acceptance remain pending.
+- [ ] Test close/reopen and a short export in the isolated copy. Export must
+  still use originals. Report preparation delays, any pauses or audio/picture
+  discrepancies and machine resource concerns. Up to six segments are prepared
+  with one writer; each downloaded segment has a temporary 32 MiB limit, not a
+  total resource budget. The first owner desktop/real-media acceptance is pending.
+
+The development desktop enables the experimental engine routes; browser-only
+manual launches must set `$env:VE_EXPERIMENTAL_SEGMENTS='1'` before
+`pnpm dev:engine`. Production desktop explicitly disables the routes. Restarting
+the development app is required for engine changes and clears in-memory Undo;
+do not relaunch the owner's app without permission.
+
+- [ ] With the experiment enabled, pause within five timeline seconds before an
+  adjacent discontinuous cut, allow preparation, then play through it. Pause
+  within five timeline seconds afterward, seek back shortly before the cut and
+  replay several times. Check picture continuity and audio synchronization;
+  compare with the experiment disabled. Repeat around a gap and an unchanged
+  source-contiguous split. A slow or incomplete preparation may still invoke
+  normal buffering; moving farther away or editing the transition may require
+  preparation again.
+
+- [ ] In the development app, expand **Development experiments** and enable
+  **Experimental final-frame preparation**,
+  start playback before an existing gap, and compare the loading delay with it
+  disabled. Check picture continuity, audio synchronization, pause and seek,
+  and a source-contiguous split. If preparation is incomplete, normal buffering
+  should still hold playback. This checkbox is experimental and resets on reload.
+- [ ] To compare the **Conservative final-frame candidate**, first turn off both
+  other experiments, then play the same real cut from the same starting point
+  with the candidate off and on. Listen for audio pauses or sync changes and
+  watch for picture pauses; also check a gap, pause/seek and a contiguous split.
+  Also pause just before the cut and allow preparation before Play; the candidate
+  now prepares at most one upcoming and one final-frame player while paused,
+  without playing audio or showing the prepared frame. Seek away and confirm
+  it stays paused. Preparation may be incomplete, in which case normal buffering
+  still applies. Compare resource samples only under similar
+  conditions and do not infer a device budget from one run. The candidate is
+  unavailable while either other experiment is enabled; those controls are
+  unavailable while the candidate is enabled.
+- [ ] With an experiment enabled, turn **Show developer tools** off in Help:
+  the experiments and diagnostics panels should disappear, but the experiment
+  stays active. Turn it back on and confirm the checkbox remains enabled. Reload
+  and confirm all experiment switches reset off; the visibility preference
+  remains saved. Release builds must not show the experiments panel.
+
+For a bounded seek investigation, enable **Preview timing trace** before moving
+the playhead. Keep the experiment mode unchanged, make one paused seek within
+the same video, wait for Loading to clear, then press Play once. Record the
+video/audio `seek`, `readiness` and `start` labels, including pending/cancelled
+outcomes; do not share screenshots containing private footage. These phases
+can overlap and do not measure end-to-end seek or isolated decode time. Disable
+the trace afterward to clear its in-memory values. If a player is replaced,
+its old values disappear; `not sampled` is not a zero-millisecond result.
+
+Read-only inspection of the previously saved test project found one adjacent video join
+at 17.3 seconds, but its source ranges skip 204 frames. The other video joins
+had timeline gaps. That inspection preceded the owner's unchanged-split test.
+
+- [ ] With the new preload change, play from before a gap into the following
+  video and repeat the transition; note any loading delay and compare it with
+  the prior behavior. If Loading appears, the playhead must wait until playback
+  starts. Also check a cut that skips source frames and an unchanged split.
+- [x] Pause while Loading and wait for readiness. Playback must remain paused.
+  Seek away while Loading and verify that the old media cannot restart playback.
+- [x] With an unmuted independent audio row active, verify audio pauses during
+  video buffering and resumes with playback. Compare approximate sync without
+  claiming frame accuracy.
+- [x] Check a contiguous split for an unnecessary stop.
+- [ ] Record app build, source and results. This manual acceptance does not
+  certify every codec, browser scheduling condition or multiple-layer timing.
+
 #### Dedicated audio short-cut acceptance
 
 Use an isolated project and a voice recording whose source timing is easy to
@@ -553,7 +799,7 @@ all-format playback certification.
   decode and interrupted loads. Codes/raw details stay collapsed. Unknown media
   or play rejections use a safe template and sanitized pending task, not a guessed
   cause. Audio/images must not receive video-optimization controls.
-- The initial video-frame deadline stays five seconds and does not automatically
+- Media readiness and playback-start deadlines are five seconds and do not automatically
   start conversion. **Retry preview** or **Retry audio** is explicit; press Play
   afterward. Timeline positions, edits and export sources remain unchanged.
 - Test job timeouts using isolated mocks, not deliberate crashes on user work:

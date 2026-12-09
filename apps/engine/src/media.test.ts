@@ -515,7 +515,71 @@ describe("ProxyManager", () => {
     expect(args).toContain("30000/1001");
     expect(args.join(" ")).toContain("min(540,ih)");
     expect(args).not.toContain("0:a:0");
+    expect(args).not.toContain("-ss");
+    expect(args).not.toContain("-t");
   });
+
+  it("rejects invalid segment ranges before encoding", () => {
+    const input = { source: "a.mp4", fps: { num: 30, den: 1 }, hasAudio: false };
+    for (const segment of [
+      { startSeconds: -1, durationSeconds: 1 },
+      { startSeconds: NaN, durationSeconds: 1 },
+      { startSeconds: 0, durationSeconds: 0 },
+      { startSeconds: 0, durationSeconds: Infinity },
+    ]) {
+      expect(() => proxyArgs(input, "out.mp4", segment)).toThrow(RangeError);
+    }
+  });
+
+  it.skipIf(!hasFfmpeg)("encodes adjacent nonzero-offset segments with matching synthetic frames and audio", () => {
+    const source = path.join(tmp, "source.mkv");
+    const ffmpeg = (args: string[]) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", ...args], {
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    ffmpeg(["-f", "lavfi", "-i", "nullsrc=s=320x180:r=60:d=5,geq=lum='16+mod(N,180)':cb=128:cr=128",
+      "-f", "lavfi", "-i", "aevalsrc=if(lt(mod(t\\,0.5)\\,0.02)\\,0.8\\,0):s=48000:d=5",
+      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "ffv1", "-c:a", "pcm_s16le", source]);
+    const decodeFrames = (file: string, start: number) => ffmpeg(["-ss", String(start), "-i", file,
+      "-map", "0:v:0", "-an", "-frames:v", "90", "-vf", "scale=16:16,format=gray", "-f", "rawvideo", "pipe:1"]);
+    const decodeAudio = (file: string, start: number) => ffmpeg(["-ss", String(start), "-i", file,
+      "-map", "0:a:0", "-vn", "-t", "1.5", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1"]);
+    const pulses = (buffer: Buffer) => {
+      const starts: number[] = [];
+      let active = false;
+      for (let i = 0; i + 1 < buffer.length; i += 2) {
+        const current = Math.abs(buffer.readInt16LE(i)) > 5000;
+        if (current && !active && (starts.length === 0 || i / 2 / 48000 - starts[starts.length - 1]! > 0.1)) {
+          starts.push(i / 2 / 48000);
+        }
+        active = current;
+      }
+      return starts;
+    };
+    for (const startSeconds of [1.25, 2.75]) {
+      const segment = path.join(tmp, `segment-${startSeconds}.mp4`);
+      ffmpeg(proxyArgs({ source, fps: { num: 60, den: 1 }, hasAudio: true }, segment,
+        { startSeconds, durationSeconds: 1.5 }));
+      const expected = decodeFrames(source, startSeconds);
+      const actual = decodeFrames(segment, 0);
+      expect(expected.length).toBe(90 * 256);
+      expect(actual.length).toBe(expected.length);
+      for (let frame = 0; frame < 90; frame++) {
+        let difference = 0;
+        for (let pixel = 0; pixel < 256; pixel++) {
+          const index = frame * 256 + pixel;
+          difference += Math.abs(expected[index]! - actual[index]!);
+        }
+        expect(difference / 256).toBeLessThan(3);
+      }
+      const originalPulses = pulses(decodeAudio(source, startSeconds));
+      const segmentPulses = pulses(decodeAudio(segment, 0));
+      expect(originalPulses).toHaveLength(3);
+      expect(segmentPulses).toHaveLength(3);
+      for (let i = 0; i < originalPulses.length; i++) {
+        expect(Math.abs(originalPulses[i]! - segmentPulses[i]!)).toBeLessThan(0.005);
+      }
+    }
+  }, 30_000);
 
   it("runs jobs one at a time and reports failures", async () => {
     const order: string[] = [];

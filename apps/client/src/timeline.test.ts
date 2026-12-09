@@ -551,6 +551,53 @@ describe("PlayheadClock", () => {
     expect(clock.position).toBe(at);
   });
 
+  it("waits for all media holds and starts without counting the wait as playback", () => {
+    const { scheduler, clock } = make();
+    const first = Symbol(), second = Symbol(), start = Symbol();
+    clock.play();
+    scheduler.advance(100);
+    clock.hold(first);
+    clock.hold(second);
+    scheduler.advance(1000);
+    expect(clock.position).toBeCloseTo(3);
+    clock.release(first);
+    clock.startPending(start);
+    clock.release(second);
+    scheduler.advance(1000);
+    expect(clock.position).toBeCloseTo(3);
+    clock.startFinished(start);
+    scheduler.advance(100);
+    expect(clock.position).toBeCloseTo(6);
+  });
+
+  it("does not resume after the user pauses during a hold", () => {
+    const { scheduler, clock } = make();
+    const owner = Symbol();
+    clock.play();
+    clock.hold(owner);
+    clock.pause();
+    clock.release(owner);
+    scheduler.advance(1000);
+    expect(clock.playing).toBe(false);
+    expect(clock.position).toBe(0);
+  });
+
+  it("allows an advance guard to stop exactly at a boundary", () => {
+    const { scheduler, clock } = make();
+    const owner = Symbol();
+    clock.onAdvance((from, to) => {
+      if (from < 5 && to >= 5) { clock.hold(owner); return 5; }
+      return to;
+    });
+    clock.play();
+    scheduler.advance(500);
+    expect(clock.position).toBe(5);
+    expect(clock.buffering).toBe(true);
+    clock.release(owner);
+    scheduler.advance(100);
+    expect(clock.position).toBeCloseTo(8);
+  });
+
   it.each([{ num: 30, den: 1 }, { num: 30000, den: 1001 }])(
     "steps exactly one project frame at $num/$den fps, ignoring playback rate",
     (projectFps) => {

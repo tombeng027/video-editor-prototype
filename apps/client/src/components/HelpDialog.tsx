@@ -76,7 +76,8 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
             <span>Show developer tools</span>
             <strong aria-hidden="true">{developerTools.enabled ? "On" : "Off"}</strong>
           </button>
-          <p>For maintainers and contributors. Shows the local follow-up inbox in the editor; historical reports do not necessarily indicate a current problem. Hidden by default and remembered on this browser profile.</p>
+          <p>For maintainers and contributors. Shows the local follow-up inbox in the editor; historical reports do not necessarily indicate a current problem. In development builds, it also shows preview experiments. Hidden by default and remembered on this browser profile.</p>
+          <p>Hiding preview experiments does not turn them off; their switches reset on reload and are unavailable in release builds.</p>
           <p>Hiding tools does not stop local error recording, hide normal error messages or change recovery actions. No reports are sent automatically.</p>
           {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
           <h2>Edit/save, import, preview and export error catalog</h2>

@@ -13,6 +13,144 @@ claiming sample-accurate browser playback. Export and project data are unchanged
 Focused component regressions cover short forward/backward jumps and contiguous
 splits; native listening acceptance remains separate.
 
+## Playback buffering coordination
+
+The preview clock preserves Play intent but holds timeline advancement when an
+active video or unmuted audio layer is loading, seeking or starting playback.
+New media boundaries are reached at their timeline frame before advancing;
+ordinary gaps and contiguous same-source splits do not wait for preloading.
+Media already playing is paused during a readiness hold, and starting layers
+stay muted until their playback-start promises resolve. Pause or seek during a
+hold does not automatically undo the user's choice. A five-second readiness or
+startup timeout stops playback and offers explicit retry, without assuming the
+source is corrupt. Muted audio rows do not hold playback.
+
+With the experiment disabled, while playing Preview prepares at most one upcoming discontinuous video when
+it is within five seconds of playback. The hidden, muted player loads and seeks
+to the next clip's source start, then is reused at the boundary. Pausing or
+changing the target discards or updates the speculative player. If it is not
+ready or fails, active playback uses the normal buffering and error path;
+preload failures also emit a generic local warning. Multiple simultaneous
+upcoming layers may still wait. Preloading adds media I/O and memory use and
+does not convert or modify source files.
+
+For local development only, enable **Show developer tools** in Help > Errors &
+troubleshooting to show the collapsed **Development experiments** panel outside
+the Preview pane. Hiding it does not disable experiments; they reset on reload.
+The default-off **Conservative final-frame candidate** prepares at most one
+upcoming player and one muted final-frame player while paused or playing, for
+the earliest eligible active group ending within the five-second horizon
+(scaled by playback rate while playing). Ties are resolved by track order and
+IDs. It does not prepare upcoming final frames or retain outgoing players.
+Paused players remain muted and do not start playback; preparing a frame does
+not make it visible while paused. Seeking outside the horizon, changing the
+target or disabling the candidate releases or updates speculative players.
+It cannot be combined with
+either other experiment; turn them off first. It uses the same readiness and
+fallback checks below. The one upcoming and one final-frame player are a
+concurrency limit, not a byte, decoder or device budget.
+
+The panel also contains the default-off **Experimental final-frame
+preparation** checkbox. It prepares up to two upcoming discontinuous video groups
+while paused or playing. It also prepares the final frame of the current group
+and upcoming groups whose ends are within the preparation horizon. A final frame
+is used only while playing at the matching boundary when ready; otherwise the
+normal seek and buffering remain in effect. Contiguous same-source splits share
+a group and do not need a separate player for each split.
+
+After a boundary, at most one recent outgoing layer remains hidden, paused and
+muted for up to five seconds of timeline distance past its end. Its prepared
+final frame is retained only when the experimental resource budget allows it:
+the current and upcoming cuts take priority. On a nearby rewind the incoming
+player can be reused and re-seeked to the cut while paused. Retained media is
+discarded outside that range or when its source, mapping, project, frame rate or
+availability changes.
+
+This prototype limits speculative resources to six video elements beyond
+active layers, including final-frame players and the retained layer. That is a
+temporary test limit, not a recommended device setting or a guarantee of
+readiness. Preparation may still be incomplete when needed; the normal
+buffering fallback remains necessary. The experiment adds decode and memory
+cost, is not enabled in production, and its actual latency and frame accuracy
+are not certified.
+
+These are browser media readiness and playback-start signals, not proof of
+frame- or sample-exact presentation across layers. The owner reported an
+improvement at one real cut with the expanded final-frame experiment alone;
+broad latency, long-video editing and layered-media acceptance remain outstanding.
+On 2026-12-09 the owner likewise reported seamless-looking playback with the
+conservative candidate enabled versus a transition pause when disabled at the
+comparison cut, and separately confirmed uninterrupted audio matching the
+picture in the enabled pass. This is subjective feedback, not precise sync
+measurement. An exploratory same-session resource comparison recorded sampled
+working-set peaks of about 1,192 MiB off and 1,247 MiB on, with similar coarse CPU
+peaks. The on pass followed the off pass without a restart or controlled cache
+reset; the difference is not the candidate's measured incremental memory cost.
+Controlled resource validation remains pending; see the
+[milestone evidence](./09-milestones.md). Neither observation establishes a device budget.
+
+### Development-only preview timings
+
+**Preview timing trace** in Development experiments defaults off and can be
+combined with any preview experiment. While enabled, active video/audio players
+show their latest seek-event, readiness-wait and playback-start durations:
+
+- `seek`: browser `seeking` to `seeked` events, covering an observed seek series.
+- `readiness`: entering the active media readiness hold until an accepted ready
+  event releases it. Readiness events require decoded-data availability and no
+  active seek; this is not isolated decoder time.
+- `start`: the media `play()` request until its promise resolves, fails, is
+  cancelled or times out. It is not proof of compositor or audio presentation.
+
+Phases can overlap and must not be added as an end-to-end seek duration. Rapid
+scrubs can supersede destinations within a seek series. No click-to-seeking,
+network/disk, decode-only or GPU timing is measured. Pending, cancelled and
+timeout results must not be read as completed samples. Each active player
+retains at most one result per phase; speculative players are excluded.
+Values stay in memory, contain no paths, source positions or footage, and are
+not logged, saved or uploaded. Disable tracing to clear them. Hiding developer
+tools does not stop enabled tracing; reload resets it off and release builds
+cannot show it. This diagnostic adds rendering overhead, so disable it outside
+the bounded investigation.
+
+### Proposed preview performance profiles
+
+These are a design direction, not implemented settings or established device
+limits. Offer a simple choice independently of export settings:
+
+- **Performance** (proposed default, owner-directed 2026-12-09): prioritize
+  smooth editing playback, including paused starts, cuts and repeated seeks.
+  Allow more validated preparation and nearby retention at a higher memory,
+  decode and I/O cost, within measured safety bounds rather than unlimited
+  allocation. Smooth playback is the primary target, not minimum resource use.
+- **Balanced** (lower-resource option): use more conservative preparation for
+  users who need to reduce resource use, accepting a greater chance of buffering.
+  Users choose this alternative; do not silently make it the default or downgrade
+  their selected profile based on an unvalidated machine assessment.
+
+Neither profile can guarantee seamless playback on every machine or source.
+Buffering remains a correctness fallback in both, not the intended ordinary-cut
+experience. Decoder reuse, caching and optimized preview media are techniques
+that may benefit either profile, not solely workarounds for limited machines.
+
+The precise resource limits and which optimizations belong in each profile
+require measurement and testing. An initial one-final-frame-player candidate
+is a way to validate a conservative path, not a permanent application-wide
+ceiling. Do not expose the current development experiments or their temporary
+limits as production profiles without separate validation. Neither profile
+changes original media or export quality, and both must preserve readiness
+checks, fallback buffering and actionable active-media errors.
+
+A future, optional machine assessment could suggest a profile using locally
+available hardware information. Hardware specifications alone cannot predict
+performance for every codec, project, storage device or competing workload;
+describe the result as a suggestion, not an optimality guarantee. Leave the
+user's choice in control, handle unavailable information explicitly, and do
+not transmit hardware information for the assessment. Any potentially
+resource-intensive benchmark requires a separate user choice. Specific
+thresholds, persistence and assessment mechanics remain to be designed and
+validated.
+
 ## Editable Text rendering
 
 Visible Text tracks are composited above all video/images, ordered back to
@@ -216,7 +354,7 @@ Preview and final rendering are separate systems with different goals: preview i
 - **Audio:** audio-track clips play through their own elements and seek from the shared clock. Browser playback drift correction is approximate, not sample-accurate.
 - **Approved demo behavior:** overlapping visual tracks are composited in track order, higher tracks in front. Audio clips retain source duration unless extended on the timeline; extended clips loop their source. Audio tracks are independently muteable.
 - **Indicators:** UI identifies Editing original or Optimized preview separately from optional optimization progress.
-- **Codec fallback:** browser load/decode failures offer Retry preview and explicit Prepare optimized preview. The full-file proxy must finish before unsupported originals become playable; demand-driven fallback is still planned.
+- **Codec fallback:** browser load/decode failures offer Retry preview and explicit Prepare optimized preview. The full-file proxy must finish before unsupported originals become playable in production; the short-segment path below is a development experiment.
 
 ### Saved per-clip speed
 
@@ -319,6 +457,107 @@ Focused local verification covers original playback/readiness, job controls, can
 - Prioritize new seeks over background work. Define source-time offsets, segment boundaries, audio continuity, cancellation, bounded cache storage and eviction before implementation.
 - Do not pretend the current growing `.part` MP4 is playable or that lowering proxy resolution removes full-duration processing.
 
+Exploratory check (2026-12-07): two adjacent 1.5-second 540p-format segments
+were generated independently from a synthetic 60 fps source at nonzero offsets.
+Each contained 90 decoded frames; their average frame luminance matched the
+corresponding source frames within 0.004 levels, and three synthetic audio pulse
+onsets per segment matched to the 48 kHz sample. This checks one constant-rate
+encoding case only. It does not test playback across the segment join, real
+footage, mixed or variable frame rates, source-time rounding, codec behavior,
+audio continuity at the join, or frame-exact presentation.
+
+#### Long-clip paused-seek experiment
+
+The earlier experiment keyed a complete contiguous group to one segment and
+excluded groups over ten source seconds. Simply removing that limit is unsafe:
+a short segment would not cover the whole group, and clamping a seek to its
+duration could show the wrong frame. The same default-off development control
+now also tests windows in long groups while paused:
+
+- Partition the mapped source interval into stable, frame-aligned windows.
+  The temporary size is five source seconds rounded down to whole project
+  frames (or one frame if that is longer), not a chosen production setting. Clip each window to the eligible
+  group and request the active window first using the existing bounded scheduler.
+  If a project frame exceeds ten seconds, use the existing source instead of
+  requesting a window outside the scheduler's limit.
+- Key each window by project generation, source identity, format and exact
+  range. Map the playhead through the clip's source-time mapping; select a
+  segment only when the requested source time lies within its requested interval.
+  Preserve the existing source as the explicit fallback on a miss, failed
+  preparation, stale request or invalidated segment. Never clamp an out-of-range
+  request into a segment or display its last frame as the requested frame.
+  If the decoded segment is too short for the requested frame, reject it and
+  report the fallback rather than silently clamping.
+- Adopt a completed segment only at a safe paused boundary. Before playback,
+  return to the original/full-proxy source with the existing readiness and
+  coordinated audio barriers; do not allow playback to run off a segment end.
+  **Paused segment source** identifies the selected long-window source after
+  loading; the separate Fallback label still describes the fallback source.
+  Retain blobs while players use them, and preserve generation checks,
+  cancellation, lease cleanup and export from originals.
+- Focused mocked-media regressions cover window edges, clip trims and speed,
+  contiguous groups, stale completions, truncated output and Play near a window
+  end with independent audio. Native tests of actual displayed picture and
+  audio remain necessary; browser seek completion alone does not establish
+  frame accuracy.
+
+This first stage cannot make continuous playback seamless: it tests whether
+prepared windows help paused positioning without introducing joins. A later
+design must independently prepare and transition between adjacent ranges,
+including audio continuity, when playback crosses window boundaries. Cache byte
+budgets, real-media timing, mixed or variable rates and resource costs remain
+open before a production profile can use this.
+
+One exploratory local measurement encoded five seconds of the comparison
+recording, starting at source time 3.5 seconds, using the current 540p
+H.264/60 fps segment format with audio. FFmpeg process elapsed time was
+1,526 ms and the complete file was 1,209,283 bytes. An isolated offscreen
+Chromium player then sought within that file from 0.133333 to 4.133333 seconds;
+one recorded warm `seeking`-to-`seeked` interval was 5.5 ms (request-to-event
+completion 5.7 ms). A prior probe run produced no captured result, so the file
+and operating-system cache may already have been warm. This is not the editor
+scheduler, HTTP/blob transfer, click-to-picture time, audible synchronization
+or a cold-cache benchmark. A single sample does not establish typical latency,
+source-frame fidelity or preparation throughput across machines and media.
+Temporary probe files were removed.
+
+The encoder argument builder now accepts an explicitly validated source-time
+start and duration while retaining the existing full-proxy defaults. A focused
+real-FFmpeg regression covers two adjacent synthetic segments and invalid
+ranges. In one separate browser experiment, both generated segments decoded
+and played sequentially with distinct sampled frames. The videos were muted;
+this did not use the editor, measure the visible join, or verify audio.
+The development-only, default-off **Experimental short-segment preview** in the
+**Development experiments** panel connects that scheduler to the editor. It prepares active and nearby video
+groups within five timeline seconds, prioritizing active and upcoming groups.
+Complete source-contiguous groups of at most ten source seconds are eligible
+for segment playback. Longer groups use paused-only windows as described above
+and return to the existing source for playback. Up to six
+distinct segments are demanded, with one FFmpeg writer, seek reprioritization
+and reuse while nearby. These are temporary experimental limits, not measured
+settings or a seamless-playback guarantee.
+
+The authenticated engine checks project generation, source identity and file
+metadata during demand and download, not continuously while a blob is playing.
+Segment downloads hold a file lease until the stream closes; the
+client keeps complete blobs alive for any player using them. A segment over
+32 MiB is rejected to bound each download; this is not a total memory or disk
+budget. The editor adopts a ready segment while paused or in a preloaded player,
+never replaces an active source merely because a segment finishes, and maps
+source seconds to segment-local seconds. Failures use the existing source and
+its normal buffering; an active segment decode/readiness failure also falls
+back. Close/project switch waits for cancellation, stream release and cleanup;
+abnormal termination can leave temporary files. Production desktop disables the
+engine routes and the checkbox is absent from production UI. Export is unchanged.
+
+A synthetic browser run exercised three adjacent one-second source-jumping
+clips with real encoded segments and unmuted video players. The playhead reached
+the end without media errors; this does not establish seamless presentation,
+audible synchronization, frame accuracy or behavior with real footage, VFR,
+mixed rates and nonzero source timestamps. Continuous long-group segment
+playback, configurable quality/resource settings and broader acceptance remain
+deferred.
+
 #### Phase 4 - Measured background tuning
 
 - Evaluate 360p Fast and 540p Balanced profiles, faster encoding presets and hardware acceleration with an explicit tested CPU fallback.
@@ -372,7 +611,7 @@ These are initial targets for a documented representative local reference-import
 
 ### Known preview limits (accepted for prototype)
 
-- A cut between different sources (or a gap) stalls briefly while the player seeks; the next clip is not yet preloaded in a second element.
+- A cut or gap can still stall if the single speculative player is not ready, or another layer also needs to load.
 - Video-source audio remains attached to its video element; every visible layer's sound plays and independent audio rows are mixed by the browser. Track mute applies to audio rows and to visual rows (sound only; the picture stays). Clips whose audio was split are muted.
 - Frame-exact sync across multiple simultaneous video elements is not guaranteed.
 - WebGL/canvas rendering is deferred until preview needs justify it. (Canvas *editing* uses HTML layers over the existing elements, not a WebGL renderer.)

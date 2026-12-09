@@ -40,10 +40,14 @@ vi.mock("../useProxyStatus.js", () => ({
     };
   },
 }));
-vi.mock("./Preview.js", async () => {
+vi.mock("./Preview.js", async (importOriginal) => {
+  const { PreviewExperiments } = await importOriginal<typeof import("./Preview.js")>();
   const { PreviewText } = await import("./PreviewText.js");
-  return { Preview: ({ project, clock, textControls }: ComponentProps<typeof import("./Preview.js").Preview>) =>
-    <div>Preview fixture<PreviewText project={project} clock={clock} controls={textControls} /></div> };
+  return { PreviewExperiments, Preview: ({ project, clock, textControls, experiments }: ComponentProps<typeof import("./Preview.js").Preview>) =>
+    <div data-end-frame={experiments.endFrame} data-conservative-end-frame={experiments.conservativeEndFrame}
+      data-segments={experiments.segments} data-timings={experiments.timings}>
+      Preview fixture<PreviewText project={project} clock={clock} controls={textControls} />
+    </div> };
 });
 
 const config = { url: "http://engine", token: "test" };
@@ -111,6 +115,87 @@ afterEach(() => {
 });
 
 describe("shared modal input policy", () => {
+  it("keeps development preview experiments outside Preview and preserves their session behavior", () => {
+    const props = { config, project: clipboardProject(), folder: response.folder, health, onClose: vi.fn() };
+    const view = render(<Editor {...props} />);
+    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
+    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    expect(screen.getByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeDefined();
+    const summary = screen.getByText("Development experiments", { selector: "summary" });
+    const panel = summary.parentElement as HTMLDetailsElement;
+    expect(panel.open).toBe(false);
+    expect(screen.getByRole("region", { name: "Preview" }).contains(panel)).toBe(false);
+    fireEvent.click(summary);
+    const finalFrame = screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement;
+    const conservative = screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement;
+    const segments = screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement;
+    expect(finalFrame.checked).toBe(false);
+    expect(conservative.checked).toBe(false);
+    expect(segments.checked).toBe(false);
+    expect((screen.getByLabelText("Preview timing trace") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText("Preview timing trace"));
+    fireEvent.click(finalFrame);
+    fireEvent.click(segments);
+    expect(conservative.disabled).toBe(true);
+    const preview = screen.getByText("Preview fixture");
+    expect(preview.getAttribute("data-end-frame")).toBe("true");
+    expect(preview.getAttribute("data-segments")).toBe("true");
+    expect(preview.getAttribute("data-timings")).toBe("true");
+    fireEvent.click(summary);
+    expect(panel.open).toBe(false);
+    fireEvent.click(summary);
+    expect(finalFrame.checked).toBe(true);
+    expect(segments.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(segments.disabled).toBe(true);
+    expect(finalFrame.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(segments.disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
+    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(preview.getAttribute("data-timings")).toBe("true");
+    expect(preview.getAttribute("data-end-frame")).toBe("true");
+    expect(preview.getAttribute("data-segments")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    fireEvent.click(screen.getByText("Development experiments", { selector: "summary" }));
+    expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Experimental final-frame preparation"));
+    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    expect(preview.getAttribute("data-conservative-end-frame")).toBe("true");
+    expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
+    expect(preview.getAttribute("data-conservative-end-frame")).toBe("true");
+    view.unmount();
+    render(<Editor {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+    fireEvent.click(screen.getByText("Development experiments", { selector: "summary" }));
+    expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Preview timing trace") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).checked).toBe(false);
+  });
+
   it("creates editable text tracks, saves typography only on Apply, and restores exact text through Undo/Redo", async () => {
     let project = structuredClone(response.project);
     vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
