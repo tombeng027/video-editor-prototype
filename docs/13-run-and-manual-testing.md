@@ -4,6 +4,20 @@
 
 How to launch the prototype on a Windows PC and walk through the manual test checklist. Update the checklist as each slice lands.
 
+### Timeline control descriptions
+
+- [ ] Hover and keyboard-focus Split, Delete, Copy and Paste in an isolated project. Descriptions should remain readable near window edges, be hoverable, and close with Escape without running an editor shortcut. Moving the pointer off a control and its description closes it immediately; keyboard focus keeps it visible.
+- [ ] With no clip selected, focus or hover the unavailable Delete and Copy controls. Their descriptions should explain the missing selection; disabled actions must not run.
+- [ ] At a small window size and with developer tools open, check descriptions are not clipped and do not obscure unrelated controls permanently. Other buttons still use their existing labels or native hover text.
+
+### Settings acceptance
+
+- [ ] From Projects and the editor, open Settings; check Media, Timeline and Developer navigation at a small window size, Tab/Shift+Tab, Escape and focus restoration.
+- [ ] Choose Copy under Media, open a test project and check that Assets selects copying. Change the Assets checkbox and verify it does not change the saved default. Changing the default updates the Assets choice; an import already started retains its original choice.
+- [ ] In Settings > Timeline, turn Follow playhead by default off. The open timeline keeps its current choice; reopen a test project and confirm follow starts off. Enable the timeline button and confirm playback follows without changing the saved default.
+- [ ] Toggle Show developer tools in Settings and confirm the same value appears in Help and controls the editor status-bar button. Hiding it does not disable experiments or error recording.
+- [ ] Reopen the app in the same profile to check persistence; development and production profiles are independent. Use a disposable profile for storage-error checks, not a real profile.
+
 ### Modal interaction acceptance
 
 With an isolated test project, verify Create and Export keep Tab/Shift+Tab inside the dialog and block background pointer/keyboard edits. Cancel/Escape should close an idle dialog and restore its opener focus. During creation, all fields and Cancel stay disabled and Creating explains the non-cancellable request; a failure permits retry and a successful response opens exactly the committed project. During export start preflight and running export, Escape/Close must not dismiss it; Cancel export remains available while running. Picker failure should show `FOLDER_PICK_FAILED` and unlock retry. Do not use user projects to inject failures. General network deadlines, export polling/cancel errors and real picker acceptance remain separate backlog checks.

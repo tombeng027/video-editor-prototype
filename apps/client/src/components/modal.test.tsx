@@ -115,6 +115,111 @@ afterEach(() => {
 });
 
 describe("shared modal input policy", () => {
+  it("opens settings from both screens and applies the saved import default without preventing an override", async () => {
+    const landing = render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("copy");
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    landing.unmount();
+
+    vi.mocked(api.importFiles).mockResolvedValue({ ok: true, data: { project: response.project, imported: [], failed: [] } });
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const copy = screen.getByRole("checkbox", { name: "Copy files into the project" }) as HTMLInputElement;
+    expect(copy.checked).toBe(true);
+    fireEvent.click(copy);
+    fireEvent.change(screen.getByRole("textbox", { name: "File path" }), { target: { value: "C:\\sample.mp4" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Import" })));
+    expect(api.importFiles).toHaveBeenCalledWith(config, expect.objectContaining({ mode: "reference" }));
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("copy");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "reference" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    expect(copy.checked).toBe(true);
+  });
+
+  it("keeps the developer switch synchronized with Help and the editor", () => {
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(screen.getByRole("button", { name: "Developer tools" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    expect(screen.getByRole("switch", { name: "Show developer tools", checked: true })).toBeDefined();
+  });
+
+  it("applies the follow default only when a project is opened and keeps session changes temporary", () => {
+    const props = { config, project: response.project, folder: response.folder, health, onClose: vi.fn() };
+    const view = render(<Editor {...props} />);
+    expect(screen.getByRole("button", { name: "Follow playhead" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Follow playhead by default", checked: true }));
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(screen.getByRole("button", { name: "Follow playhead" }).getAttribute("aria-pressed")).toBe("true");
+    view.unmount();
+    render(<Editor {...props} />);
+    const follow = screen.getByRole("button", { name: "Follow playhead" });
+    expect(follow.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(follow);
+    expect(follow.getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
+  });
+
+  it("reports invalid or unsaved follow defaults", () => {
+    localStorage.setItem("ve.follow-playhead-default.v1", "invalid");
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    expect(screen.getByRole("alert").textContent).toContain("default is invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Save selected default again" }));
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("true");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    fireEvent.click(screen.getByRole("switch", { name: "Follow playhead by default", checked: true }));
+    expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+    expect(screen.getByRole("switch", { name: "Follow playhead by default", checked: true })).toBeDefined();
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("true");
+  });
+
+  it("keeps the mode of an in-flight import when the default changes", async () => {
+    const pending = deferred<Awaited<ReturnType<typeof api.importFiles>>>();
+    vi.mocked(api.importFiles).mockReturnValueOnce(pending.promise);
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "File path" }), { target: { value: "C:\\sample.mp4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    expect(api.importFiles).toHaveBeenCalledWith(config, expect.objectContaining({ mode: "reference" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    await act(async () => pending.resolve({ ok: true, data: { project: response.project, imported: [], failed: [] } }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect((screen.getByRole("checkbox", { name: "Copy files into the project" }) as HTMLInputElement).checked).toBe(true);
+    expect(api.importFiles).toHaveBeenCalledOnce();
+  });
+
+  it("warns in Assets when the saved import default is invalid", () => {
+    localStorage.setItem("ve.import-default.v1", "invalid");
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toContain("import default is invalid");
+    expect((screen.getByRole("checkbox", { name: "Copy files into the project" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("reports invalid or unsaved import defaults without claiming they were saved", () => {
+    localStorage.setItem("ve.import-default.v1", "invalid");
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("alert").textContent).toContain("invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Save selected default again" }));
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("reference");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+    expect((screen.getByRole("combobox", { name: "When importing media" }) as HTMLSelectElement).value).toBe("reference");
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("reference");
+  });
+
   it("keeps development preview experiments outside Preview and preserves their session behavior", () => {
     const props = { config, project: clipboardProject(), folder: response.folder, health, onClose: vi.fn() };
     const view = render(<Editor {...props} />);

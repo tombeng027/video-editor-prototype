@@ -77,6 +77,7 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
             <strong aria-hidden="true">{developerTools.enabled ? "On" : "Off"}</strong>
           </button>
           <p>For maintainers and contributors. Shows a Developer tools button in the editor's status bar. The bottom dock contains local follow-ups; development builds also include experiments and a preview diagnostics console. Historical reports do not necessarily indicate a current problem. Hidden by default and remembered on this browser profile.</p>
+          <p>This is the same preference as Settings &gt; Developer.</p>
           <p>Hiding preview experiments does not turn them off; their switches reset on reload and are unavailable in release builds.</p>
           <p>Hiding tools does not stop local error recording, hide normal error messages or change recovery actions. No reports are sent automatically.</p>
           {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}

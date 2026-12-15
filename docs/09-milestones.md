@@ -173,6 +173,21 @@ Demo-media progress: still-image import/insertion/preview, visual clip movement 
 
 Settings direction:
 
+- An initial tooltip pilot adds hover and keyboard-focus descriptions for
+  timeline Split, Delete, Copy and Paste, including unavailable-action reasons.
+  Pointer exit dismisses them immediately, while keyboard focus and hovering
+  the description keep it available; Escape dismisses it. The owner reported
+  the revised hover behavior looks smooth. Other controls retain their existing
+  labels or native hover text. Edge placement and broader accessibility
+  acceptance remain manual checks. Focused timeline tests (30), client
+  typecheck, affected-file lint and the client build passed; the build retains
+  its large-chunk advisory.
+- A first Settings dialog is available from Projects and the editor. Media offers
+  a locally saved import default with an Assets override; Timeline sets initial
+  follow behavior for newly opened projects; Developer shares the existing Help
+  visibility preference. The owner reported the initial Settings UI looks good;
+  native-window and small-window acceptance
+  remain manual checks. Preview profiles and other settings are still planned.
 - The preview experiment switches are in the development-only **Experiments**
   tab of the bottom developer dock, accessed through the **Show developer
   tools** preference in Help and the editor status bar. The **Console** tab

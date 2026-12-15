@@ -15,13 +15,14 @@ export const HELP_GUIDES = [
     "Updates are manual. Close the app fully, extract a newer compatible build into a separate folder and open it there. The alpha profile stays separate from the application folder. Back up important projects and check format compatibility before changing builds.",
   ] },
   { title: "Understand local app profiles", steps: [
-    "Production/alpha mode keeps a separate persistent profile from source-development mode. Manual reports, developer-tools preferences, recent projects and automatic follow-ups are not automatically copied or synchronized between them.",
+    "Production/alpha mode keeps a separate persistent profile from source-development mode. Manual reports, settings, recent projects and automatic follow-ups are not automatically copied or synchronized between them.",
     "Moving the alpha application or updating it keeps the same alpha profile. Deleting the extracted application alone does not delete that profile. Clearing profile storage removes saved manual reports and preferences.",
     "Project folders and media stay where you saved them and can be opened from either mode, subject to project-format compatibility. Use copies for testing; older app builds may not safely open newer project formats.",
   ] },
   { title: "Start a project and import media", steps: [
     "Create a project with a frame rate and canvas size, or open an existing project folder.",
     "Import video, audio or still images in Assets. Reference mode uses the original file in place; copy mode copies it into the project and may take longer.",
+    "Set the default for new imports in Settings > Media. You can change the Assets choice before importing without changing the saved default.",
     "If only some files import, keep the successful assets and retry only failed files. If confirmation is lost, Check import result; Load Assets for review only if needed, then explicitly continue after checking which files are already present.",
     "Supported originals can play without full-video conversion. Prepare optimized preview is optional; unsupported originals may need it before they can play.",
     "Right-click an asset and add it at the playhead, or drag it to a compatible timeline row. Importing alone does not place it on the timeline.",
@@ -29,8 +30,9 @@ export const HELP_GUIDES = [
   { title: "Edit and navigate the timeline", steps: [
     "Select a clip to inspect it. Drag it to move; drag either edge to trim. Playback pauses when an editing drag starts. Clicking empty timeline space keeps the selection; press Escape to deselect.",
     "Place the playhead inside a clip and use Split; use Delete to remove a selected clip. Undo/Redo applies to confirmed edits in this session.",
+    "Hover or use keyboard focus on the timeline Split, Delete, Copy and Paste controls for brief descriptions. Unavailable controls explain what is needed; Escape dismisses an open description.",
     "Use Previous frame / Next frame beside Play, or the Left / Right arrow keys, for precise positioning. Each step pauses playback and moves one project frame, regardless of playback or clip speed, stopping at the first/last frame. Text fields, sliders and dropdowns keep their arrow keys; modified arrows do not step.",
-    "Use zoom controls or Fit timeline for long videos. Horizontal scrolling while playing suspends Follow playhead; turn Follow playhead on to resume following.",
+    "Use zoom controls or Fit timeline for long videos. Horizontal scrolling suspends Follow playhead; turn Follow playhead on to resume following. Settings > Timeline chooses whether follow starts on when a project opens; the timeline button changes only the current session.",
     "When preview media loads or starts, the playhead waits. Pause or seek while loading to change your intent. Preview prepares one upcoming video during playback, but a gap or cut can still load.",
     "Track locks prevent edits. Audio and visual rows accept compatible media. Ripple edits affect neighbors, so review the timeline after a move, trim or insertion.",
     "Every clip you see on the timeline is heard, including stacked videos. Use a track's Mute button to silence it; on video and overlay tracks Mute silences the sound only and the picture stays visible. Preview and export match.",

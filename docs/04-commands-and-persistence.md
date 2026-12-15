@@ -183,7 +183,7 @@ Unexpected errors escaping routes use `{error: {code: "ENGINE_UNEXPECTED_ERROR",
 ## Import modes
 
 - **Reference (default):** the asset stores the absolute path of the original file. No extra disk use, fast import, but the project depends on the file staying put.
-- **Copy into project (option):** an implemented per-import choice. The file is copied to `media/` and stored as a project-relative path. The UI shows a busy import state, not copy-byte progress or a disk-space check; Settings/default preferences remain planned.
+- **Copy into project (option):** an implemented per-import choice. The file is copied to `media/` and stored as a project-relative path. The UI shows a busy import state, not copy-byte progress or a disk-space check. Settings > Media sets the local default, which Assets can override.
 - Export output always goes to `exports/`, regardless of import mode.
 - Switching an existing asset between modes is a future feature.
 

@@ -27,6 +27,7 @@ import { Splitter } from "./Splitter.js";
 import { StatusArea } from "./StatusArea.js";
 import { ClipProperties } from "./ClipProperties.js";
 import { HelpDialog } from "./HelpDialog.js";
+import { SettingsDialog } from "./SettingsDialog.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { previewProblem, type PreviewProblem } from "../previewErrors.js";
 import { type CropMode } from "../cropEdit.js";
@@ -194,6 +195,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPhase, setCommandPhase] = useState<"idle" | "pending" | "checking" | "refreshing" | "unknown" | "reconciled">("idle");
   const commandAttempt = useRef<string | null>(null);
   const commandHistory = useRef(new CommandHistory());
@@ -736,6 +738,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           {assistantOpen ? "Hide assistant" : "Show assistant"}
         </button>
         <button onClick={() => setSizes({ ...DEFAULT_SIZES, assistantOpen })}>Reset layout</button>
+        <button onClick={() => setSettingsOpen(true)}>Settings</button>
         <button onClick={() => setHelpOpen(true)}>Help</button>
       </header>
       {warnings?.map((warning) => warning.code === "PROJECT_MIGRATED"
@@ -989,6 +992,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
       {exportOpen && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
         <h2>There is not enough room on the original track</h2>
         <p>The copied clip would overlap another clip at {formatTimecode(pasteConflict.frame, project.settings.fps)}.</p>

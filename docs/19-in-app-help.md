@@ -24,13 +24,15 @@ changing selection, or intentionally pausing/resuming playback.
   tasks. Show developer tools is an off-by-default local visibility preference
   for maintainers/contributors. Development task reports are in the editor's
   bottom developer dock and are not a list of confirmed current bugs. Development
-  builds also expose the preview experiments and diagnostics console there.
+  builds also expose the preview experiments and diagnostics console there. The
+  same visibility switch is also available in Settings > Developer.
 - **Report a problem**: a local-only manual report form and saved-report list.
   Works without the engine or developer tools; no automatic submission.
 
 ## Developer-tools visibility and report sharing
 
 1. Open Help from Projects or the editor, then Errors & troubleshooting.
+   Alternatively, open Settings > Developer for the same preference.
 2. Enable Show developer tools and close Help. In an open project, open
    Developer tools in the status bar, select Follow-ups and choose Load local follow-ups.
    The labeled switch shows On/Off text and a moving thumb; it is reachable with
