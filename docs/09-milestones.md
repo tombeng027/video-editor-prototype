@@ -41,6 +41,10 @@ focus guidance, Unmute, MP4 export through the dialog and disabling Export
 again after Mute. The three-second output contained 90 black frames and a
 440 Hz tone in the middle second. This used a synthetic project prepared via
 the engine, not manual picker, mouse-hover or listening acceptance.
+The owner subsequently confirmed all four checks in the development desktop
+launched with `scripts\start-app.ps1`: adding audio without video, exporting
+and listening to the MP4, hovering over disabled Export for Unmute guidance
+after muting, and re-enabling Export by unmuting. This was not a packaged ZIP test.
 
 ## Current focus - 2026-12-01
 
