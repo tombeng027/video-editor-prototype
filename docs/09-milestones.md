@@ -991,7 +991,7 @@ effects on a selected video or image still, or a built-in sample. The clip is sh
 alone over black at the playhead, or its start if the playhead is outside it; other
 layers and audio are excluded. Named layouts and regional choices can be saved,
 reopened, renamed and deleted in an engine-local library; no media is stored in it.
-The creator itself does not edit projects or export. Properties can now apply a
+The creator itself does not edit projects or export project media. Properties can now apply a
 saved design as a project snapshot, with moving layered preview and export;
 broader desktop acceptance remains pending. Arbitrary custom keyframes remain future work. Keep the catalog
 data-driven and behavior versioned; do not assume a plugin framework, arbitrary
@@ -1033,6 +1033,16 @@ transparency over an image background worked in the desktop app. The owner also
 confirmed the moving-video, play/pause/seek, crop or zoom, clear-preview and
 save/reopen reset checks. Broader desktop acceptance of persistent application
 and export remains pending.
+An opt-in source-development complementary-effects experiment adds temporary
+per-region shake and red tint to the creator's synthetic sample. The effects
+use percentages of independent entrance/exit phases and can be combined. A
+separate FFmpeg path downloads only the synthetic sample; it does not change or
+export a project or save effects in the animation library. The owner reported
+the experiment and shared timing controls looked good, and liked the revised
+perpendicular slide shake. Manual acceptance of the updated slide-shake export
+and very short durations remains open. A review fixed two-frame shakes that
+previously evaluated to zero; synthetic FFmpeg and focused UI checks cover the
+change. Real-media preview, real-project export and gradients remain future work.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;

@@ -4,6 +4,7 @@ export * from "./api.js";
 export * from "./errorCatalog.js";
 export * from "./exportSettings.js";
 export * from "./animations.js";
+export * from "./complementaryExperiment.js";
 export * from "./animationLibrary.js";
 export * from "./zoom.js";
 export * from "./canvas.js";

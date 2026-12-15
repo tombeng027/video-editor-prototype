@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ANIMATION_CATALOG, animatedTransform, ClipAnimationsSchema, CREATOR_EFFECT_FRAMES, type ClipAnimations, type CreatorDesign, type CreatorLayout } from "@ve/schema";
+import { ANIMATION_CATALOG, animatedTransform, ClipAnimationsSchema, complementaryAt, COMPLEMENTARY_SHAKE_FRACTION,
+  COMPLEMENTARY_TINT_AMOUNT, CREATOR_EFFECT_FRAMES, TOKEN_HEADER, type ClipAnimations, type ComplementaryExperiment,
+  type CreatorDesign, type CreatorLayout } from "@ve/schema";
 import { clipDuration, formatTimecode } from "@ve/timeline-core";
 import type { EngineConfig } from "../engine.js";
 import { CREATOR_LAYOUTS, type CreatorRegion } from "../creatorLayout.js";
 import { Modal } from "./Modal.js";
 import { CreatorClipSnapshot, type CreatorClipSelection } from "./CreatorClipSnapshot.js";
 import { AnimationLibraryPanel } from "./AnimationLibrary.js";
+import { RangeBar } from "./RangeBar.js";
 
 const FPS = 30;
 const FRAMES = 90;
@@ -21,6 +24,16 @@ function SamplePicture({ region }: { region: CreatorRegion }) {
     <text x="20" y="34" fill="#25364b" fontSize="19" fontWeight="bold">SAMPLE PREVIEW</text>
   </svg>;
 }
+
+function ExperimentPicture({ region }: { region: CreatorRegion }) {
+  return <svg viewBox={`${region.x * 400} ${region.y * 225} ${region.width * 400} ${region.height * 225}`}
+    preserveAspectRatio="none" aria-hidden="true">
+    <rect x="40" y="22.5" width="320" height="180" fill="#a5d7ed" />
+    <rect x="200" y="67.5" width="120" height="90" fill="#547d89" />
+  </svg>;
+}
+
+const emptyExperiment = (): ComplementaryExperiment => ({ entrance: {}, exit: {} });
 
 function ClipRegion({ snapshot, region, onError }: { snapshot: HTMLCanvasElement; region: CreatorRegion; onError: (message: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -65,6 +78,13 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [pendingLayout, setPendingLayout] = useState<CreatorLayout | null>(null);
+  const [experiment, setExperiment] = useState(false);
+  const [complements, setComplements] = useState<ComplementaryExperiment[]>([emptyExperiment()]);
+  const [exportingSample, setExportingSample] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const sampleAbort = useRef<AbortController | null>(null);
+  const pictureBeforeExperiment = useRef<"sample" | "clip">("sample");
+  useEffect(() => () => sampleAbort.current?.abort(), []);
   const regions = CREATOR_LAYOUTS[layout];
   const showLoadError = useCallback((message: string) => { setPlaying(false); setSnapshot(null); setLoadError(message); }, []);
   const showSnapshot = useCallback((canvas: HTMLCanvasElement) => { setLoadError(null); setSnapshot(canvas); }, []);
@@ -100,6 +120,7 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
     setLayout(value);
     setSelected(0);
     setAnimations(CREATOR_LAYOUTS[value].map(() => ({})));
+    setComplements(CREATOR_LAYOUTS[value].map(emptyExperiment));
     setError(null);
     setPendingLayout(null);
     setPlaying(false);
@@ -131,6 +152,7 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
   const loadDesign = (design: CreatorDesign) => {
     setLayout(design.layout);
     setAnimations(design.regions);
+    setComplements(CREATOR_LAYOUTS[design.layout].map(emptyExperiment));
     setSelected(0);
     setError(null);
     setPlaying(false);
@@ -140,6 +162,45 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
     if (libraryBusy) return;
     if (draftDirty) setConfirmClose(true);
     else onClose();
+  };
+
+  const updateComplement = (phase: "entrance" | "exit", kind: "shake" | "tint", value: number) => {
+    setComplements((previous) => previous.map((item, index) => index === selected
+      ? { ...item, [phase]: { ...item[phase], [kind]: value || undefined } } : item));
+    setSampleError(null);
+  };
+
+  const exportSample = async () => {
+    if (sampleAbort.current) return;
+    const controller = new AbortController();
+    sampleAbort.current = controller;
+    setExportingSample(true);
+    setSampleError(null);
+    try {
+      const response = await fetch(`${config.url}/experiments/complementary-sample`, {
+        method: "POST",
+        headers: { "content-type": "application/json", [TOKEN_HEADER]: config.token },
+        body: JSON.stringify({ layout, animations, effects: complements }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`Synthetic export failed (HTTP ${response.status}). Check the engine and retry.`);
+      const blob = await response.blob();
+      if (!blob.size || !blob.type.startsWith("video/mp4")) throw new Error("The engine returned an invalid synthetic export.");
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "complementary-animation-sample.mp4";
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setSampleError(cause instanceof Error ? cause.message : "Synthetic export failed. Check the engine and retry.");
+    } finally {
+      if (sampleAbort.current === controller) sampleAbort.current = null;
+      if (!controller.signal.aborted) setExportingSample(false);
+    }
   };
 
   return <Modal label="Animation creator" dismissible onClose={requestClose}>
@@ -179,10 +240,26 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
             updateFrame(0);
             setPicture(event.target.value);
             if (event.target.value === "clip") retryClip(false);
-          }}>
+          }} disabled={experiment}>
             <option value="sample">Built-in sample</option>
             <option value="clip" disabled={!selection}>Selected clip (still frame)</option>
           </select>
+          {showTransparencyPrototype && <label className="creator-transparency-toggle">
+            <input type="checkbox" checked={experiment} onChange={(event) => {
+              setExperiment(event.target.checked);
+              if (event.target.checked) {
+                pictureBeforeExperiment.current = picture;
+                setPicture("sample");
+              } else {
+                setPicture(pictureBeforeExperiment.current);
+                if (pictureBeforeExperiment.current === "clip" && !snapshot) retryClip(original);
+              }
+              setPlaying(false);
+              updateFrame(0);
+            }} />
+            Complementary animation experiment
+          </label>}
+          {experiment && <p className="muted">Synthetic sample only. Shake and tint are temporary and are not saved or applied to projects or designs.</p>}
           {!selection && <p className="muted">Select a video or image clip and reopen the creator to preview it.</p>}
           {picture === "clip" && selection && <p className="muted">
             {selection.asset.name}: still at {formatTimecode(selection.frame, selection.project.settings.fps)}
@@ -227,11 +304,20 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
             {regions.map((region, index) => {
               const base = { x: region.x + region.width / 2, y: region.y + region.height / 2, scale: 1, opacity: 1 };
               const transformed = animatedTransform(animations[index], FRAMES, frame, base);
+              const complementary = experiment
+                ? complementaryAt(animations[index] ?? {}, FRAMES, frame, complements[index] ?? emptyExperiment())
+                : { shakeX: 0, shakeY: 0, tint: 0 };
+              const tint = complementary.tint * COMPLEMENTARY_TINT_AMOUNT;
               return <div key={index} className="animation-sample-piece" style={{
                 left: `${region.x * 100}%`, top: `${region.y * 100}%`, width: `${region.width * 100}%`, height: `${region.height * 100}%`,
                 opacity: transformed.opacity,
-                transform: `translate(${(transformed.x - base.x) / region.width * 100}%, ${(transformed.y - base.y) / region.height * 100}%) scale(${transformed.scale})`,
-              }}>{picture === "sample" ? <SamplePicture region={region} /> : snapshot &&
+                transform: `translate(${(transformed.x - base.x + complementary.shakeX * COMPLEMENTARY_SHAKE_FRACTION) / region.width * 100}%, ${(transformed.y - base.y + complementary.shakeY * COMPLEMENTARY_SHAKE_FRACTION * 16 / 9) / region.height * 100}%) scale(${transformed.scale})`,
+                filter: tint ? `url(#creator-experiment-tint-${index})` : undefined,
+              }}>{experiment && <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute", width: 0, height: 0 }}>
+                  <filter id={`creator-experiment-tint-${index}`} colorInterpolationFilters="sRGB">
+                    <feColorMatrix type="matrix" values={`${1 - tint} 0 0 0 ${tint} 0 ${1 - tint} 0 0 0 0 0 ${1 - tint} 0 0 0 0 0 1 0`} />
+                  </filter>
+                </svg>}{experiment ? <ExperimentPicture region={region} /> : picture === "sample" ? <SamplePicture region={region} /> : snapshot &&
                 <ClipRegion snapshot={snapshot} region={region} onError={showLoadError} />}</div>;
             })}
             {regions.map((region, index) => <button key={index} type="button" className="animation-region"
@@ -261,6 +347,37 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
             </select>
           </div>)}
           <p>Each selected effect lasts 0.5 seconds in this three-second preview.</p>
+          {experiment && showTransparencyPrototype && <fieldset>
+            <legend>Complementary effects (experiment)</legend>
+            <p>Each half represents its phase. Drag handles or use arrow keys; 0% turns an effect off.</p>
+            {(["shake", "tint"] as const).map((kind) => {
+              const entrance = complements[selected]?.entrance[kind] ?? 0;
+              const exit = complements[selected]?.exit[kind] ?? 0;
+              const hasEntrance = Boolean(animations[selected]?.entrance);
+              const hasExit = Boolean(animations[selected]?.exit);
+              const label = kind === "shake" ? "Shake" : "Tint";
+              return <div key={kind} className="complementary-timing" role="group" aria-label={`${label} timing`}>
+                <strong>{label}</strong>
+                <RangeBar min={0} max={200} reverseEnd
+                  disabled={!hasEntrance && !hasExit}
+                  start={hasEntrance ? { label: `Entrance ${kind} (% of phase)`, value: entrance, max: 100,
+                    valueText: `${entrance}% of entrance phase`,
+                    onChange: (value) => updateComplement("entrance", kind, value) } : undefined}
+                  end={hasExit ? { label: `Exit ${kind} (% of phase)`, value: exit, max: 100,
+                    valueText: `${exit}% of exit phase`,
+                    onChange: (value) => updateComplement("exit", kind, value) } : undefined}
+                  fills={[[0, hasEntrance ? entrance : 0], [200 - (hasExit ? exit : 0), 200]]} />
+                <p className="muted range-bar-caption">
+                  <span>Entrance: {hasEntrance ? `${entrance}%` : "unavailable"}</span>
+                  <span>Exit: {hasExit ? `${exit}%` : "unavailable"}</span>
+                </p>
+              </div>;
+            })}
+            <button type="button" disabled={exportingSample} onClick={() => void exportSample()}>
+              {exportingSample ? "Exporting synthetic sample…" : "Export synthetic sample"}
+            </button>
+            {sampleError && <p role="alert" className="error">{sampleError}</p>}
+          </fieldset>}
           {error && <p role="alert" className="error">{error}</p>}
         </section>
       </div>

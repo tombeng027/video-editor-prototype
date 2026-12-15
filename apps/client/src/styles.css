@@ -117,6 +117,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .creator-transparency-toggle { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 .animation-sample-piece { position: absolute; transform-origin: center; }
 .animation-sample-piece svg, .animation-sample-piece canvas { display: block; width: 100%; height: 100%; overflow: hidden; }
+.animation-region-settings .complementary-timing { margin: 12px 0; }
+.complementary-timing .range-bar-track::after { content: ""; position: absolute; left: 50%; top: -3px; height: 10px; border-left: 1px solid var(--muted); }
 .animation-region { position: absolute; display: flex; align-items: flex-start; justify-content: flex-start; padding: 5px; background: transparent; border: 1px dashed #ffffffaa; border-radius: 0; }
 .animation-region:hover:not(:disabled) { background: #ffffff10; }
 .animation-region[aria-pressed="true"] { border: 2px solid #fff; }
@@ -216,16 +218,17 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .clip-properties .slider-row input[type="range"] { flex: 1; padding: 0; border: 0; background: transparent; accent-color: var(--accent, #4c8dff); }
 .clip-properties .slider-row button { flex: none; width: 28px; height: 28px; padding: 0; font-size: 16px; line-height: 1; }
 .clip-properties .slider-spacer { flex: 1; }
-.clip-properties .range-bar { position: relative; height: 28px; margin: 4px 0; touch-action: none; cursor: pointer; }
-.clip-properties .range-bar.disabled { opacity: .5; cursor: default; }
-.clip-properties .range-bar-track { position: absolute; left: 8px; right: 8px; top: 12px; height: 4px; border-radius: 2px; background: #2a2f38; }
-.clip-properties .range-bar-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent, #4c8dff); }
-.clip-properties .range-bar-thumb { position: absolute; top: 6px; width: 16px; height: 16px; margin-left: -8px; box-sizing: border-box; border-radius: 50%; background: #e8ecf2; border: 2px solid var(--accent, #4c8dff); cursor: grab; }
+:is(.clip-properties, .animation-creator) .range-bar { position: relative; height: 28px; margin: 4px 0; touch-action: none; cursor: pointer; }
+:is(.clip-properties, .animation-creator) .range-bar.disabled { opacity: .5; cursor: default; }
+:is(.clip-properties, .animation-creator) .range-bar-track { position: absolute; left: 8px; right: 8px; top: 12px; height: 4px; border-radius: 2px; background: #2a2f38; }
+:is(.clip-properties, .animation-creator) .range-bar-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent, #4c8dff); }
+:is(.clip-properties, .animation-creator) .range-bar-thumb { position: absolute; top: 6px; width: 16px; height: 16px; margin-left: -8px; box-sizing: border-box; border-radius: 50%; background: #e8ecf2; border: 2px solid var(--accent, #4c8dff); cursor: grab; }
 /* Start shows its left half and end its right half, so meeting handles form one split circle instead of hiding each other. */
-.clip-properties .range-bar-thumb.start { clip-path: inset(-4px 50% -4px -4px); }
-.clip-properties .range-bar-thumb.end { clip-path: inset(-4px -4px -4px 50%); }
-.clip-properties .range-bar-thumb:focus-visible { outline: 2px solid #fff; outline-offset: 1px; z-index: 1; }
-.clip-properties .range-bar-caption { display: flex; justify-content: space-between; margin-top: 0; }
+:is(.clip-properties, .animation-creator) .range-bar-thumb.start { clip-path: inset(-4px 50% -4px -4px); }
+:is(.clip-properties, .animation-creator) .range-bar-thumb.end { clip-path: inset(-4px -4px -4px 50%); }
+:is(.clip-properties, .animation-creator) .range-bar-thumb:focus-visible { outline: 2px solid #fff; outline-offset: 1px; z-index: 1; }
+:is(.clip-properties, .animation-creator) .range-bar-caption { display: flex; justify-content: space-between; margin-top: 0; }
+.animation-creator .range-bar-caption { gap: 8px; }
 .preview-loading { position: absolute; z-index: 3; top: 8px; left: 8px; background: #14161ae6; padding: 6px; border-radius: 4px; }
 .preview-content { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .preview-error, .audio-preview-error, .preview-source-status { margin-top: 6px; overflow-wrap: anywhere; }

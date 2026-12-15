@@ -46,6 +46,7 @@ export function buildEngineLaunch(opts: {
       ENGINE_EXIT_WHEN_PARENT_GONE: "1",
       ENGINE_ALLOWED_ORIGINS: clientOrigin(opts.clientUrl),
       VE_EXPERIMENTAL_SEGMENTS: opts.production ? "0" : "1",
+      VE_EXPERIMENTAL_COMPLEMENTARY: opts.production ? "0" : "1",
       ...(opts.production && {
         ENGINE_DATA_DIR: opts.production.dataDir,
         PROJECTS_DIR: opts.production.projectsDir,

@@ -37,6 +37,7 @@ describe("engine launch", () => {
       ENGINE_EXIT_WHEN_PARENT_GONE: "1",
       ENGINE_ALLOWED_ORIGINS: "http://127.0.0.1:5173",
       VE_EXPERIMENTAL_SEGMENTS: "1",
+      VE_EXPERIMENTAL_COMPLEMENTARY: "1",
       FFMPEG_PATH: "custom-ffmpeg",
       FFPROBE_PATH: "custom-ffprobe",
     });
@@ -60,7 +61,8 @@ describe("engine launch", () => {
       token: "production-token",
       clientUrl: "ve-app://editor/",
       baseEnv: { ENGINE_DATA_DIR: "development-data", PROJECTS_DIR: "source-projects", KEEP: "1",
-        FFMPEG_PATH: "untrusted-system-ffmpeg", FFPROBE_PATH: "untrusted-system-ffprobe", VE_EXPERIMENTAL_SEGMENTS: "1" },
+        FFMPEG_PATH: "untrusted-system-ffmpeg", FFPROBE_PATH: "untrusted-system-ffprobe", VE_EXPERIMENTAL_SEGMENTS: "1",
+        VE_EXPERIMENTAL_COMPLEMENTARY: "1" },
       production: { dataDir: "alpha-data", projectsDir: "alpha-projects", mediaToolsDir: path.resolve("release", "media-tools") },
     });
     expect(l.args).toEqual([path.join(engineDir, "main.mjs")]);
@@ -71,6 +73,7 @@ describe("engine launch", () => {
       ENGINE_TOKEN: "production-token",
       ENGINE_ALLOWED_ORIGINS: "ve-app://editor",
       VE_EXPERIMENTAL_SEGMENTS: "0",
+      VE_EXPERIMENTAL_COMPLEMENTARY: "0",
       ENGINE_DATA_DIR: "alpha-data",
       PROJECTS_DIR: "alpha-projects",
       FFMPEG_PATH: path.resolve("release", "media-tools", "ffmpeg.exe"),

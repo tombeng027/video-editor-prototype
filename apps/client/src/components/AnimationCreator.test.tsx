@@ -17,6 +17,22 @@ const clip: Clip = { id: "clip", assetId: asset.id, timelineStart: 30, sourceIn:
   crop: { left: 0.25, top: 0, right: 0, bottom: 0 } };
 const selection = () => ({ config, project, clip, asset, frame: 45, offline: false });
 
+function setComplement(kind: "shake" | "tint", phase: "entrance" | "exit", value: number) {
+  const group = screen.getByRole("group", { name: `${kind === "shake" ? "Shake" : "Tint"} timing` });
+  const bar = group.querySelector<HTMLElement>(".range-bar")!;
+  Object.defineProperty(bar, "getBoundingClientRect", { configurable: true, value: () => ({ left: 0, width: 216, top: 0, height: 28, right: 216, bottom: 28 }) });
+  const x = phase === "entrance" ? 8 + value : 208 - value;
+  const current = Number(complementSlider(phase, kind).getAttribute("aria-valuenow"));
+  const initial = phase === "entrance" ? 8 + current : 208 - current;
+  fireEvent.pointerDown(bar, { button: 0, clientX: initial, pointerId: 1 });
+  fireEvent.pointerMove(bar, { clientX: x, pointerId: 1 });
+  fireEvent.pointerUp(bar, { clientX: x, pointerId: 1 });
+}
+
+function complementSlider(phase: "entrance" | "exit", kind: "shake" | "tint") {
+  return screen.getByRole("slider", { name: `${phase === "entrance" ? "Entrance" : "Exit"} ${kind} (% of phase) slider` });
+}
+
 function stubCanvas() {
   const context: CanvasRenderingContext2D = Object.create(null);
   context.fillStyle = "";
@@ -38,6 +54,145 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("animation creator prototype", () => {
+  it("keeps complementary controls transient, independently gated and scoped to each region", () => {
+    const view = render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Picture layout" }), { target: { value: "vertical" } });
+    expect(screen.queryByRole("slider", { name: /Entrance shake/ })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.slide-left" } });
+    setComplement("shake", "entrance", 50);
+    setComplement("tint", "entrance", 75);
+    fireEvent.click(screen.getByRole("button", { name: "Select region 2" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
+    expect(complementSlider("entrance", "shake").getAttribute("aria-valuenow")).toBe("0");
+    fireEvent.click(screen.getByRole("button", { name: "Select region 1" }));
+    expect(complementSlider("entrance", "shake").getAttribute("aria-valuenow")).toBe("50");
+    expect(complementSlider("entrance", "tint").getAttribute("aria-valuenow")).toBe("75");
+    view.rerender(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype={false} />);
+    expect(screen.queryByRole("slider", { name: /Entrance shake/ })).toBeNull();
+    expect(view.container.querySelector("filter")).not.toBeNull();
+    view.rerender(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    expect(complementSlider("entrance", "shake").getAttribute("aria-valuenow")).toBe("50");
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+    view.unmount();
+    render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    expect(screen.getByRole("checkbox", { name: "Complementary animation experiment" })).toHaveProperty("checked", false);
+  });
+
+  it("uses independent shared bars with reachable phase handles and phase-relative bounds", () => {
+    const view = render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Exit" }), { target: { value: "exit.fade" } });
+    expect(view.container.querySelectorAll(".complementary-timing .range-bar")).toHaveLength(2);
+    expect(view.container.querySelectorAll(".complementary-timing input")).toHaveLength(0);
+    setComplement("shake", "entrance", 100);
+    setComplement("shake", "exit", 100);
+    const entrance = complementSlider("entrance", "shake"), exit = complementSlider("exit", "shake");
+    expect(entrance.getAttribute("aria-valuemax")).toBe("100");
+    expect(exit.getAttribute("aria-valuetext")).toBe("100% of exit phase");
+    fireEvent.keyDown(entrance, { key: "ArrowRight" });
+    expect(entrance.getAttribute("aria-valuenow")).toBe("100");
+    const bar = screen.getByRole("group", { name: "Shake timing" }).querySelector<HTMLElement>(".range-bar")!;
+    fireEvent.pointerDown(bar, { button: 0, clientX: 108, pointerId: 2 });
+    fireEvent.pointerMove(bar, { clientX: 58, pointerId: 2 });
+    fireEvent.pointerUp(bar, { clientX: 58, pointerId: 2 });
+    expect(entrance.getAttribute("aria-valuenow")).toBe("50");
+    expect(exit.getAttribute("aria-valuenow")).toBe("100");
+    setComplement("shake", "entrance", 100);
+    fireEvent.pointerDown(bar, { button: 0, clientX: 108, pointerId: 3 });
+    fireEvent.pointerMove(bar, { clientX: 158, pointerId: 3 });
+    fireEvent.pointerUp(bar, { clientX: 158, pointerId: 3 });
+    expect(entrance.getAttribute("aria-valuenow")).toBe("100");
+    expect(exit.getAttribute("aria-valuenow")).toBe("50");
+    fireEvent.keyDown(exit, { key: "End" });
+    expect(exit.getAttribute("aria-valuenow")).toBe("0");
+    expect(complementSlider("entrance", "tint").getAttribute("aria-valuenow")).toBe("0");
+    fireEvent.change(screen.getByRole("combobox", { name: "Exit" }), { target: { value: "none" } });
+    expect(screen.queryByRole("slider", { name: /Exit shake/ })).toBeNull();
+  });
+
+  it("restores the selected clip preview when the experiment is turned off", () => {
+    render(<AnimationCreator config={config} onClose={vi.fn()} clipPreview={selection()} showTransparencyPrototype />);
+    expect(screen.getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "clip");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    expect(screen.getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "sample");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    expect(screen.getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "clip");
+    expect(screen.getByRole("status").textContent).toContain("Loading");
+  });
+
+  it("renders slide shake vertically without changing the slide's horizontal position", () => {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let requestId = 0;
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callbacks.set(++requestId, callback); return requestId; });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => callbacks.delete(id));
+    const tick = (time: number) => {
+      const [id, callback] = callbacks.entries().next().value!;
+      callbacks.delete(id);
+      act(() => callback(time));
+    };
+    const view = render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.slide-left" } });
+    fireEvent.click(screen.getByRole("button", { name: "Play preview" }));
+    tick(0);
+    tick(170);
+    fireEvent.click(screen.getByRole("button", { name: "Pause preview" }));
+    const piece = view.container.querySelector<HTMLElement>(".animation-sample-piece")!;
+    const before = piece.style.transform;
+    setComplement("shake", "entrance", 100);
+    const after = piece.style.transform;
+    expect(before).toMatch(/, 0%\)/);
+    expect(after).not.toMatch(/, 0%\)/);
+    expect(after.split(",")[0]).toBe(before.split(",")[0]);
+  });
+
+  it("reports a synthetic export failure without writing projects or designs", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500 }));
+    render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export synthetic sample" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Synthetic export failed (HTTP 500)");
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+  });
+
+  it("exports only transient sample settings and downloads the returned video", async () => {
+    const request = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["sample"], { type: "video/mp4" }) });
+    vi.stubGlobal("fetch", request);
+    vi.stubGlobal("URL", { createObjectURL: vi.fn().mockReturnValue("blob:sample"), revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
+    setComplement("shake", "entrance", 50);
+    fireEvent.click(screen.getByRole("button", { name: "Export synthetic sample" }));
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    const [url, options] = request.mock.calls[0]!;
+    expect(url).toBe("http://engine/experiments/complementary-sample");
+    expect(JSON.parse(options.body)).toEqual({
+      layout: "whole", animations: [{ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } }],
+      effects: [{ entrance: { shake: 50 }, exit: {} }],
+    });
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+  });
+
+  it("saves only base animations when complementary effects are enabled", async () => {
+    vi.mocked(api.writeAnimationLibrary).mockImplementation(async (_config, request) => ({
+      ok: true, data: { version: 1, revision: 1, lastOperationId: request.operationId, designs: request.designs },
+    }));
+    render(<AnimationCreator config={config} onClose={vi.fn()} showTransparencyPrototype />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save as new" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Complementary animation experiment" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
+    setComplement("tint", "entrance", 50);
+    fireEvent.change(screen.getByRole("textbox", { name: "Design name" }), { target: { value: "Base only" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save as new" }));
+    await waitFor(() => expect(api.writeAnimationLibrary).toHaveBeenCalledOnce());
+    const saved = vi.mocked(api.writeAnimationLibrary).mock.calls[0]![1].designs[0]!;
+    expect(saved.regions).toEqual([{ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } }]);
+  });
+
   it("keeps independent entrance and exit choices per region and resets them on layout changes", () => {
     render(<AnimationCreator config={config} onClose={vi.fn()} />);
     expect(screen.getByText(/Designs are never applied to your project/)).toBeDefined();
