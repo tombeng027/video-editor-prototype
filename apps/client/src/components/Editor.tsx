@@ -1005,7 +1005,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       {exportOpen && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-      {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection} onClose={() => {
+      {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection}
+        showTransparencyPrototype={import.meta.env.DEV && developerTools.enabled} onClose={() => {
         setAnimationCreatorOpen(false);
         setCreatorSelection(undefined);
       }} />}

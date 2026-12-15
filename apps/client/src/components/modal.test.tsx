@@ -140,6 +140,15 @@ describe("shared modal input policy", () => {
     expect(within(dialog).getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "clip");
     expect(within(dialog).getByText(/Still: still at/).textContent).toContain("00:00:01:00");
     expect(dialog.querySelector("img")?.getAttribute("src")).toContain("/media/copy-media/source?");
+    expect(within(dialog).queryByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close animation creator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
+    expect(within(screen.getByRole("dialog", { name: "Animation creator" }))
+      .getByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeDefined();
     expect(api.sendCommands).not.toHaveBeenCalled();
   });
 

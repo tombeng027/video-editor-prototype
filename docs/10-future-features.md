@@ -134,6 +134,14 @@ add selectable clip catalog entries, or change export.
 Those capabilities remain unimplemented, and are not part of the approved ten built-in starter presets in the
 [animation plan](./09-milestones.md#animation-catalog---approved-starter-scope).
 
+An opt-in source-development experiment previews the selected clip still on a
+transparency checkerboard before dividing the canvas. It is visible only with
+developer tools enabled, resets when the creator closes, and does not change
+projects or saved designs. The checkerboard is not another track; moving source
+video, changing zoom over time, real multi-track compositing and export are not
+tested by this experiment. Applied custom-animation timing is intended to use
+clip-relative percentages, but has not been implemented.
+
 The versioned `animation-library.json` contains at most 200 named designs and no
 media or project data. Writes use a revision check, atomic replacement and an
 OS-managed SQLite coordination lock when available. New-format abandoned locks are

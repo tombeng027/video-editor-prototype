@@ -1014,6 +1014,11 @@ that saving and reopening a design, changing its layout and animations, saving
 the changes and reloading worked as expected. The owner also confirmed that
 keeping the current layout preserves its choices and confirming the layout
 change clears them. Desktop acceptance of conflict recovery remains pending.
+An opt-in, source-development-only transparency experiment previews canvas-based
+regions over a checkerboard without changing projects or saved designs. It uses a
+still, not real lower tracks or moving video. The owner tried the experiment and
+reported that it looks good, including animating one region while leaving another
+unchanged; broader desktop and compositing checks remain open.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;

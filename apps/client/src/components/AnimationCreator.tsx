@@ -48,7 +48,9 @@ function ClipRegion({ snapshot, region, onError }: { snapshot: HTMLCanvasElement
   return <canvas ref={canvas} width={width} height={height} aria-hidden="true" />;
 }
 
-export function AnimationCreator({ config, onClose, clipPreview }: { config: EngineConfig; onClose: () => void; clipPreview?: CreatorClipSelection }) {
+export function AnimationCreator({ config, onClose, clipPreview, showTransparencyPrototype = false }: {
+  config: EngineConfig; onClose: () => void; clipPreview?: CreatorClipSelection; showTransparencyPrototype?: boolean;
+}) {
   const [selection] = useState(() => {
     if (!clipPreview) return undefined;
     const { clip, frame } = clipPreview;
@@ -60,6 +62,7 @@ export function AnimationCreator({ config, onClose, clipPreview }: { config: Eng
     selection?.offline ? "The selected clip is offline. Restore its media or choose the sample." : null);
   const [attempt, setAttempt] = useState(0);
   const [original, setOriginal] = useState(false);
+  const [transparent, setTransparent] = useState(false);
   const [layout, setLayout] = useState<CreatorLayout>("whole");
   const [selected, setSelected] = useState(0);
   const [animations, setAnimations] = useState<ClipAnimations[]>([{}]);
@@ -193,7 +196,20 @@ export function AnimationCreator({ config, onClose, clipPreview }: { config: Eng
           {picture === "clip" && selection && <p className="muted">
             {selection.asset.name}: still at {formatTimecode(selection.frame, selection.project.settings.fps)}
             {clipPreview && selection.frame !== clipPreview.frame ? " (clip start; playhead was outside the clip)" : ""}.
-            Saved clip edits are shown over black; other layers and audio are not included.
+            Saved clip edits are shown {transparent ? "over a transparency checkerboard" : "over black"}; other layers and audio are not included.
+          </p>}
+          {picture === "clip" && selection && showTransparencyPrototype && <label className="creator-transparency-toggle">
+            <input type="checkbox" checked={transparent} onChange={(event) => {
+              setTransparent(event.target.checked);
+              setPlaying(false);
+              updateFrame(0);
+              retryClip(original);
+            }} />
+            Preview transparent regions (experiment)
+          </label>}
+          {picture === "clip" && transparent && <p className="muted">
+            Checkerboard represents transparency, not other project layers. This is a still-frame preview only;
+            effects cannot be applied or exported.
           </p>}
           <label htmlFor="animation-layout">Picture layout</label>
           <select id="animation-layout" value={layout} onChange={(event) => selectLayout(event.target.value)}>
@@ -205,7 +221,7 @@ export function AnimationCreator({ config, onClose, clipPreview }: { config: Eng
           <p className="muted">Changing the layout resets your choices.</p>
           {picture === "clip" && selection && !snapshot && !loadError && <>
             <p role="status">Loading the selected clip frame...</p>
-            <CreatorClipSnapshot key={`${attempt}:${original}`} selection={selection} original={original}
+            <CreatorClipSnapshot key={`${attempt}:${original}:${transparent}`} selection={selection} original={original} transparent={transparent}
               onReady={showSnapshot} onError={showLoadError} />
           </>}
           {picture === "clip" && loadError && <div role="alert" className="error">
@@ -214,7 +230,8 @@ export function AnimationCreator({ config, onClose, clipPreview }: { config: Eng
             {!selection?.offline && selection?.asset.kind === "video" && selection.asset.proxyPath && !original &&
               <button type="button" onClick={() => retryClip(true)}>Try original source</button>}
           </div>}
-          <div className="animation-sample" role="group" aria-label={picture === "clip" ? "Selected clip animation preview" : "Sample animation preview"}
+          <div className={`animation-sample${picture === "clip" && transparent ? " animation-sample-transparent" : ""}`}
+            role="group" aria-label={picture === "clip" ? "Selected clip animation preview" : "Sample animation preview"}
             style={{ aspectRatio: picture === "clip" && selection ? `${selection.project.settings.width} / ${selection.project.settings.height}` : "16 / 9" }}>
             {regions.map((region, index) => {
               const base = { x: region.x + region.width / 2, y: region.y + region.height / 2, scale: 1, opacity: 1 };

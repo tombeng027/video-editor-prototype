@@ -13,9 +13,10 @@ export type CreatorClipSelection = {
   offline: boolean;
 };
 
-export function CreatorClipSnapshot({ selection, original, onReady, onError }: {
+export function CreatorClipSnapshot({ selection, original, transparent, onReady, onError }: {
   selection: CreatorClipSelection;
   original: boolean;
+  transparent: boolean;
   onReady: (canvas: HTMLCanvasElement) => void;
   onError: (message: string) => void;
 }) {
@@ -60,8 +61,10 @@ export function CreatorClipSnapshot({ selection, original, onReady, onError }: {
     const rect = clipCanvasRect(transform, project.settings, geometry, clip.crop);
     const crop = clip.crop ? cropWindow(clip.crop, asset) : { left: 0, top: 0, width: 1, height: 1 };
     try {
-      context.fillStyle = "#000";
-      context.fillRect(0, 0, canvas.width, canvas.height);
+      if (!transparent) {
+        context.fillStyle = "#000";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
       context.globalAlpha = transform.opacity;
       context.drawImage(media, crop.left * width, crop.top * height, crop.width * width, crop.height * height,
         rect.left * canvas.width, rect.top * canvas.height, rect.width * canvas.width, rect.height * canvas.height);

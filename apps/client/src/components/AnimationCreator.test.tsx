@@ -125,6 +125,42 @@ describe("animation creator prototype", () => {
     expect(view.container.querySelectorAll(".animation-sample-piece canvas")).toHaveLength(4);
   });
 
+  it("previews the clip over transparency without changing its saved design or the default black preview", () => {
+    const context = stubCanvas();
+    const close = vi.fn();
+    const props = { config, onClose: close, clipPreview: selection() };
+    const view = render(<AnimationCreator {...props} showTransparencyPrototype />);
+    const loadImage = () => {
+      const image = view.container.querySelector("img")!;
+      Object.defineProperties(image, { naturalWidth: { value: 400 }, naturalHeight: { value: 200 } });
+      fireEvent.load(image);
+      return image;
+    };
+    loadImage();
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 640, 360);
+    vi.mocked(context.fillRect).mockClear();
+    const toggle = screen.getByRole("checkbox", { name: "Preview transparent regions (experiment)" });
+    fireEvent.click(toggle);
+    const image = loadImage();
+    expect(context.fillRect).not.toHaveBeenCalled();
+    expect(context.drawImage).toHaveBeenCalledWith(image, 100, 0, 300, 200,
+      expect.closeTo(304), expect.closeTo(64), expect.closeTo(240), expect.closeTo(160));
+    expect(screen.getByRole("group", { name: "Selected clip animation preview" }).className).toContain("animation-sample-transparent");
+    view.rerender(<AnimationCreator {...props} showTransparencyPrototype={false} />);
+    expect(screen.queryByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeNull();
+    expect(screen.getByText(/Checkerboard represents transparency/)).toBeDefined();
+    view.rerender(<AnimationCreator {...props} showTransparencyPrototype />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Preview transparent regions (experiment)" }));
+    loadImage();
+    expect(context.fillRect).toHaveBeenCalledWith(0, 0, 640, 360);
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close animation creator" }));
+    expect(close).toHaveBeenCalledOnce();
+    view.unmount();
+    render(<AnimationCreator {...props} showTransparencyPrototype />);
+    expect(screen.getByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toHaveProperty("checked", false);
+  });
+
   it("fits media with missing dimensions and keeps tiny frame regions drawable", () => {
     const context = stubCanvas();
     const tinyProject = { ...project, settings: { ...project.settings, width: 1, height: 1 } };
