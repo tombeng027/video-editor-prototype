@@ -114,7 +114,7 @@ const EXPERIMENTAL_PREVIEW_BUDGET = 6;
 const EXPERIMENTAL_UPCOMING_LIMIT = 2;
 
 const activeKey = (layers: ActiveClip[]) => layers.map(({ clip, asset, track }) =>
-  `${track.id}:${clip.id}:${clip.timelineStart}:${clip.sourceIn}:${clip.sourceOut}:${clip.speed}:${track.muted}:${clip.audioLinked}:${clip.volume ?? 1}:${asset.id}:${asset.sourcePath}:${asset.contentHash}:${asset.proxyPath ?? asset.sourcePath}:${JSON.stringify([clip.transform, clip.crop, clip.animations, clip.zoomRanges])}`).join("|");
+  `${track.id}:${clip.id}:${clip.timelineStart}:${clip.sourceIn}:${clip.sourceOut}:${clip.speed}:${track.muted}:${clip.audioLinked}:${clip.volume ?? 1}:${asset.id}:${asset.sourcePath}:${asset.contentHash}:${asset.proxyPath ?? asset.sourcePath}:${JSON.stringify([clip.transform, clip.crop, clip.animations, clip.regionalAnimation, clip.zoomRanges])}`).join("|");
 const sourceBase = (asset: ActiveClip["asset"]) => `${asset.id}|${asset.contentHash}|${asset.sourcePath}|${asset.proxyPath ?? ""}`;
 const playbackIdentity = (project: Project, { clip, asset }: ActiveClip) =>
   `${project.id}|${sourceBase(asset)}|${clip.id}|${clip.timelineStart}|${clip.sourceIn}|${clip.sourceOut}|${clip.speed}|${project.settings.fps.num}/${project.settings.fps.den}`;
@@ -817,8 +817,9 @@ function PreviewLayer({
         width: `${fitted.width * 100}%`, height: `${fitted.height * 100}%`,
       } : undefined}>{media}</div>
     </div>
-    {regionalPreview && visible && <RegionalClipPreview key={`${active.clip.id}:${regionalPreview.design.id}`}
-      project={project} active={active} clock={clock} design={regionalPreview.design} source={regionalSource} onReady={setRegionalReady} />}
+    {(regionalPreview?.design ?? active.clip.regionalAnimation) && visible && <RegionalClipPreview
+      key={JSON.stringify([active.clip.id, regionalPreview?.design ?? active.clip.regionalAnimation])}
+      project={project} active={active} clock={clock} design={(regionalPreview?.design ?? active.clip.regionalAnimation)!} source={regionalSource} onReady={setRegionalReady} />}
     {timingEnabled && !preloading && !retained && active.asset.kind === "video" && <PreviewTimings kind="video" row={timingRow} values={timings} />}
   </>);
 }
@@ -969,9 +970,10 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     view.scrollLeft += picture.left + anchor.x * picture.width - bounds.left - view.clientWidth / 2;
     view.scrollTop += picture.top + anchor.y * picture.height - bounds.top - view.clientHeight / 2;
   }, [viewZoom]);
-  const experimentalEndFrame = experiments.endFrame;
-  const conservativeEndFrame = experiments.conservativeEndFrame;
-  const experimentalSegments = experiments.segments;
+  const regionalPresent = currentProject.tracks.some((track) => track.clips.some((clip) => clip.regionalAnimation));
+  const experimentalEndFrame = experiments.endFrame && !regionalPresent;
+  const conservativeEndFrame = experiments.conservativeEndFrame && !regionalPresent;
+  const experimentalSegments = experiments.segments && !regionalPresent;
   const warmPlayback = import.meta.env.DEV && experiments.warmPlayback === true && conservativeEndFrame && experimentalSegments;
   const expandedPreparation = experimentalEndFrame || (experimentalSegments && !conservativeEndFrame);
   const timingEnabled = import.meta.env.DEV && experiments.timings === true;
@@ -1283,6 +1285,8 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   return (
     <DiagnosticTarget.Provider value={diagnosticsTarget ?? null}>
     <div className="preview-content">
+    {regionalPresent && (experiments.endFrame || experiments.conservativeEndFrame || experiments.segments) &&
+      <span role="status">Playback experiments are paused while this project contains regional animations.</span>}
     {experimentalSegments && <Diagnostic><span>Experimental segments when available; longer groups use paused windows and fall back for playback.</span></Diagnostic>}
     {experimentalSegments && segmentPreview.preparing && <Diagnostic><span role="status">Preparing nearby segments; fallback playback remains available.</span></Diagnostic>}
     {experimentalSegments && segmentPreview.warning && <Diagnostic><span role="status">{segmentPreview.warning}</span></Diagnostic>}

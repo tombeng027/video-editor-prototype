@@ -622,6 +622,35 @@ const show = (p: Project, duration: number) => {
 };
 
 describe("preview clip boundary contract", () => {
+  it("renders a saved regional animation without the developer experiment and restores normal media when removed", () => {
+    const saved = clip("first", 0, 0, 60);
+    saved.regionalAnimation = { version: 1, name: "Saved", layout: "vertical", regions: [
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 25 } }, {},
+    ] };
+    const p = project(saved);
+    const context: CanvasRenderingContext2D = Object.create(null);
+    Object.assign(context, { clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      translate: vi.fn(), scale: vi.fn(), globalAlpha: 1 });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    clock.configure(fps, 60);
+    const config = { url: "http://engine", token: "synthetic" };
+    const experiments = { endFrame: true, conservativeEndFrame: false, segments: false };
+    const view = render(<PreviewComponent project={p} clock={clock} config={config} experiments={experiments} />);
+    fireEvent.loadedData(view.container.querySelector("video")!);
+    expect(screen.getByLabelText("Regional animation preview")).toBeDefined();
+    expect(view.container.querySelector<HTMLElement>(".preview-media-frame")!.style.visibility).toBe("hidden");
+    expect(screen.getByText(/Playback experiments are paused/)).toBeDefined();
+    const regular = structuredClone(p);
+    delete regular.tracks[0]!.clips[0]!.regionalAnimation;
+    view.rerender(<PreviewComponent project={regular} clock={clock} config={config} experiments={experiments} />);
+    expect(screen.queryByLabelText("Regional animation preview")).toBeNull();
+    expect(view.container.querySelector<HTMLElement>(".preview-media-frame")!.style.visibility).toBe("");
+    view.rerender(<PreviewComponent project={p} clock={clock} config={config} experiments={experiments} />);
+    expect(screen.getByLabelText("Regional animation preview")).toBeDefined();
+  });
+
   it("keeps tracing while the developer console is unavailable and restores its history", () => {
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => now);

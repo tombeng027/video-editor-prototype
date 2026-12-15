@@ -447,9 +447,13 @@ choices and Help's Animation catalog tab, stable IDs, version 1 behavior and
 descriptions. Five presets per phase plus separate None:
 Fade in/out, Zoom in/out, Slide from/to left, Slide from/to right and Rise from
 below/Drop downward. A separate Animation creator previews per-region effects on a
-selected clip still or sample; it does not preview the full composition. Designs can
-be saved locally for reopening in the creator, but applying or exporting custom
-regional animations and neighboring crossfades remain deferred.
+selected clip still or sample; it does not preview the full composition. Saved
+designs can also be applied as project snapshots through Properties. Preview and
+export divide the already-transformed clip canvas into independently animated,
+transparent regions over lower tracks. A shared percentage controls each phase.
+Preview uses a canvas capped at 960 pixels on its longest side and can be slower or
+less frame-accurate than export; broader desktop acceptance remains pending. Neighboring
+crossfades remain deferred.
 
 Contract:
 

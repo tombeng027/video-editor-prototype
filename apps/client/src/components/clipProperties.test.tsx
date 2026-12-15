@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@ve/schema";
 import { createEmptyProject } from "@ve/timeline-core";
 import { ClipProperties, pickBarHandle } from "./ClipProperties.js";
+import * as api from "../projectApi.js";
 
 const project: Project = {
   ...createEmptyProject({ id: "p", name: "Properties", fps: { num: 30, den: 1 }, width: 640, height: 360 }),
@@ -26,6 +27,133 @@ const change = (label: string, value: string) => {
 };
 
 describe("Clip properties", () => {
+  it("applies a saved custom design only on confirmation and keeps a snapshot", async () => {
+    const design = { id: "00000000-0000-4000-8000-000000000001", name: "Two", layout: "vertical" as const,
+      regions: [{ entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 } },
+        { exit: { id: "exit.fade" as const, version: 1 as const, durationFrames: 15 } }] };
+    const load = vi.spyOn(api, "getAnimationLibrary").mockResolvedValue({ ok: true, data: {
+      version: 1, revision: 1, lastOperationId: null, designs: [design],
+    } });
+    const p = props();
+    render(<ClipProperties {...p} config={{ url: "http://localhost", token: "test" }} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Animation type" }), { target: { value: "custom" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load saved designs" }));
+    await screen.findByRole("option", { name: "Two" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Custom design" }), { target: { value: design.id } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "30" } });
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel animation draft" }));
+    expect((screen.getByRole("combobox", { name: "Animation type" }) as HTMLSelectElement).value).toBe("regular");
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Animation type" }), { target: { value: "custom" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Custom design" }), { target: { value: design.id } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "60" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }), { target: { value: "50" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(screen.getByRole("alert").textContent).toContain("cannot exceed 100%");
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "30" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }), { target: { value: "25" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(p.onAnimations).toHaveBeenCalledWith("c", undefined, {
+      version: 1, name: "Two", layout: "vertical",
+      regions: [{ entrance: { id: "entrance.fade", version: 1, durationPercent: 30 } },
+        { exit: { id: "exit.fade", version: 1, durationPercent: 25 } }],
+    });
+    load.mockRestore();
+  });
+  it("edits an applied snapshot without its library and replaces it only on Apply", () => {
+    const snapshot = { version: 1 as const, name: "Saved", layout: "whole" as const, regions: [{
+      entrance: { id: "entrance.fade" as const, version: 1 as const, durationPercent: 20 },
+    }] };
+    const p = props(), saved = structuredClone(project);
+    saved.tracks[0]!.clips[0]!.regionalAnimation = snapshot;
+    render(<ClipProperties {...p} project={saved} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    expect(screen.getByRole("option", { name: "Current snapshot: Saved" })).toBeDefined();
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "30" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(p.onAnimations).toHaveBeenLastCalledWith("c", undefined, { ...snapshot, regions: [{
+      entrance: { ...snapshot.regions[0]!.entrance, durationPercent: 30 },
+    }] });
+    p.onAnimations.mockClear();
+    fireEvent.change(screen.getByRole("combobox", { name: "Animation type" }), { target: { value: "regular" } });
+    expect(screen.getByText(/Applying will replace/)).toBeDefined();
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(p.onAnimations).toHaveBeenCalledWith("c", undefined);
+  });
+  it("uses one shared custom timing bar with non-crossing, reachable handles and draft-only edits", () => {
+    const saved = structuredClone(project), p = props();
+    saved.tracks[0]!.clips[0]!.regionalAnimation = { version: 1, name: "Both", layout: "vertical", regions: [
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 40 } },
+      { exit: { id: "exit.fade", version: 1, durationPercent: 60 } },
+    ] };
+    const view = render(<ClipProperties {...p} project={saved} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    expect(view.container.querySelectorAll(".range-bar")).toHaveLength(1);
+    const bar = view.container.querySelector<HTMLElement>(".range-bar")!;
+    Object.defineProperty(bar, "getBoundingClientRect", { value: () => ({ left: 0, width: 116, top: 0, height: 28, right: 116, bottom: 28 }) });
+    const entrance = screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }) as HTMLInputElement;
+    const exit = screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }) as HTMLInputElement;
+    const exitHandle = screen.getByRole("slider", { name: "Exit length (% of clip) slider" });
+    fireEvent.keyDown(exitHandle, { key: "ArrowLeft" });
+    expect(exit.value).toBe("60");
+    fireEvent.pointerDown(bar, { button: 0, clientX: 48, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: 28, pointerId: 1 });
+    fireEvent.pointerUp(bar, { clientX: 28, pointerId: 1 });
+    expect([entrance.value, exit.value]).toEqual(["20", "60"]);
+    fireEvent.change(entrance, { target: { value: "40" } });
+    fireEvent.pointerDown(bar, { button: 0, clientX: 48, pointerId: 2 });
+    fireEvent.pointerMove(bar, { clientX: 68, pointerId: 2 });
+    fireEvent.pointerUp(bar, { clientX: 68, pointerId: 2 });
+    expect([entrance.value, exit.value]).toEqual(["40", "40"]);
+    fireEvent.keyDown(exitHandle, { key: "ArrowLeft" });
+    expect(exit.value).toBe("41");
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(p.onAnimations).toHaveBeenCalledWith("c", undefined, {
+      version: 1, name: "Both", layout: "vertical", regions: [
+        { entrance: { id: "entrance.fade", version: 1, durationPercent: 40 } },
+        { exit: { id: "exit.fade", version: 1, durationPercent: 41 } },
+      ],
+    });
+  });
+  it.each(["entrance", "exit", "none"] as const)("shows only applicable custom timing handles: %s", (phase) => {
+    const saved = structuredClone(project), p = props();
+    saved.tracks[0]!.clips[0]!.regionalAnimation = { version: 1, name: "Single", layout: "whole", regions: [{
+      ...(phase === "entrance" ? { entrance: { id: "entrance.fade" as const, version: 1 as const, durationPercent: 20 } } : {}),
+      ...(phase === "exit" ? { exit: { id: "exit.fade" as const, version: 1 as const, durationPercent: 20 } } : {}),
+    }] };
+    const view = render(<ClipProperties {...p} project={saved} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    expect(view.container.querySelectorAll(".range-bar")).toHaveLength(phase === "none" ? 0 : 1);
+    expect(screen.queryByRole("slider", { name: "Entrance length (% of clip) slider" }) !== null).toBe(phase === "entrance");
+    expect(screen.queryByRole("slider", { name: "Exit length (% of clip) slider" }) !== null).toBe(phase === "exit");
+  });
+  it("fits timing when switching from a full-length single phase to a two-phase design", async () => {
+    const saved = structuredClone(project), p = props();
+    saved.tracks[0]!.clips[0]!.regionalAnimation = { version: 1, name: "Entrance only", layout: "whole", regions: [{
+      entrance: { id: "entrance.fade", version: 1, durationPercent: 100 },
+    }] };
+    const design = { id: "00000000-0000-4000-8000-000000000001", name: "Both", layout: "whole" as const, regions: [{
+      entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 },
+      exit: { id: "exit.fade" as const, version: 1 as const, durationFrames: 15 },
+    }] };
+    const load = vi.spyOn(api, "getAnimationLibrary").mockResolvedValue({ ok: true, data: {
+      version: 1, revision: 1, lastOperationId: null, designs: [design],
+    } });
+    render(<ClipProperties {...p} project={saved} config={{ url: "http://localhost", token: "test" }} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load saved designs" }));
+    await screen.findByRole("option", { name: "Both" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Custom design" }), { target: { value: design.id } });
+    expect((screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }) as HTMLInputElement).value).toBe("99");
+    expect((screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }) as HTMLInputElement).value).toBe("1");
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    load.mockRestore();
+  });
   it("disables appearance changes while Crop mode is active", () => {
     const p = props(), cropControls = { active: true, mode: "free" as const,
       onActive: vi.fn(), onMode: vi.fn(), onDraft: vi.fn(), onCommit: vi.fn() };

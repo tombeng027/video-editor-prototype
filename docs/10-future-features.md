@@ -129,9 +129,10 @@ excluded. Its three-second preview uses fixed half-second effects; regions can m
 across the viewport. Named designs can be saved, reopened, renamed and deleted in
 the local engine data, separate from project files; no clip media is saved. The
 development and production profiles can have different libraries, and clearing
-engine data removes the designs. It does not play source video, apply animations,
-add selectable clip catalog entries, or change export.
-Those capabilities remain unimplemented, and are not part of the approved ten built-in starter presets in the
+engine data removes the designs. The creator itself does not play source video.
+Properties can apply a snapshot of a saved design to a clip for layered moving
+preview and export; edits to the library do not change applied snapshots. Arbitrary
+keyframes remain unimplemented and are not part of the approved ten built-in starter presets in the
 [animation plan](./09-milestones.md#animation-catalog---approved-starter-scope).
 
 An opt-in source-development experiment previews the selected clip still on a
@@ -144,8 +145,8 @@ editor preview can temporarily show a saved design on one visual clip over real
 tracks; it is not applied to the project or exported. Each entrance/exit uses
 one-sixth of the current clip duration, and normal clip animation is replaced in
 that preview only. It uses a reduced-resolution canvas and may be slower or less
-frame-accurate; other playback experiments are disabled while active. This does
-not implement persistent custom animations or export.
+frame-accurate; other playback experiments are disabled while active. This
+experiment is distinct from the persistent custom-animation controls and export.
 
 The versioned `animation-library.json` contains at most 200 named designs and no
 media or project data. Writes use a revision check, atomic replacement and an

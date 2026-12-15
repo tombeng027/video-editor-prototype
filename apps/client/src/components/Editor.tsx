@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type CommandsResponse, type Project, type ProjectResponse, type TextClip, type Transform } from "@ve/schema";
+import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type CommandsResponse, type Project, type ProjectResponse, type RegionalAnimation, type TextClip, type Transform } from "@ve/schema";
 import { PlayheadClock } from "../clock.js";
 import { clipDuration, findClip, formatTimecode } from "@ve/timeline-core";
 import { CommandHistory, type HistoryAction } from "../commandHistory.js";
@@ -573,8 +573,12 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     void run({ ok: true, commands: [{ type: "SetClipSpeed", clipId, speed }] }), [run]);
   const volumeClip = useCallback((clipId: string, volume?: number) =>
     void run({ ok: true, commands: [{ type: "SetClipVolume", clipId, ...(volume !== undefined ? { volume } : {}) }] }), [run]);
-  const animateClip = useCallback((clipId: string, animations?: ClipAnimations) =>
-    void run({ ok: true, commands: [{ type: "SetClipAnimations", clipId, ...(animations ? { animations } : {}) }] }), [run]);
+  const animateClip = useCallback((clipId: string, animations?: ClipAnimations, regionalAnimation?: RegionalAnimation) => {
+    void run({ ok: true, commands: [{ type: "SetClipAnimations", clipId, ...(animations ? { animations } : {}),
+      ...(regionalAnimation ? { regionalAnimation } : {}) }] }).then((ok) => {
+      if (ok) setRegionalPreview((current) => current?.clipId === clipId ? null : current);
+    });
+  }, [run]);
   const zoomClip = useCallback((clipId: string, zoomRanges?: ClipZoom[]) =>
     void run({ ok: true, commands: [{ type: "SetClipZoomRanges", clipId, ...(zoomRanges ? { zoomRanges } : {}) }] })
       .finally(() => setZoomDraft((draft) => draft?.clipId === clipId ? null : draft)), [run]);
@@ -933,7 +937,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onNudge={(d) => setNumeric("propertiesWidth", propertiesWidth - d)}
           />
           {selectedText ? <TextProperties key={JSON.stringify(selectedText)} project={project} track={selectedText.track} clip={selectedText.clip}
-            disabled={commandLocked || !importEnabled || canvasTextEditing} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties project={project} selectedClipId={selectedClipId}
+            disabled={commandLocked || !importEnabled || canvasTextEditing} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties config={config} project={project} selectedClipId={selectedClipId}
             disabledReason={commandLocked ? "Resolve the pending edit before changing clip properties."
               : !importEnabled ? "Clip properties are disabled while this project is closing." : undefined}
             onTransform={transformClip} onAppearancePreview={previewAppearance} onSpeed={speedClip} onVolume={volumeClip} onAnimations={animateClip}

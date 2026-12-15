@@ -13,9 +13,12 @@ How to launch the prototype on a Windows PC and walk through the manual test che
 - [ ] In a source development build and a disposable project, add visual clips on two tracks. Select the upper clip, pause, open Developer tools > Experiments, load saved designs and choose one for Preview on selected clip. Play or seek: independently animated canvas regions should reveal the lower track while untouched regions retain the upper clip; test moving video as well as stills. The temporary preview replaces any regular animation visually and each entrance or exit lasts one-sixth of the clip. Crop, placement, opacity and zoom are rendered before canvas division. Clear the preview to restore the normal picture and verify save/reopen and export remain unchanged. Other playback experiments are switched off while this preview is active. The experiment resets on reload, uses a reduced-resolution canvas, may be slower or less frame-accurate, and is unavailable in production builds.
 - [ ] Try a portrait project, each division and the built-in sample. Confirm changing regions preserves the picture and effects move independently. For unavailable media, verify the error and retry/sample choices; a failed optimized video may also be retried using the original.
 - [ ] Enter a name, save a regional design, close and reopen the creator, and load it. Verify every region's choices; rename using Save changes and confirm deletion leaves the open draft intact. Closing or loading another design with unsaved edits opens a centered warning; Keep editing/Keep draft and Escape preserve the draft, while the red discard button proceeds. Check this while scrolled down as well.
-- [ ] Confirm saved designs are local to the engine data and remain after an app restart. They do not apply to a project. Closing the creator must not change the selected clip, project, undo history or export.
+- [ ] Confirm saved library designs are local to the engine data and remain after an app restart. Closing the creator alone must not change the selected clip, project, undo history or export.
 - [ ] If a library update is unconfirmed, reload without closing the creator; the draft remains open. If the saved version changed elsewhere, compare both versions before explicitly replacing it, or save the draft under a new name.
-- [ ] Check small-window layout, region-button keyboard focus and modal close/focus restoration. Moving video, applying designs and export parity are not implemented.
+- [ ] Check small-window layout, region-button keyboard focus and modal close/focus restoration.
+- [ ] Use a **disposable project copy and media**. Apply a saved design in Properties > Animations > Custom animations, with different entrance and exit percentages. Check the shared timing bar by dragging and using the keyboard when the handles meet; a design with only one phase shows only that handle. Switching modes alone must not edit the project; Apply replaces the previous animation and Undo/Redo restores each mode. Test locked tracks, removal, copy/paste, trim, speed and split. Split keeps entrances left and exits right.
+- [ ] Put moving video above another visual track. Test each layout, mixed animated/unanimated regions, transparency, crop, placement, opacity and zoom. Play, pause and seek; compare exported frames and audio against preview, including when another clip starts or ends mid-animation. Preview uses reduced resolution and may differ in playback smoothness.
+- [ ] Save and reopen the project; rename or delete its library design and verify the applied snapshot remains unchanged. Save writes project schema 8; older app builds may not safely open it. Rolling back code does not roll back saved projects: retain a separate pre-test backup.
 
 ### Timeline control descriptions
 
@@ -987,7 +990,7 @@ all-format playback certification.
   the animation. There may be small pixel differences from scaling/compression.
 - Help > Animation catalog lists all ten real presets with descriptions and
   default/version details. Errors includes `INVALID_ANIMATION`; applying
-  custom animations and neighboring crossfades are clearly future features.
+  arbitrary custom keyframes and neighboring crossfades are clearly future features.
 - Owner desktop acceptance is pending. Automated synthetic checks are not broad
   hardware/codec, long-project performance or frame-perfect color certification.
 
@@ -1335,7 +1338,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Add adjacent ranges and verify scale continuity; test Linear, Ease In, Ease Out and Smoothstep. Before the first range, the clip holds that range's start scale with centered focus; between ranges it holds the prior end state; after the last range it holds that range's end state.
 - [ ] Pick a focus point in Preview for each range. Confirm the selected range's source-relative target and pan update correctly, preserve the clip's saved Appearance position as anchor, and remain defined when the target lies outside an asymmetric crop. Combine with Appearance scale/position, crop and entrance/exit animation.
 - [ ] Trim, change speed and split a clip with multiple ranges: every frame's scale/focus motion stays continuous at the cut and ranges remain correctly rebased. Remove a middle range and confirm the following range reconnects to the previous end scale without invalid data; remove the only range and Undo/Redo. Close/reopen and confirm saved ranges persist. Timeline bars/markers select and update live during drag. Export a short clip and compare timing and framing with Preview; audio rows and locked tracks offer no zoom edits.
-- [ ] Open a copy of a version-6 project containing a two-point zoom. Confirm it loads as one centered Smoothstep range, opening does not rewrite the file, and the next save writes schema version 7. Do not open a v7 project in an older app build.
+- [ ] Open a copy of a version-6 project containing a two-point zoom. Confirm it loads as one centered Smoothstep range, opening does not rewrite the file, and the next save writes schema version 8. Do not open a v8 project in an older app build.
 
 ### Canvas editing in Preview
 

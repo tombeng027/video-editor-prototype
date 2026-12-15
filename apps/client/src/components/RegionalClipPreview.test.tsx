@@ -33,7 +33,7 @@ it("renders independent canvas regions with clip-relative timing and preserves t
   clock.configure(project.settings.fps, 180);
   const ready = vi.fn();
   const original = structuredClone(project);
-  render(<RegionalClipPreview project={project} active={{ asset, clip, track: project.tracks[0]! }} clock={clock}
+  const view = render(<RegionalClipPreview project={project} active={{ asset, clip, track: project.tracks[0]! }} clock={clock}
     design={design} source={() => image} onReady={ready} />);
   expect(frame.clearRect).toHaveBeenCalledWith(0, 0, 640, 360);
   expect(frame.globalAlpha).toBe(0.5);
@@ -50,6 +50,14 @@ it("renders independent canvas regions with clip-relative timing and preserves t
   expect(output.translate).toHaveBeenNthCalledWith(1, 160, 180);
   expect(output.translate).toHaveBeenNthCalledWith(2, 480, 180);
   expect(project).toEqual(original);
+  const snapshot = { version: 1 as const, name: "Snapshot", layout: "vertical" as const,
+    regions: [{ entrance: { id: "entrance.slide-left" as const, version: 1 as const, durationPercent: 50 } }, {}] };
+  view.rerender(<RegionalClipPreview project={project} active={{ asset, clip, track: project.tracks[0]! }} clock={clock}
+    design={snapshot} source={() => image} onReady={ready} />);
+  vi.mocked(output.translate).mockClear();
+  act(() => clock.seek(15));
+  expect(vi.mocked(output.translate).mock.calls[0]![0]).toBeLessThan(-250);
+  expect(screen.getByLabelText("Regional animation preview")).toBeDefined();
 });
 
 it("reports a rendering failure and restores the normal preview", () => {

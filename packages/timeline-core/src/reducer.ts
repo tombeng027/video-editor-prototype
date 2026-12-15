@@ -10,7 +10,7 @@ import type {
 import { assetDurationInProjectFrames } from "./time.js";
 import { isTextCommand } from "@ve/schema";
 import { applyTextCommand, textTracksError } from "./text.js";
-import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
+import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, RegionalAnimationSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
 
 export type CommandResult =
   | { ok: true; project: Project; inverse: Command[] }
@@ -77,8 +77,15 @@ function overlaps(track: Track, start: number, end: number, ignoreClipId?: strin
 }
 
 function validateClipRange(project: Project, asset: Asset, clip: Clip): CommandError | null {
+  if (clip.regionalAnimation && (clip.animations || !RegionalAnimationSchema.safeParse(clip.regionalAnimation).success)) {
+    return { code: "INVALID_ANIMATION", message: "Choose either a valid regional animation or regular animations." };
+  }
   const animationError = animationDurationError(clip.animations, clipDuration(clip));
   if (animationError) return { code: "INVALID_ANIMATION", message: animationError };
+  for (const region of clip.regionalAnimation?.regions ?? []) {
+    const error = animationDurationError(region, clipDuration(clip));
+    if (error) return { code: "INVALID_ANIMATION", message: error };
+  }
   if (!ClipSpeedSchema.safeParse(clip.speed).success || (asset.kind === "image" && clip.speed !== 1)) {
     return { code: "INVALID_SPEED", message: "Use speed 0.25x to 4x on video or audio clips; still images stay at 1x." };
   }
@@ -127,7 +134,7 @@ export function validateProject(project: Project): CommandError | null {
       if (clip.crop !== undefined && (track.kind === "audio" || !ClipCropSchema.safeParse(clip.crop).success)) {
         return { code: "INVALID_CROP", message: `Clip ${clip.id} requires valid crop insets on a visual track.` };
       }
-      if (clip.animations && track.kind === "audio") return { code: "INVALID_ANIMATION", message: "Animations apply only to visual clips." };
+      if ((clip.animations || clip.regionalAnimation) && track.kind === "audio") return { code: "INVALID_ANIMATION", message: "Animations apply only to visual clips." };
       if (clip.zoomRanges && (track.kind === "audio" || !ClipZoomsSchema.safeParse(clip.zoomRanges).success)) {
         return { code: "INVALID_ZOOM", message: `Clip ${clip.id} requires a valid zoom on a visual track.` };
       }
@@ -361,7 +368,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       if (clip.crop !== undefined && (track.kind === "audio" || !ClipCropSchema.safeParse(clip.crop).success)) {
         return fail("INVALID_CROP", "Only visual clips can have valid crop insets.");
       }
-      if (clip.animations && track.kind === "audio") return fail("INVALID_ANIMATION", "Animations apply only to visual clips.");
+      if ((clip.animations || clip.regionalAnimation) && track.kind === "audio") return fail("INVALID_ANIMATION", "Animations apply only to visual clips.");
       if (clip.zoomRanges && (track.kind === "audio" || !ClipZoomsSchema.safeParse(clip.zoomRanges).success)) {
         return fail("INVALID_ZOOM", "Zoom applies only to visual clips, with the start point before the end point.");
       }
@@ -433,15 +440,22 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       if (!found) return fail("NOT_FOUND", "Clip not found.");
       if (found.track.locked) return fail("TRACK_LOCKED", "The track is locked.");
       if (found.track.kind === "audio") return fail("INVALID_ANIMATION", "Animations apply only to visual clips.");
+      if (command.regionalAnimation && (command.animations || !RegionalAnimationSchema.safeParse(command.regionalAnimation).success)) {
+        return fail("INVALID_ANIMATION", "Choose either a valid regional animation or regular animations.");
+      }
       const error = animationDurationError(command.animations, clipDuration(found.clip));
       if (error) return fail("INVALID_ANIMATION", error);
-      const { animations: previous, ...clip } = found.clip;
-      const updated = command.animations && (command.animations.entrance || command.animations.exit)
-        ? { ...clip, animations: command.animations } : clip;
+      const { animations: previous, regionalAnimation: previousRegional, ...clip } = found.clip;
+      const updated = {
+        ...clip,
+        ...(command.regionalAnimation ? { regionalAnimation: command.regionalAnimation } : {}),
+        ...(command.animations && (command.animations.entrance || command.animations.exit) ? { animations: command.animations } : {}),
+      };
       return {
         ok: true,
         project: replaceTrack(project, { ...found.track, clips: found.track.clips.map((item) => item.id === clip.id ? updated : item) }),
-        inverse: [{ type: "SetClipAnimations", clipId: clip.id, ...(previous ? { animations: previous } : {}) }],
+        inverse: [{ type: "SetClipAnimations", clipId: clip.id, ...(previous ? { animations: previous } : {}),
+          ...(previousRegional ? { regionalAnimation: previousRegional } : {}) }],
       };
     }
 
@@ -654,7 +668,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       return {
         ok: true,
         project: replaceTrack(project, updated),
-        inverse: [found.clip, ...shifted, ...headTrimmed].some((clip) => clip.speed !== 1 || clip.animations)
+        inverse: [found.clip, ...shifted, ...headTrimmed].some((clip) => clip.speed !== 1 || clip.animations || clip.regionalAnimation)
           ? restoreClips(found.track, [found.clip, ...shifted, ...headTrimmed]) : inverse,
       };
     }
@@ -738,7 +752,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       return {
         ok: true,
         project: replaceTrack(project, updated),
-        inverse: [clip, ...moved, ...headTrimmed].some((item) => item.speed !== 1 || item.animations)
+        inverse: [clip, ...moved, ...headTrimmed].some((item) => item.speed !== 1 || item.animations || item.regionalAnimation)
           ? restoreClips(track, [clip, ...moved, ...headTrimmed]) : inverse,
       };
     }
@@ -780,6 +794,13 @@ export function applyCommand(project: Project, command: Command): CommandResult 
           if (error) return fail("INVALID_ANIMATION", error);
         }
       }
+      if (clip.regionalAnimation) {
+        const regional = clip.regionalAnimation;
+        left.regionalAnimation = { ...regional, regions: regional.regions.map(({ entrance }) => entrance
+          ? { entrance: rescaleAnimation(entrance, clipDuration(clip), clipDuration(left)) } : {}) };
+        right.regionalAnimation = { ...regional, regions: regional.regions.map(({ exit }) => exit
+          ? { exit: rescaleAnimation(exit, clipDuration(clip), clipDuration(right)) } : {}) };
+      }
       if (clip.zoomRanges) {
         delete left.zoomRanges;
         delete right.zoomRanges;
@@ -796,7 +817,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
         ok: true,
         project: replaceTrack(project, updated),
         // Order matters: remove the new clip first so restoring the length cannot overlap it.
-        inverse: clip.animations || clip.zoomRanges ? [
+        inverse: clip.animations || clip.regionalAnimation || clip.zoomRanges ? [
           { type: "RemoveClip", clipId: right.id },
           ...restoreClips(track, [clip]),
         ] : [

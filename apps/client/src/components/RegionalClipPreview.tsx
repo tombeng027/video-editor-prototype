@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { animatedTransform, clipCanvasRect, cropWindow, fittedSize, type ClipAnimations, type CreatorDesign, type Project } from "@ve/schema";
+import { animatedTransform, clipCanvasRect, cropWindow, fittedSize, regionalAnimationFromDesign,
+  type CreatorDesign, type Project, type RegionalAnimation } from "@ve/schema";
 import { clipDuration } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { CREATOR_LAYOUTS } from "../creatorLayout.js";
 import { timelineDuration, type ActiveClip } from "../playback.js";
 
 export type RegionalPreview = { clipId: string; design: CreatorDesign };
-const percentAnimations = (region: ClipAnimations): ClipAnimations => ({
-  ...(region.entrance && { entrance: { id: region.entrance.id, version: 1, durationPercent: 100 / 6 } }),
-  ...(region.exit && { exit: { id: region.exit.id, version: 1, durationPercent: 100 / 6 } }),
-});
-
 export function RegionalClipPreview({ project, active, clock, design, source, onReady }: {
   project: Project;
   active: ActiveClip;
   clock: PlayheadClock;
-  design: CreatorDesign;
+  design: CreatorDesign | RegionalAnimation;
   source: () => HTMLImageElement | HTMLVideoElement | null;
   onReady: (ready: boolean) => void;
 }) {
@@ -31,12 +27,13 @@ export function RegionalClipPreview({ project, active, clock, design, source, on
     canvas.height = intermediate.height = Math.max(2, Math.round(project.settings.height * scale));
     const target = canvas.getContext("2d");
     const frame = intermediate.getContext("2d");
+    const snapshot = "version" in design ? design : regionalAnimationFromDesign(design, 100 / 6, 100 / 6);
     let failed = false;
     const fail = () => {
       if (failed) return;
       failed = true;
       onReady(false);
-      setError("The regional experiment could not draw this clip. The normal preview is shown instead.");
+      setError("The regional animation could not draw this clip. The normal preview is shown instead; export may look different.");
     };
     if (!target || !frame) { fail(); return; }
     const paint = () => {
@@ -58,12 +55,12 @@ export function RegionalClipPreview({ project, active, clock, design, source, on
         frame.drawImage(media, crop.left * width, crop.top * height, crop.width * width, crop.height * height,
           rect.left * canvas.width, rect.top * canvas.height, rect.width * canvas.width, rect.height * canvas.height);
         target.clearRect(0, 0, canvas.width, canvas.height);
-        CREATOR_LAYOUTS[design.layout].forEach((region, index) => {
+        CREATOR_LAYOUTS[snapshot.layout].forEach((region, index) => {
           const left = Math.round(region.x * canvas.width), top = Math.round(region.y * canvas.height);
           const regionWidth = Math.round((region.x + region.width) * canvas.width) - left;
           const regionHeight = Math.round((region.y + region.height) * canvas.height) - top;
           const base = { x: region.x + region.width / 2, y: region.y + region.height / 2, scale: 1, opacity: 1 };
-          const effect = animatedTransform(percentAnimations(design.regions[index] ?? {}), clipDuration(clip), offset, base);
+          const effect = animatedTransform(snapshot.regions[index] ?? {}, clipDuration(clip), offset, base);
           target.save();
           target.globalAlpha = effect.opacity;
           target.translate(effect.x * canvas.width, effect.y * canvas.height);
@@ -88,7 +85,7 @@ export function RegionalClipPreview({ project, active, clock, design, source, on
     };
   }, [active, clock, design, onReady, project, source]);
   return <>
-    <canvas ref={output} className="regional-preview-canvas" aria-label="Temporary regional animation preview" />
+    <canvas ref={output} className="regional-preview-canvas" aria-label={"version" in design ? "Regional animation preview" : "Temporary regional animation preview"} />
     {error && <p role="alert" className="error regional-preview-error">{error}</p>}
   </>;
 }

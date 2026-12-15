@@ -991,8 +991,9 @@ effects on a selected video or image still, or a built-in sample. The clip is sh
 alone over black at the playhead, or its start if the playhead is outside it; other
 layers and audio are excluded. Named layouts and regional choices can be saved,
 reopened, renamed and deleted in an engine-local library; no media is stored in it.
-It does not edit projects or export. Moving clip previews, catalog integration,
-applying designs and preview/export parity remain future work. Keep the catalog
+The creator itself does not edit projects or export. Properties can now apply a
+saved design as a project snapshot, with moving layered preview and export;
+broader desktop acceptance remains pending. Arbitrary custom keyframes remain future work. Keep the catalog
 data-driven and behavior versioned; do not assume a plugin framework, arbitrary
 scripting or a general keyframe editor. Focused creator, modal, Help and Properties
 tests passed (148), as did schema, engine and client typechecks, affected-file lint and
@@ -1001,6 +1002,11 @@ covered still-frame rendering and saving, reopening, renaming and deleting a des
 including an engine restart. The owner confirmed saving, reopening, renaming and
 deleting a design in the desktop app; the remaining desktop and accessibility checks are pending. See
 [custom animation editor](./10-future-features.md#custom-animation-editor).
+The owner confirmed editing and exporting an applied design, the shared timing
+bar, Undo/Redo, trimming and splitting work as expected.
+Focused checks cover snapshot migration, Undo/Redo, clipboard, split, preview
+integration, and synthetic FFmpeg transparency, crop, zoom, motion, segment cuts
+and audio. They do not replace desktop acceptance or broad codec testing.
 The subsequent safety pass confirms layout changes before clearing effects and
 reconciles unconfirmed saves while preserving the draft; externally changed designs
 require explicit comparison before replacement. New-format abandoned library locks
@@ -1025,7 +1031,8 @@ the clip per entrance/exit, a reduced-resolution canvas and no other playback
 experiments. Synthetic layered-video checks passed. The owner reported that
 transparency over an image background worked in the desktop app. The owner also
 confirmed the moving-video, play/pause/seek, crop or zoom, clear-preview and
-save/reopen reset checks; broader desktop checks and export support remain pending.
+save/reopen reset checks. Broader desktop acceptance of persistent application
+and export remains pending.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;
