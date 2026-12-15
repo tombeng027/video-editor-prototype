@@ -49,8 +49,8 @@ export although the engine supports it.
   never a shared Boolean. Balance every hold/start and segment blob reference.
 - Preserve job generation checks. Abort is not settlement; wait for writers
   before cleanup or reuse. Never overwrite existing exports.
-- [Export arguments](../apps/engine/src/exportArgs.ts) include the filter graph.
-  The current guard rejects over 28,000 joined characters. Account for repeated
-  input paths and options as well as filters before adding per-segment arguments.
+- Keep [export arguments](../apps/engine/src/exportArgs.ts) within 28,000 joined
+  characters. Oversized commands move the graph to an attempt-owned file.
+  Recheck the remaining arguments, including repeated input paths and options.
 - Never export proxies as originals. Development-only complementary effects
   belong to the synthetic sample, not saved designs or project rendering.

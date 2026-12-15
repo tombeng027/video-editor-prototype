@@ -20,8 +20,18 @@ no effects, default output settings and `out.mp4.part`:
 | 2 | 22 | 25,065 / 27,171 | 23 |
 
 These are fixture-specific argument checks, not completed renders or general
-clip limits. The next export task is to reduce graph argument growth while
-retaining a bound on the remaining arguments and preserving cleanup and cancellation.
+clip limits. The file-backed graph change now accepts the 43- and 23-segment
+command cases. A separate real FFmpeg test rendered 60 still clips into 120
+frames with only the MP4 remaining. All 100 focused export/lifecycle tests,
+engine typecheck and changed-file lint passed. Native long-project acceptance
+and broader FFmpeg version compatibility remain unverified.
+
+An isolated engine smoke exported 60 half-second cuts with linked audio.
+The 36,611-byte graph left 6,103 joined argument characters. Both streams
+lasted 30 seconds; decoded colors matched all 900 frames and tones matched
+the middle 300 ms of every clip. Cancelling a second export with caption
+burn-in at about 40% left only the original MP4 with its SHA-256 unchanged.
+This did not exercise desktop controls or establish sample-accurate audio at cuts.
 
 ## Current focus - 2026-12-01
 

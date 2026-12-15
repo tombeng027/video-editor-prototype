@@ -17,7 +17,7 @@ Found during foundation and later slices. Review their acceptance gates before e
 | L5 | `/health` spawns FFmpeg on every call | Cache the probe result for a short TTL |
 | L6 | React component coverage exists for editing/history, captions, canvas, properties, preview and recovery, but is not full native Electron end-to-end coverage | Preserve focused regressions; add native lifecycle/picker and accessibility acceptance for release claims |
 | L7 | No Host-header validation (DNS-rebinding hardening) | Optional; the token already blocks this |
-| L8 | Export uses repeated FFmpeg inputs/filter expressions, so sufficiently complex timelines exceed the Windows command-line limit (refused with TOO_MANY_CUTS). Layered compositing is implemented; command size still limits scalability | Separately scope a filter script or segment-by-segment render when representative projects require it |
+| L8 | Large filter graphs now use a temporary file. Repeated FFmpeg inputs and paths can still exceed the argument budget (`TOO_MANY_CUTS`). | Measure remaining input growth against representative projects before changing the render strategy. |
 
 ## Legal and publication readiness backlog
 
