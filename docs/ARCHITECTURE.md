@@ -28,8 +28,8 @@ using originals or prepared sources; synchronization is approximate.
 from confirmed state, not preview pixels. Visual boundaries split the composition.
 FFmpeg composites originals, mixes linked and dedicated audio, renders visible
 Text and optional captions, then converts output size/rate. The engine probes
-the partial output before exclusive publication. The editor blocks audio-only
-export although the engine supports it.
+the partial output before exclusive publication. Audio-only timelines export
+over black when at least one unmuted audio track contains a clip.
 
 ## Strict rules
 

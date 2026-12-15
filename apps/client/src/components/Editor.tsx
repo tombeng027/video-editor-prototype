@@ -23,6 +23,7 @@ import { DEFAULT_SIZES, clampSize, fitPaneWidths, loadSizes, saveSizes, type Pan
 import type { HealthResult } from "../engine.js";
 import { ExportDialog } from "./ExportDialog.js";
 import { exportDisabledReason, saveLabel, type SaveStatus } from "../exportStatus.js";
+import { TooltipButton } from "./TooltipButton.js";
 import { Splitter } from "./Splitter.js";
 import { StatusArea } from "./StatusArea.js";
 import { ClipProperties } from "./ClipProperties.js";
@@ -741,9 +742,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         <span className="spacer" />
         <button onClick={undo} disabled={!canUndo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}>Undo</button>
         <button onClick={redo} disabled={!canRedo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}>Redo</button>
-        <button onClick={() => setExportOpen(true)} disabled={exportReason !== null || commandLocked} title={commandLocked ? "Resolve the pending edit before exporting" : exportReason ?? "Export the timeline to MP4"}>
+        <TooltipButton label="Export" description="Export the timeline to MP4. Audio-only timelines use a black picture."
+          onClick={() => setExportOpen(true)} disabled={exportReason !== null || commandLocked}
+          disabledReason={commandLocked ? "Resolve the pending edit before exporting" : exportReason ?? ""}>
           Export
-        </button>
+        </TooltipButton>
         <button title="Refresh offline media and proxy status from the engine" onClick={refreshMediaAndProxies} disabled={refreshingMedia || proxyStatus.refreshing}>
           {refreshingMedia || proxyStatus.refreshing ? "Refreshing status..." : "Refresh status"}
         </button>

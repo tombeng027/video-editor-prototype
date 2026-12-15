@@ -1239,7 +1239,7 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     await rm(file);
   }, 60_000);
 
-  it("loops an audio asset across an audio-only timeline", async () => {
+  it("loops an audio asset across an audio-only timeline with black video", async () => {
     const music = path.join(tmp, "music-loop.wav");
     execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", music], { stdio: "ignore" });
     app = await buildApp(loadConfig({ ENGINE_TOKEN: "secret", ENGINE_DATA_DIR: path.join(tmp, "data-audio") }));
@@ -1272,6 +1272,11 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     expect(Number(execFileSync("ffprobe", [
       "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", result.outputPath!,
     ]).toString().trim())).toBeCloseTo(3, 1);
+    const frames = execFileSync("ffmpeg", [
+      "-v", "error", "-i", result.outputPath!, "-vf", "scale=16:9", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
+    ]);
+    expect(frames.length).toBe(90 * 16 * 9 * 3);
+    expect(frames.every((channel) => channel < 5)).toBe(true);
     const samples = execFileSync("ffmpeg", [
       "-v", "error", "-ss", "2", "-t", "0.5", "-i", result.outputPath!,
       "-f", "s16le", "-ac", "1", "-ar", "8000", "pipe:1",

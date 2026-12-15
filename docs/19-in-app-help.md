@@ -87,7 +87,8 @@ Export guidance distinguishes initial rejection, unconfirmed start/progress/canc
 and failed rendering or cleanup. Progress can be stale; status must identify the
 same attempt. Wait for cancellation cleanup rather than treating acknowledgement
 as success, and never assume leftover files are verified exports.
-The export guide also covers MP4/H.264 frame-rate, aspect-preserving resolution
+The export guide explains black video for audio-only MP4s and how to unmute
+a populated audio track to enable Export. It also covers MP4/H.264 frame-rate, aspect-preserving resolution
 and quality presets, their unchanged project timebase, fps/upscaling limitations,
 frozen active-attempt settings and dialog-local defaults. Validation rejection
 and rendered-settings mismatch have separate searchable catalog definitions.

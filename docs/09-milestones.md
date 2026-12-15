@@ -33,6 +33,15 @@ the middle 300 ms of every clip. Cancelling a second export with caption
 burn-in at about 40% left only the original MP4 with its SHA-256 unchanged.
 This did not exercise desktop controls or establish sample-accurate audio at cuts.
 
+The editor now enables audio-only MP4 export over black. When all populated
+audio tracks are muted and there is no visual clip or visible Text clip, Export
+explains how to unmute. The renderer and project format are unchanged.
+An automated production Electron smoke with a disposable profile verified
+focus guidance, Unmute, MP4 export through the dialog and disabling Export
+again after Mute. The three-second output contained 90 black frames and a
+440 Hz tone in the middle second. This used a synthetic project prepared via
+the engine, not manual picker, mouse-hover or listening acceptance.
+
 ## Current focus - 2026-12-01
 
 Owner chose to pause release/compliance work and return to feature development.
