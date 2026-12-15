@@ -35,8 +35,9 @@ upcoming layers may still wait. Preloading adds media I/O and memory use and
 does not convert or modify source files.
 
 For local development only, enable **Show developer tools** in Help > Errors &
-troubleshooting to show the collapsed **Development experiments** panel outside
-the Preview pane. Hiding it does not disable experiments; they reset on reload.
+troubleshooting, open **Developer tools** in the status bar and select
+**Experiments** in the bottom dock. Closing the dock or hiding tools does not
+disable experiments; they reset on reload.
 The default-off **Conservative final-frame candidate** prepares at most one
 upcoming player and one muted final-frame player while paused or playing, for
 the earliest eligible active group ending within the five-second horizon
@@ -45,10 +46,25 @@ IDs. It does not prepare upcoming final frames or retain outgoing players.
 Paused players remain muted and do not start playback; preparing a frame does
 not make it visible while paused. Seeking outside the horizon, changing the
 target or disabling the candidate releases or updates speculative players.
-It cannot be combined with
-either other experiment; turn them off first. It uses the same readiness and
-fallback checks below. The one upcoming and one final-frame player are a
+It cannot be combined with expanded final-frame preparation, but it can be
+combined with short-segment preview. In that combination the conservative
+one-upcoming-player limit still applies, and no outgoing layer is retained.
+For long paused-only segment windows, the final-frame player prepares from the
+original or full proxy used when playback resumes, rather than a potentially
+incomplete segment window. Switching sources can still require buffering.
+It uses the same readiness and fallback checks below. The one upcoming and one final-frame player are a
 concurrency limit, not a byte, decoder or device budget.
+
+The separate, default-off **Experimental playback-source preparation** option
+requires the conservative candidate and short segments. When paused on a
+prepared long-clip segment, it may prepare one additional muted player at the
+playhead using the playback source. On Play it uses that player only if its
+source, mapping, position and readiness still match; otherwise it falls back to
+the normal source switch and buffering. It is not a guarantee of faster seeks,
+playback or lower resource use. It can add a third speculative player beyond
+active layers, increasing decoder, memory and I/O demand; no machine-based
+recommendation or resource budget is established. Turning either prerequisite
+off also turns this option off. The option is unavailable in production.
 
 The panel also contains the default-off **Experimental final-frame
 preparation** checkbox. It prepares up to two upcoming discontinuous video groups
@@ -89,11 +105,57 @@ reset; the difference is not the candidate's measured incremental memory cost.
 Controlled resource validation remains pending; see the
 [milestone evidence](./09-milestones.md). Neither observation establishes a device budget.
 
+### Current playback candidate and evidence
+
+The working development baseline, agreed with the owner on 2026-12-15, combines
+**Conservative final-frame candidate**, **Experimental short-segment preview**
+and **Experimental playback-source preparation**. Expanded final-frame
+preparation stays off. This is the preferred candidate for continued development,
+not an approved release configuration or a guarantee of seamless playback.
+All three controls remain default-off, reset on reload and are unavailable in
+production. The extra playback-source player is optional and its separate
+real-media benefit has not been established.
+
+The work addressed several different sources of interruption:
+
+1. Coordinated buffering holds the timeline for active media rather than
+   allowing audio and video to advance independently while a layer is unready.
+2. The conservative candidate prepares an upcoming clip and an eligible outgoing
+   final frame, with normal buffering when preparation cannot be reused.
+3. Short segments test faster paused positioning and playback of eligible short
+   groups. Long groups use paused-only windows, then return to the original or
+   full proxy for playback; they do not play continuously across windows.
+4. The optional additional player prepares that playback source while paused on
+   a long-window segment. It is reused only when source, mapping, position and
+   readiness match; otherwise the normal switch and buffering remain.
+
+The owner reported seamless-looking playback at a comparison cut with the
+conservative candidate and later reported that the conservative-plus-segments
+combination played through transitions after an initial load following a seek.
+These are subjective observations, not proof of frame or sample accuracy.
+With all three controls enabled, two one-second paused seeks showed longer
+readiness near the end of one long clip than in its middle, but the samples
+were ordered and cache/preparation conditions were uncontrolled. They do not
+establish why the delay differed. Traced media intervals overlap and do not
+measure click-to-picture time. Detailed observations and prior failed or
+limited experiments are retained in the [milestone history](./09-milestones.md).
+
+Before any production decision, validate representative long clips, dense cuts,
+gaps and contiguous splits, seeking and paused starts, picture and audio
+continuity, and fallback when preparation is incomplete. Measure resource
+costs under comparable conditions on representative machines; neither the
+player count nor the six-segment demand limit is a device budget. Evaluate
+frame accuracy, segment/cache limits and cleanup, supported formats and
+settings integration separately. Loading after a playhead move remains known,
+and continuous long-window segment playback remains a separate design.
+The [manual acceptance checklist](./13-run-and-manual-testing.md#playback-buffering-across-a-gap)
+contains the existing targeted checks; automated tests do not replace them.
+
 ### Development-only preview timings
 
-**Preview timing trace** in Development experiments defaults off and can be
-combined with any preview experiment. While enabled, active video/audio players
-show their latest seek-event, readiness-wait and playback-start durations:
+**Preview timing trace** in Experiments defaults off and can be combined with
+any preview experiment. The developer dock's **Console** shows active
+video/audio players' latest seek-event, readiness-wait and playback-start durations:
 
 - `seek`: browser `seeking` to `seeked` events, covering an observed seek series.
 - `readiness`: entering the active media readiness hold until an accepted ready
@@ -107,6 +169,20 @@ scrubs can supersede destinations within a seek series. No click-to-seeking,
 network/disk, decode-only or GPU timing is measured. Pending, cancelled and
 timeout results must not be read as completed samples. Each active player
 retains at most one result per phase; speculative players are excluded.
+The separate playback boundary trace keeps the latest 100 events, newest first,
+across player replacement. It records guarded boundary frames, boundary-owner
+hold intervals, observed aggregate clock buffering and starting intervals, and
+completed or cancelled active media phases begun during playback. Media events
+identify the video/audio row and clip's timeline start frame, with start and end
+playhead frames; row numbers reflect the active preview layout at the start of
+the phase, not permanent track IDs. The boundary guard may begin its hold before
+the clock updates to the guarded frame. Pausing interrupts clock intervals; an
+unfinished seek or readiness wait on player unmount is marked cancelled.
+Aggregate clock intervals can overlap each other and individual media or
+boundary holds. Clock events reflect observed state notifications, not a
+complete breakdown of every owner; a missing event is not evidence of no delay.
+The trace can perturb playback and cannot establish displayed-frame or audible
+output timing.
 Values stay in memory, contain no paths, source positions or footage, and are
 not logged, saved or uploaded. Disable tracing to clear them. Hiding developer
 tools does not stop enabled tracing; reload resets it off and release builds
@@ -491,8 +567,9 @@ now also tests windows in long groups while paused:
 - Adopt a completed segment only at a safe paused boundary. Before playback,
   return to the original/full-proxy source with the existing readiness and
   coordinated audio barriers; do not allow playback to run off a segment end.
-  **Paused segment source** identifies the selected long-window source after
-  loading; the separate Fallback label still describes the fallback source.
+  **Paused segment source** in the developer console identifies the selected
+  long-window source after loading; the Preview pane shows available original
+  or optimized media without claiming it is the active segment.
   Retain blobs while players use them, and preserve generation checks,
   cancellation, lease cleanup and export from originals.
 - Focused mocked-media regressions cover window edges, clip trims and speed,
@@ -528,7 +605,7 @@ ranges. In one separate browser experiment, both generated segments decoded
 and played sequentially with distinct sampled frames. The videos were muted;
 this did not use the editor, measure the visible join, or verify audio.
 The development-only, default-off **Experimental short-segment preview** in the
-**Development experiments** panel connects that scheduler to the editor. It prepares active and nearby video
+developer dock's **Experiments** tab connects that scheduler to the editor. It prepares active and nearby video
 groups within five timeline seconds, prioritizing active and upcoming groups.
 Complete source-contiguous groups of at most ten source seconds are eligible
 for segment playback. Longer groups use paused-only windows as described above
@@ -602,6 +679,15 @@ These are initial targets for a documented representative local reference-import
 - `PlayheadClock` (`apps/client/src/clock.ts`) holds the playhead as fractional frames, advances with `requestAnimationFrame` and elapsed time, and stops at the end. Only the playhead line, the timecode and the preview subscribe to ticks (direct DOM updates), and React re-renders only on play, pause or rate changes.
 - The preview renders every active visual track in back-to-front order, using a `<video>` element for each active video clip and an engine-served `<img>` for each still image. Normal drift correction uses 0.25 s while playing (half a frame while paused). Source/proxy or timeline-to-source mapping changes force a seek even below that tolerance; returning from a gap/preparing state resets continuity. Contiguous splits retain the same mapping and do not force a seek.
 - Static clip properties now apply to video/images on both visual track kinds. Preview uses the project's aspect ratio, fitted media, normalized center position, scale and opacity inside a clipped canvas. Export carries the same transform into each render segment, scales the fitted transparent layer, applies alpha and positions its center in project-frame coordinates. Final video encoding introduces pixel rounding/compression; this is not pixel-identical color-management certification. Reset restores the absent transform, not just visually equivalent metadata.
+- Preview's viewport fits the export frame by default. Separate view-only
+  − / + controls adjust it from 25% to 400% of fit; **Fit preview** returns
+  to 100%. The viewport scrolls when the enlarged frame overflows, while the
+  aspect selector, view/editing tools and source status remain outside it.
+  The view attempts to keep the inspected point centered during zoom. This
+  session-local navigation does not change clip Appearance, existing zoom
+  ranges, project data, Undo history or export. **Fit to canvas** remains
+  the separate, saved clip transform. Preview recovery guidance is reachable
+  within the viewport, with a fixed **View preview problem** control.
 - **Canvas editing (2026-11-05, local; owner tried it on the desktop and reported it works):** Preview is the export canvas. `clipCanvasRect` (`packages/schema/src/canvas.ts`) is the single geometry contract (fit inside the frame, scale around the center, center at x/y); a real-FFmpeg pixel test checks that an exported non-square picture's edges land where it says. A transparent edit layer over the Preview hit-tests the top-most picture at the playhead, selects it (same selection as the timeline), moves it by drag and resizes it proportionally from corner handles around its center. Drags update an unsaved draft (Preview and the Properties Appearance sliders follow) and save one `SetClipTransform` on release. Snapping (6 screen px) aligns edges/centers with the canvas edges and center and other visible pictures, with pink guides; Alt bypasses it and a Snap on/off toggle sits below the Preview. Clicking or right-clicking pauses playback first, and the outline is hidden while playing; as of 2026-11-10, paused bounds follow the displayed zoom/animation and gestures convert back to saved appearance. Right-click offers Bring forward/to front and Send backward/to back, planned by `planLayerClip` as one batch of existing commands: move the clip at the same time to the free visual track just past the picture(s) it overlaps, or `AddTrack` plus `SwapTrackOrder` steps to insert a new track there. Locked tracks can be selected but not changed. Free resize remains backlog; crop controls and saved rendering are described above.
 - Audio clips on dedicated rows use range-served original media and synchronize to the same playhead. Each row has independent mute and ordering controls; clips loop their source when their timeline duration exceeds the source range. Seeking and playback remain approximate under browser scheduling and throttling.
 - The source target is clamped to the clip's inclusive range (`sourceIn` through `sourceOut - 1` in project frames), then to the active media's real duration (K6). Before a discontinuity, gap or visible end, the last visible project frame is held with native playback paused until the next clock segment; this prevents autonomous video playback from decoding a removed range ahead of the cut in the tested fixture. A gap shows "No clip here"; videos without proxies attempt original playback.

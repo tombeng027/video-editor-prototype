@@ -675,7 +675,8 @@ variable-frame-rate cases remain necessary.
 
 - [ ] In a freshly started development desktop, open an isolated project copy.
   Enable **Show developer tools** in Help > Errors & troubleshooting and close
-  Help. Expand **Development experiments** above the workspace. While paused, enable
+  Help. Open **Developer tools** in the status bar and select **Experiments**.
+  While paused, enable
   **Experimental short-segment preview**. The checkbox
   resets on reload and is disabled while playing. Wait until nearby preparation
   finishes; play across adjacent short cuts, then pause and replay them from
@@ -685,7 +686,7 @@ variable-frame-rate cases remain necessary.
   buffer. Do not treat this as frame-accuracy certification.
 - [ ] In a long source-contiguous group in the isolated copy, enable the same
   experiment while paused. Allow the current window to prepare and look for
-  **Paused segment source** in Preview, then seek within it,
+  **Paused segment source** in the developer **Console**, then seek within it,
   then seek across a five-source-second window boundary. While a new window is
   unavailable, the original/full proxy must be used rather than a frozen
   segment-end frame. Press Play near the boundary and verify playback switches
@@ -714,7 +715,7 @@ do not relaunch the owner's app without permission.
   normal buffering; moving farther away or editing the transition may require
   preparation again.
 
-- [ ] In the development app, expand **Development experiments** and enable
+- [ ] In the development app, select **Experiments** in the developer dock and enable
   **Experimental final-frame preparation**,
   start playback before an existing gap, and compare the loading delay with it
   disabled. Check picture continuity, audio synchronization, pause and seek,
@@ -730,22 +731,57 @@ do not relaunch the owner's app without permission.
   it stays paused. Preparation may be incomplete, in which case normal buffering
   still applies. Compare resource samples only under similar
   conditions and do not infer a device budget from one run. The candidate is
-  unavailable while either other experiment is enabled; those controls are
-  unavailable while the candidate is enabled.
+  unavailable while expanded final-frame preparation is enabled.
+- [ ] With the conservative candidate enabled, also enable **Experimental
+  short-segment preview**. Pause near a cut in a long clip and allow the
+  segment to prepare; seek within it, then play through the cut and nearby cuts.
+  Check for loading, picture pauses and audio changes. A new segment may take
+  time to prepare, and switching to the playback source may buffer. This
+  combination keeps at most one upcoming and one final-frame player; it does not
+  retain outgoing players. It remains development-only and requires real-media
+  and resource validation.
+- [ ] With both of those experiments enabled, optionally enable **Experimental
+  playback-source preparation**. Pause on a prepared long-clip segment, allow
+  preparation, then press Play and observe the initial load and subsequent
+  cuts. Seek elsewhere and repeat only as needed; an unready or outdated
+  player must fall back to normal buffering. This adds at most one muted
+  speculative player, may consume more resources and does not guarantee faster
+  initial seeking. Disable it or either prerequisite to release it.
+- [ ] For acceptance of the current three-option development baseline, use
+  the checks above on representative long clips and dense cuts as well as a
+  gap and a contiguous split. Check paused starts, seeks, picture and linked
+  and independent audio, including the fallback when preparation is incomplete.
+  Record visible loading and any sync or frame concerns separately from trace
+  timings. Compare resource use under similar conditions before proposing
+  budgets. The baseline is not a production feature or a seamless guarantee;
+  the extra player's separate real-media benefit remains unverified.
 - [ ] With an experiment enabled, turn **Show developer tools** off in Help:
-  the experiments and diagnostics panels should disappear, but the experiment
-  stays active. Turn it back on and confirm the checkbox remains enabled. Reload
-  and confirm all experiment switches reset off; the visibility preference
-  remains saved. Release builds must not show the experiments panel.
+  the dock and status-bar button should disappear, but the experiment stays
+  active. Turn it back on, open the dock and confirm the checkbox remains enabled.
+  Close and reopen the dock and switch tabs; enabled experiments and trace
+  history must remain active, and diagnostics must not overlay the Preview.
+  Check keyboard tab navigation, scrolling, and the workspace at a small window
+  size. Reload and confirm all experiment switches reset off; the visibility
+  preference remains saved. Release builds must not show the Experiments or
+  Console tabs; Follow-ups remains available behind the visibility preference.
+  The first version has no Network tab or separate-window mode.
 
 For a bounded seek investigation, enable **Preview timing trace** before moving
-the playhead. Keep the experiment mode unchanged, make one paused seek within
-the same video, wait for Loading to clear, then press Play once. Record the
+the playhead, then select **Console** in the developer dock. Keep the experiment
+mode unchanged, make one paused seek within the same video, wait for Loading
+to clear, then press Play once. Record the
 video/audio `seek`, `readiness` and `start` labels, including pending/cancelled
 outcomes; do not share screenshots containing private footage. These phases
 can overlap and do not measure end-to-end seek or isolated decode time. Disable
 the trace afterward to clear its in-memory values. If a player is replaced,
-its old values disappear; `not sampled` is not a zero-millisecond result.
+its per-player values disappear; `not sampled` is not a zero-millisecond result.
+For a cut investigation, enable the trace, play once across the target cut,
+pause, and inspect the separate boundary history (newest first). Record the
+guarded frame, boundary hold, clock buffering/starting, and video/audio phase
+events near that frame, including outcomes. The history retains up to 100 events
+across player replacement and can be scrolled; disabling the trace clears it.
+Events may overlap, may be missed, and do not measure displayed-frame or
+audible-output timing. Do not share screenshots containing private footage.
 
 Read-only inspection of the previously saved test project found one adjacent video join
 at 17.3 seconds, but its source ranges skip 204 frames. The other video joins
@@ -810,13 +846,14 @@ all-format playback certification.
   optional-original playback guidance and collapsed diagnostic details. An
   off-timeline failed asset still records a local development follow-up. Neither
   polling/rerender nor showing the same failure in Preview should duplicate it.
-- Verify new guidance and retry controls remain reachable by scrolling a small
-  Preview pane; error text must not overlap the canvas or source/job controls.
+- Verify new guidance and retry controls remain reachable using **View preview
+  problem** and scrolling the viewport; error text must not overlap the frame
+  or fixed source/job controls.
 - Help search for `PREVIEW_READY_TIMEOUT` explains five seconds, explicit retry
   and optional original-video optimization. Preview availability must not say
   a timeline edit was rejected or promise that export will work.
 - Enable Show developer tools in Help > Errors & troubleshooting, then open
-  **Developer diagnostics and follow-ups** in the desktop editor. Loading
+  **Developer tools** in the status bar and select **Follow-ups**. Loading
   must succeed before treating an inbox as empty. Do not remove pending tasks
   merely because new definitions exist; investigate/test exact fingerprints first.
 
@@ -1204,6 +1241,14 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Click or drag in the ruler or lane to scrub; the preview and timecode follow.
 - [ ] Play and pause (button and Space); Speed 0.5x, 1x, 1.5x and 2x change the pace.
 - [ ] Preview's Canvas aspect ratio offers 16:9, 9:16, 1:1 and 4:3. With clips present, change each ratio: playback pauses, the displayed canvas/dimensions and export summary agree, and clip timing/appearance values stay unchanged. Check Undo/Redo and reopen preserve the expected dimensions. Make a short export and check its shape. Existing custom ratios show Custom until changed; unresolved edits and closing disable the control.
+- [ ] In Preview, use the separate view − / + controls, scroll the enlarged
+  frame horizontally and vertically, and choose Fit preview. Repeat in portrait
+  and landscape with the developer dock open and closed: the aspect selector,
+  preview tools and source status stay visible, and the canvas remains clipped
+  to the export frame. Check selection, dragging, crop and text editing while
+  zoomed. View controls must not commit an inline text draft or change clip
+  Appearance/Zoom, project data, Undo history or export. The view resets to fit
+  when the editor is reloaded; this is distinct from Fit to canvas.
 - [ ] Select a visual clip and toggle Crop beside Preview. Four edge and four corner handles replace resize handles. Drag each type in Free-form mode; Preview and Properties > Crop update live. Release saves one Undo step. Escape or cancellation discards the gesture; a plain click makes no history entry.
 - [ ] Right-click the picture: the Crop section shares the toggle and Free-form/Project aspect locked choices with Properties. In locked mode, drag horizontal, vertical and diagonal handles; the retained picture uses the current project ratio (within source-pixel rounding), including a landscape source on a portrait canvas. Selecting the constraint alone does not crop until the next edit.
 - [ ] Change the four Properties crop percentages. Only Preview changes until Apply crop; Cancel crop draft restores the saved crop. Invalid/empty percentages explain the problem and cannot apply. Reset crop removes crop without changing position, scale, opacity, effects, timing or sound. Check Undo/Redo for Apply and Reset.
@@ -1286,7 +1331,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   mutation, automatic unlock, or different-project adoption is allowed.
 - [ ] An uncatalogued edit failure creates one temporary local development task.
   Repeats increase its count. Enable Show developer tools in Help, open
-  Developer diagnostics and follow-ups and load
+  Developer tools in the status bar, select Follow-ups and load
   the sanitized report; restart and verify it persists. Known errors add no tasks.
   The follow-up ID must survive reload/restart/repeats. On an isolated fixture,
   record more than five occurrences with different diagnostic references and

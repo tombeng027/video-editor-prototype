@@ -31,7 +31,7 @@ This is a human/assistant workflow, not an automated enforcement mechanism.
   Reuse recent evidence; do not repeat a full review just to resume work.
 - [ ] At the next development pass, enable **Show developer tools** in Help >
   Errors & troubleshooting, then load **Developer diagnostics and follow-ups**
-  in the editor. Review pending local tasks, prioritize relevant/repeated causes,
+  via Developer tools > Follow-ups in the editor status bar. Review pending local tasks, prioritize relevant/repeated causes,
   and agree scope before investigating unrelated records. A failed inbox load is
   not an empty inbox. Honor an explicit owner deferral in the milestone priorities:
   preserve recording/records, address active blockers and defer the dedicated review.

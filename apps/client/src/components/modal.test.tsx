@@ -118,24 +118,26 @@ describe("shared modal input policy", () => {
   it("keeps development preview experiments outside Preview and preserves their session behavior", () => {
     const props = { config, project: clipboardProject(), folder: response.folder, health, onClose: vi.fn() };
     const view = render(<Editor {...props} />);
-    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.getByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeDefined();
-    const summary = screen.getByText("Development experiments", { selector: "summary" });
-    const panel = summary.parentElement as HTMLDetailsElement;
-    expect(panel.open).toBe(false);
+    const toolsButton = screen.getByRole("button", { name: "Developer tools" });
+    expect(toolsButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toolsButton);
+    const panel = screen.getByRole("region", { name: "Developer tools" });
     expect(screen.getByRole("region", { name: "Preview" }).contains(panel)).toBe(false);
-    fireEvent.click(summary);
+    expect(screen.getByRole("tab", { name: "Experiments" }).getAttribute("aria-selected")).toBe("true");
     const finalFrame = screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement;
     const conservative = screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement;
     const segments = screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement;
+    const warmPlayback = screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement;
     expect(finalFrame.checked).toBe(false);
     expect(conservative.checked).toBe(false);
     expect(segments.checked).toBe(false);
+    expect(warmPlayback.checked).toBe(false);
+    expect(warmPlayback.disabled).toBe(true);
     expect((screen.getByLabelText("Preview timing trace") as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText("Preview timing trace"));
     fireEvent.click(finalFrame);
@@ -145,9 +147,13 @@ describe("shared modal input policy", () => {
     expect(preview.getAttribute("data-end-frame")).toBe("true");
     expect(preview.getAttribute("data-segments")).toBe("true");
     expect(preview.getAttribute("data-timings")).toBe("true");
-    fireEvent.click(summary);
-    expect(panel.open).toBe(false);
-    fireEvent.click(summary);
+    fireEvent.click(screen.getByRole("tab", { name: "Console" }));
+    expect(screen.getByRole("tabpanel", { name: "Console" }).textContent).toContain("Local preview diagnostics");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Console" }), { key: "ArrowLeft" });
+    expect(screen.getByRole("tab", { name: "Experiments" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Close developer tools" }));
+    expect(toolsButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toolsButton);
     expect(finalFrame.checked).toBe(true);
     expect(segments.checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
@@ -159,8 +165,7 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(preview.getAttribute("data-timings")).toBe("true");
     expect(preview.getAttribute("data-end-frame")).toBe("true");
     expect(preview.getAttribute("data-segments")).toBe("true");
@@ -168,20 +173,29 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    fireEvent.click(screen.getByText("Development experiments", { selector: "summary" }));
+    expect(screen.getByRole("tab", { name: "Experiments" })).toBeDefined();
     expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText("Experimental final-frame preparation"));
-    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    expect((screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement).disabled).toBe(false);
     fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
     expect(preview.getAttribute("data-conservative-end-frame")).toBe("true");
+    expect(preview.getAttribute("data-segments")).toBe("true");
     expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText("Experimental playback-source preparation"));
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    expect(preview.getAttribute("data-segments")).toBe("false");
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    expect(preview.getAttribute("data-segments")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(preview.getAttribute("data-conservative-end-frame")).toBe("true");
     view.unmount();
     render(<Editor {...props} />);
@@ -189,11 +203,28 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    fireEvent.click(screen.getByText("Development experiments", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
     expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText("Preview timing trace") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("keeps follow-ups available without exposing experiments or the console in release builds", () => {
+    vi.stubEnv("DEV", false);
+    try {
+      render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Help" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+      fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+      fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+      expect(screen.getByRole("tab", { name: "Follow-ups" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Load local follow-ups" })).toBeDefined();
+      expect(screen.queryByRole("tab", { name: "Experiments" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Console" })).toBeNull();
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("creates editable text tracks, saves typography only on Apply, and restores exact text through Undo/Redo", async () => {
@@ -699,7 +730,7 @@ describe("shared modal input policy", () => {
       followUpId, occurrences: [{ occurrenceId, seenAt: "2026-11-03T11:00:00.000Z", appVersion: "0.1.0", diagnosticId }],
     }], capacityReached: false } });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(api.getUnknownEditErrors).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
     await screen.findByText("This edit could not be applied");
@@ -707,12 +738,13 @@ describe("shared modal input policy", () => {
       code: "NEW_ENGINE_CASE", stage: "submit", outcome: "not-applied", operation: "track-edit", diagnosticId,
     });
     expect(JSON.stringify(vi.mocked(api.recordUnknownEditError).mock.calls)).not.toContain("secret.mp4");
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    fireEvent.click(screen.getByText("Developer diagnostics and follow-ups", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Follow-ups" }));
     fireEvent.click(screen.getByRole("button", { name: "Load local follow-ups" }));
     const task = await screen.findByText(/Pending: investigate NEW_ENGINE_CASE/);
     fireEvent.click(task);
@@ -728,7 +760,7 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("This edit could not be applied");
   });
 
