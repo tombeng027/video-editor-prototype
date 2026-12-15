@@ -11,7 +11,7 @@ Found during foundation and later slices. Review their acceptance gates before e
 | # | Limitation | Plan |
 |---|---|---|
 | L1 | ~~Engine cleanup on a force-killed shell~~ | **Resolved in M2 Slice A:** stdin-close watchdog (`ENGINE_EXIT_WHEN_PARENT_GONE`), verified by force-killing the shell on Windows |
-| L2 | The desktop shell needs the Vite dev server running; no packaged build | Packaging when feedback requires installable builds; not an already scheduled milestone |
+| L2 | Source development uses Vite; production launch and the local Windows ZIP load built assets | Public distribution remains blocked by the [release gates](./22-third-party-inventory.md) |
 | L3 | No native file dialogs or drag-and-drop paths | Folder picker (Slice A) and media picker (Slice B) done; drag-and-drop paths still to do |
 | L4 | Engine falls back to the token `dev-token` if `ENGINE_TOKEN` is unset | Refuse the default outside dev mode |
 | L5 | `/health` spawns FFmpeg on every call | Cache the probe result for a short TTL |

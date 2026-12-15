@@ -1,0 +1,56 @@
+# Runtime architecture
+
+## Directory map
+
+- [apps/desktop](../apps/desktop): Electron shell, native dialogs, engine lifecycle and packaging.
+- [apps/client](../apps/client): React editor, playback, preview, local preferences and history.
+- [apps/engine](../apps/engine): Fastify API, project files, media jobs, export and local animation library.
+- [apps/vision](../apps/vision): Python health stub, no vision analysis.
+- [packages/schema](../packages/schema): Zod contracts, migration, geometry and animation math.
+- [packages/timeline-core](../packages/timeline-core): pure commands, inverses, time conversion and render planning.
+- [scripts](../scripts): Windows launcher and checks. [docs](./README.md): detailed references.
+
+## State flow
+
+**Timeline.** The client previews drafts locally and sends command batches over HTTP.
+[ProjectSession](../apps/engine/src/session.ts) owns one open project, serializes
+mutations, applies the reducer and writes before adopting the updated project.
+The client receives confirmed state and inverses. Undo/Redo is session-local.
+Stored legacy projects migrate in memory; live API responses and new saves use
+[schema 8](../packages/schema/src/project.ts).
+
+**Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
+project frames from elapsed time on animation ticks. Preview resolves layers,
+transforms, animations, Text and captions. Browser players follow the clock
+using originals or prepared sources; synchronization is approximate.
+
+**Export.** The engine builds a [render plan](../packages/timeline-core/src/renderPlan.ts)
+from confirmed state, not preview pixels. Visual boundaries split the composition.
+FFmpeg composites originals, mixes linked and dedicated audio, renders visible
+Text and optional captions, then converts output size/rate. The engine probes
+the partial output before exclusive publication. The editor blocks audio-only
+export although the engine supports it.
+
+## Strict rules
+
+- Keep reducers I/O-free. Treat projects and render inputs as immutable;
+  visual layers retain references.
+- Keep drafts out of persistence, history and export. Advance history only
+  with confirmed inverses. Reconcile ambiguous outcomes before retrying.
+- Use [rational conversions](../packages/timeline-core/src/time.ts). Clip
+  boundaries are half-open project frames; video uses native asset frames,
+  audio assets use milliseconds and image default lengths use project frames.
+  Floor the playhead for frame selection, not accumulated playback position.
+- Fit the original source before cropping. Preserve the original center anchor
+  and normalize placement to the project canvas.
+- Preserve clip-local animation offsets across segment cuts. Applied regional
+  designs are snapshots, not live library links.
+- Keep buffering holds and startup barriers as separate participant-owned sets,
+  never a shared Boolean. Balance every hold/start and segment blob reference.
+- Preserve job generation checks. Abort is not settlement; wait for writers
+  before cleanup or reuse. Never overwrite existing exports.
+- [Export arguments](../apps/engine/src/exportArgs.ts) include the filter graph.
+  The current guard rejects over 28,000 joined characters. Account for repeated
+  input paths and options as well as filters before adding per-segment arguments.
+- Never export proxies as originals. Development-only complementary effects
+  belong to the synthetic sample, not saved designs or project rendering.

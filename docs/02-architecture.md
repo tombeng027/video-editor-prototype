@@ -20,7 +20,7 @@ This diagram includes planned M4-M6 services. Currently the engine manages proje
 
 | Component | Tech | Responsibilities |
 |-----------|------|------------------|
-| Desktop shell | Electron | Window, native folder/media dialogs, reveal-in-folder, source-based engine startup/shutdown. Packaging and path drag-and-drop are planned. |
+| Desktop shell | Electron | Window, native folder/media dialogs, reveal-in-folder, engine startup/shutdown and local Windows ZIP packaging. Path drag-and-drop is planned. |
 | Client | React, TypeScript, Vite, React hooks | UI, timeline interaction, playback clock, engine round-trip command dispatch. Zustand and optimistic dispatch are not currently used. |
 | Engine | Node, TypeScript, Fastify | Project storage, import/probing, proxy generation, export and job queues; AI proxy/action validation planned |
 | Vision service | Python, FastAPI health stub | OpenCV/PyTorch/CLIP scoring is planned for M6; peak finding/window building will stay in the engine |
@@ -63,9 +63,9 @@ video-editor/
 
 ## State ownership
 
-- **Implemented:** the client holds the last engine-returned project and plans command batches; the engine applies the reducer and saves before returning the updated project. Command-outcome recovery checks correlated status after an ambiguous response; undo/redo and durable mutation history are not implemented.
-- **Planned:** serialize edits, build history from returned inverses, and handle reconnection explicitly in M3. Optimistic local reduction is optional future work, not current behavior.
-- **Current implementation (M2 Slice A):** the engine owns the single open project and applies each command batch (`POST /project/commands`), autosaving and returning the project plus inverse commands. Since Slice B step 2 the client adopts that response without local reduction. The engine is authoritative, but async ordering and stale client state remain; ambiguous command outcomes have bounded K24 recovery. Default-local command/save latency has not been benchmarked. Optimistic reduction stays a future option if M3 drag editing needs it.
+- The engine owns one open project and serializes command batches (`POST /project/commands`). It applies the reducer and saves before adopting and returning the project plus inverses.
+- The editor keeps drafts separate from confirmed state and blocks concurrent unresolved edits. [Undo/Redo](./04-commands-and-persistence.md#undo-and-redo) uses confirmed inverses, not optimistic local reduction. History does not survive reopening.
+- Ambiguous outcomes use bounded, correlated status checks. Reconciliation against authoritative state without a confirmed inverse clears history.
 - **Planned M5-M6:** AI confirmations dispatch commands through this same path; `InsertSequence` is not implemented.
 
 ## Media tools

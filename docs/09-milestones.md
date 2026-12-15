@@ -4,6 +4,25 @@
 
 Each milestone should leave the app in a working state.
 
+## Engineering checkpoint - 2026-12-15
+
+The [runtime summary](./ARCHITECTURE.md) and session workflow distinguish
+current behavior from intended behavior. The [no-contact dependency review](./22-third-party-inventory.md#no-contact-distribution-review---2026-12-15)
+does not clear the ZIP for distribution.
+
+Export baseline at `3eab6f4`: in-memory argument construction for 1280x720,
+30 fps, consecutive one-second clips from `C:\media\a.mp4` with linked audio,
+no effects, default output settings and `out.mp4.part`:
+
+| Aligned video layers | Last accepted segment count | Graph / joined argument characters | First `TOO_MANY_CUTS` |
+|---|---:|---:|---:|
+| 1 | 42 | 25,721 / 27,749 | 43 |
+| 2 | 22 | 25,065 / 27,171 | 23 |
+
+These are fixture-specific argument checks, not completed renders or general
+clip limits. The next export task is to reduce graph argument growth while
+retaining a bound on the remaining arguments and preserving cleanup and cancellation.
+
 ## Current focus - 2026-12-01
 
 Owner chose to pause release/compliance work and return to feature development.

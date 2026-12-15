@@ -10,7 +10,7 @@ Milestone 1 (foundation) and M2 (manual vertical slice) are complete. M3 (timeli
 
 - Projects: create/save/open with backup recovery, media import by reference or copy, optional proxies.
 - Timeline: multiple video/overlay/audio tracks, split, trim, move, delete, undo/redo, track mute/lock, split audio onto an audio track.
-- Clip properties: speed (0.25x-4x), per-clip volume (0-100%), position/scale/opacity with on-canvas resize, crop (free-form or aspect-locked), entrance/exit animations and two-point zoom.
+- Clip properties: speed (0.25x-4x), per-clip volume (0-100%), position/scale/opacity with on-canvas resize, crop (free-form or aspect-locked), entrance/exit presets, regional animation designs and multiple zoom ranges.
 - Text: separate editable text tracks with rich formatting, positioning, resizing and backgrounds; visible text exports by default.
 - Captions: an editable cue lane with SRT import/export and optional burned-in MP4 output (off by default); subtitle styling and auto-generation are not available.
 - Export: MP4 with frame-rate, resolution and quality settings, progress, cancel and verified output.

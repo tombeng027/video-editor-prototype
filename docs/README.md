@@ -4,6 +4,7 @@ Status: **Draft v0.1** (prototype scope). This file is the entry point that link
 
 Current implementation: M1-M2 capabilities and Windows launcher stabilization, with M3 timeline usability in progress (multi-track editing, Properties, animations, zoom, split audio); M4-M6 remain planned. Settings currently contains import and timeline-follow defaults and developer-tools visibility; the product summary also describes planned AI, settings and UI features. For current evidence and review gates, start with [Review Plan and System Status](./16-review-plan-and-system-status.md).
 
+Start with the [runtime architecture and strict rules](./ARCHITECTURE.md).
 For every development session, use the [Development Session Checklist](./20-development-session-checklist.md): budget, scope, documentation, Help, error definitions, follow-ups, validation and handoff.
 
 For issues, pull requests, branches and release versioning, see the

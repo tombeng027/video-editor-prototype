@@ -20,7 +20,7 @@
 type Rational = { num: number; den: number };
 
 type Project = {
-  schemaVersion: 7;
+  schemaVersion: 8;
   id: string;
   name: string;
   settings: { fps: Rational; width: number; height: number; fpsFromFirstImport: boolean };
@@ -84,6 +84,9 @@ type Clip = {
   speed: number;             // 0.25..4 forward playback; still images remain 1
   audioLinked: boolean;      // video clip's audio stays linked; false after "split audio"
   linkedClipId?: string;     // audio clip created by "split audio"
+  volume?: number;           // linear 0..1, absent means 1
+  crop?: ClipCrop;           // normalized source-edge trims
+  regionalAnimation?: RegionalAnimation; // applied snapshot, replaces regular animations
   // visual tracks only, static per clip. x/y are the clip centre as a fraction of the
   // project frame (0.5, 0.5 = centred), scale is a multiplier of the asset's fitted size,
   // opacity is 0..1. Normalised so it is independent of project resolution.
