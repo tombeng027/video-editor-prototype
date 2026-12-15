@@ -4,6 +4,39 @@
 
 How to launch the prototype on a Windows PC and walk through the manual test checklist. Update the checklist as each slice lands.
 
+### Animation creator prototype
+
+- [ ] Open Animation creator from the editor. Choose whole, vertical halves, horizontal halves and four quarters; select each region and assign different entrance and exit effects.
+- [ ] Play the three-second sample and verify regions move independently across the frame. Pause, resume and restart. Changing layouts with assigned effects requires confirmation before resetting them; cancel preserves the current choices.
+- [ ] Select an image or video clip and position the playhead inside it before opening the creator. Confirm the still shows the clip's saved crop, placement, opacity, zoom and existing animation at that frame over black, without other tracks or audio. A playhead outside the clip uses its start and reports that fallback.
+- [ ] In a source development build, enable Show developer tools and reopen the creator with a visual clip selected. Turn on Preview transparent regions: the checkerboard represents transparent canvas areas, including around a small or partially transparent clip. Divide the canvas, play regional effects and confirm they move over the checkerboard; the selected clip remains a still and no real lower tracks are shown. Turn the experiment off to restore black, or close and reopen the creator to confirm it resets. It must not change the project or saved design. The experiment is unavailable in production builds.
+- [ ] With Show developer tools enabled in a source development build, open the creator and turn on Complementary animation experiment. The geometric synthetic picture has transparent areas over a dark background. Assign base entrance and exit effects to different regions; use the shared Shake and Tint bars to independently set each phase to 0, 50 and 100 percent, including both effects together. The left handle measures the entrance and the right handle the exit, each within its own phase; verify dragging, arrow keys and both handles at the midpoint. Only phases with base animations have handles. Entrance effects start at the phase's outer edge and exit effects end at its outer edge; nonzero durations round to at least two frames. Play, pause and restart. Download Export synthetic sample and compare the MP4 against the preview at both ends, including moving transparent edges and unchanged regions. The sample is synthetic, silent, three seconds at 30 fps; it does not export project media or real tracks. Save a design and verify only its base animations persist; close/reopen or load a design and verify complementary choices reset. Hide developer tools while active: controls disappear without disabling the effect; re-enable them to restore controls. The experiment is unavailable in production builds and is not included in real project preview or export.
+  The source desktop launcher enables the synthetic export route; when launching the engine separately, set `$env:VE_EXPERIMENTAL_COMPLEMENTARY='1'` before `pnpm dev:engine`.
+  For left/right slides, shake should move vertically in preview and export; for rise/drop, fade and zoom it remains horizontal. Very short, edge-anchored effects may occur while the picture is offscreen or be difficult to see.
+- [ ] In a source development build and a disposable project, add visual clips on two tracks. Select the upper clip, pause, open Developer tools > Experiments, load saved designs and choose one for Preview on selected clip. Play or seek: independently animated canvas regions should reveal the lower track while untouched regions retain the upper clip; test moving video as well as stills. The temporary preview replaces any regular animation visually and each entrance or exit lasts one-sixth of the clip. Crop, placement, opacity and zoom are rendered before canvas division. Clear the preview to restore the normal picture and verify save/reopen and export remain unchanged. Other playback experiments are switched off while this preview is active. The experiment resets on reload, uses a reduced-resolution canvas, may be slower or less frame-accurate, and is unavailable in production builds.
+- [ ] Try a portrait project, each division and the built-in sample. Confirm changing regions preserves the picture and effects move independently. For unavailable media, verify the error and retry/sample choices; a failed optimized video may also be retried using the original.
+- [ ] Enter a name, save a regional design, close and reopen the creator, and load it. Verify every region's choices; rename using Save changes and confirm deletion leaves the open draft intact. Closing or loading another design with unsaved edits opens a centered warning; Keep editing/Keep draft and Escape preserve the draft, while the red discard button proceeds. Check this while scrolled down as well.
+- [ ] Confirm saved library designs are local to the engine data and remain after an app restart. Closing the creator alone must not change the selected clip, project, undo history or export.
+- [ ] If a library update is unconfirmed, reload without closing the creator; the draft remains open. If the saved version changed elsewhere, compare both versions before explicitly replacing it, or save the draft under a new name.
+- [ ] Check small-window layout, region-button keyboard focus and modal close/focus restoration.
+- [ ] Use a **disposable project copy and media**. Apply a saved design in Properties > Animations > Custom animations, with different entrance and exit percentages. Check the shared timing bar by dragging and using the keyboard when the handles meet; a design with only one phase shows only that handle. Switching modes alone must not edit the project; Apply replaces the previous animation and Undo/Redo restores each mode. Test locked tracks, removal, copy/paste, trim, speed and split. Split keeps entrances left and exits right.
+- [ ] Put moving video above another visual track. Test each layout, mixed animated/unanimated regions, transparency, crop, placement, opacity and zoom. Play, pause and seek; compare exported frames and audio against preview, including when another clip starts or ends mid-animation. Preview uses reduced resolution and may differ in playback smoothness.
+- [ ] Save and reopen the project; rename or delete its library design and verify the applied snapshot remains unchanged. Save writes project schema 8; older app builds may not safely open it. Rolling back code does not roll back saved projects: retain a separate pre-test backup.
+
+### Timeline control descriptions
+
+- [ ] Hover and keyboard-focus Split, Delete, Copy and Paste in an isolated project. Descriptions should remain readable near window edges, be hoverable, and close with Escape without running an editor shortcut. Moving the pointer off a control and its description closes it immediately; keyboard focus keeps it visible.
+- [ ] With no clip selected, focus or hover the unavailable Delete and Copy controls. Their descriptions should explain the missing selection; disabled actions must not run.
+- [ ] At a small window size and with developer tools open, check descriptions are not clipped and do not obscure unrelated controls permanently. Other buttons still use their existing labels or native hover text.
+
+### Settings acceptance
+
+- [ ] From Projects and the editor, open Settings; check Media, Timeline and Developer navigation at a small window size, Tab/Shift+Tab, Escape and focus restoration.
+- [ ] Choose Copy under Media, open a test project and check that Assets selects copying. Change the Assets checkbox and verify it does not change the saved default. Changing the default updates the Assets choice; an import already started retains its original choice.
+- [ ] In Settings > Timeline, turn Follow playhead by default off. The open timeline keeps its current choice; reopen a test project and confirm follow starts off. Enable the timeline button and confirm playback follows without changing the saved default.
+- [ ] Toggle Show developer tools in Settings and confirm the same value appears in Help and controls the editor status-bar button. Hiding it does not disable experiments or error recording.
+- [ ] Reopen the app in the same profile to check persistence; development and production profiles are independent. Use a disposable profile for storage-error checks, not a real profile.
+
 ### Modal interaction acceptance
 
 With an isolated test project, verify Create and Export keep Tab/Shift+Tab inside the dialog and block background pointer/keyboard edits. Cancel/Escape should close an idle dialog and restore its opener focus. During creation, all fields and Cancel stay disabled and Creating explains the non-cancellable request; a failure permits retry and a successful response opens exactly the committed project. During export start preflight and running export, Escape/Close must not dismiss it; Cancel export remains available while running. Picker failure should show `FOLDER_PICK_FAILED` and unlock retry. Do not use user projects to inject failures. General network deadlines, export polling/cancel errors and real picker acceptance remain separate backlog checks.
@@ -675,7 +708,8 @@ variable-frame-rate cases remain necessary.
 
 - [ ] In a freshly started development desktop, open an isolated project copy.
   Enable **Show developer tools** in Help > Errors & troubleshooting and close
-  Help. Expand **Development experiments** above the workspace. While paused, enable
+  Help. Open **Developer tools** in the status bar and select **Experiments**.
+  While paused, enable
   **Experimental short-segment preview**. The checkbox
   resets on reload and is disabled while playing. Wait until nearby preparation
   finishes; play across adjacent short cuts, then pause and replay them from
@@ -685,7 +719,7 @@ variable-frame-rate cases remain necessary.
   buffer. Do not treat this as frame-accuracy certification.
 - [ ] In a long source-contiguous group in the isolated copy, enable the same
   experiment while paused. Allow the current window to prepare and look for
-  **Paused segment source** in Preview, then seek within it,
+  **Paused segment source** in the developer **Console**, then seek within it,
   then seek across a five-source-second window boundary. While a new window is
   unavailable, the original/full proxy must be used rather than a frozen
   segment-end frame. Press Play near the boundary and verify playback switches
@@ -714,7 +748,7 @@ do not relaunch the owner's app without permission.
   normal buffering; moving farther away or editing the transition may require
   preparation again.
 
-- [ ] In the development app, expand **Development experiments** and enable
+- [ ] In the development app, select **Experiments** in the developer dock and enable
   **Experimental final-frame preparation**,
   start playback before an existing gap, and compare the loading delay with it
   disabled. Check picture continuity, audio synchronization, pause and seek,
@@ -730,22 +764,57 @@ do not relaunch the owner's app without permission.
   it stays paused. Preparation may be incomplete, in which case normal buffering
   still applies. Compare resource samples only under similar
   conditions and do not infer a device budget from one run. The candidate is
-  unavailable while either other experiment is enabled; those controls are
-  unavailable while the candidate is enabled.
+  unavailable while expanded final-frame preparation is enabled.
+- [ ] With the conservative candidate enabled, also enable **Experimental
+  short-segment preview**. Pause near a cut in a long clip and allow the
+  segment to prepare; seek within it, then play through the cut and nearby cuts.
+  Check for loading, picture pauses and audio changes. A new segment may take
+  time to prepare, and switching to the playback source may buffer. This
+  combination keeps at most one upcoming and one final-frame player; it does not
+  retain outgoing players. It remains development-only and requires real-media
+  and resource validation.
+- [ ] With both of those experiments enabled, optionally enable **Experimental
+  playback-source preparation**. Pause on a prepared long-clip segment, allow
+  preparation, then press Play and observe the initial load and subsequent
+  cuts. Seek elsewhere and repeat only as needed; an unready or outdated
+  player must fall back to normal buffering. This adds at most one muted
+  speculative player, may consume more resources and does not guarantee faster
+  initial seeking. Disable it or either prerequisite to release it.
+- [ ] For acceptance of the current three-option development baseline, use
+  the checks above on representative long clips and dense cuts as well as a
+  gap and a contiguous split. Check paused starts, seeks, picture and linked
+  and independent audio, including the fallback when preparation is incomplete.
+  Record visible loading and any sync or frame concerns separately from trace
+  timings. Compare resource use under similar conditions before proposing
+  budgets. The baseline is not a production feature or a seamless guarantee;
+  the extra player's separate real-media benefit remains unverified.
 - [ ] With an experiment enabled, turn **Show developer tools** off in Help:
-  the experiments and diagnostics panels should disappear, but the experiment
-  stays active. Turn it back on and confirm the checkbox remains enabled. Reload
-  and confirm all experiment switches reset off; the visibility preference
-  remains saved. Release builds must not show the experiments panel.
+  the dock and status-bar button should disappear, but the experiment stays
+  active. Turn it back on, open the dock and confirm the checkbox remains enabled.
+  Close and reopen the dock and switch tabs; enabled experiments and trace
+  history must remain active, and diagnostics must not overlay the Preview.
+  Check keyboard tab navigation, scrolling, and the workspace at a small window
+  size. Reload and confirm all experiment switches reset off; the visibility
+  preference remains saved. Release builds must not show the Experiments or
+  Console tabs; Follow-ups remains available behind the visibility preference.
+  The first version has no Network tab or separate-window mode.
 
 For a bounded seek investigation, enable **Preview timing trace** before moving
-the playhead. Keep the experiment mode unchanged, make one paused seek within
-the same video, wait for Loading to clear, then press Play once. Record the
+the playhead, then select **Console** in the developer dock. Keep the experiment
+mode unchanged, make one paused seek within the same video, wait for Loading
+to clear, then press Play once. Record the
 video/audio `seek`, `readiness` and `start` labels, including pending/cancelled
 outcomes; do not share screenshots containing private footage. These phases
 can overlap and do not measure end-to-end seek or isolated decode time. Disable
 the trace afterward to clear its in-memory values. If a player is replaced,
-its old values disappear; `not sampled` is not a zero-millisecond result.
+its per-player values disappear; `not sampled` is not a zero-millisecond result.
+For a cut investigation, enable the trace, play once across the target cut,
+pause, and inspect the separate boundary history (newest first). Record the
+guarded frame, boundary hold, clock buffering/starting, and video/audio phase
+events near that frame, including outcomes. The history retains up to 100 events
+across player replacement and can be scrolled; disabling the trace clears it.
+Events may overlap, may be missed, and do not measure displayed-frame or
+audible-output timing. Do not share screenshots containing private footage.
 
 Read-only inspection of the previously saved test project found one adjacent video join
 at 17.3 seconds, but its source ranges skip 204 frames. The other video joins
@@ -810,13 +879,14 @@ all-format playback certification.
   optional-original playback guidance and collapsed diagnostic details. An
   off-timeline failed asset still records a local development follow-up. Neither
   polling/rerender nor showing the same failure in Preview should duplicate it.
-- Verify new guidance and retry controls remain reachable by scrolling a small
-  Preview pane; error text must not overlap the canvas or source/job controls.
+- Verify new guidance and retry controls remain reachable using **View preview
+  problem** and scrolling the viewport; error text must not overlap the frame
+  or fixed source/job controls.
 - Help search for `PREVIEW_READY_TIMEOUT` explains five seconds, explicit retry
   and optional original-video optimization. Preview availability must not say
   a timeline edit was rejected or promise that export will work.
 - Enable Show developer tools in Help > Errors & troubleshooting, then open
-  **Developer diagnostics and follow-ups** in the desktop editor. Loading
+  **Developer tools** in the status bar and select **Follow-ups**. Loading
   must succeed before treating an inbox as empty. Do not remove pending tasks
   merely because new definitions exist; investigate/test exact fingerprints first.
 
@@ -922,8 +992,8 @@ all-format playback certification.
   position/scale/opacity with preview. Other layers starting/ending must not restart
   the animation. There may be small pixel differences from scaling/compression.
 - Help > Animation catalog lists all ten real presets with descriptions and
-  default/version details. Errors includes `INVALID_ANIMATION`; custom animation
-  editing and neighboring crossfades are clearly future features.
+  default/version details. Errors includes `INVALID_ANIMATION`; applying
+  arbitrary custom keyframes and neighboring crossfades are clearly future features.
 - Owner desktop acceptance is pending. Automated synthetic checks are not broad
   hardware/codec, long-project performance or frame-perfect color certification.
 
@@ -1204,6 +1274,14 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Click or drag in the ruler or lane to scrub; the preview and timecode follow.
 - [ ] Play and pause (button and Space); Speed 0.5x, 1x, 1.5x and 2x change the pace.
 - [ ] Preview's Canvas aspect ratio offers 16:9, 9:16, 1:1 and 4:3. With clips present, change each ratio: playback pauses, the displayed canvas/dimensions and export summary agree, and clip timing/appearance values stay unchanged. Check Undo/Redo and reopen preserve the expected dimensions. Make a short export and check its shape. Existing custom ratios show Custom until changed; unresolved edits and closing disable the control.
+- [ ] In Preview, use the separate view − / + controls, scroll the enlarged
+  frame horizontally and vertically, and choose Fit preview. Repeat in portrait
+  and landscape with the developer dock open and closed: the aspect selector,
+  preview tools and source status stay visible, and the canvas remains clipped
+  to the export frame. Check selection, dragging, crop and text editing while
+  zoomed. View controls must not commit an inline text draft or change clip
+  Appearance/Zoom, project data, Undo history or export. The view resets to fit
+  when the editor is reloaded; this is distinct from Fit to canvas.
 - [ ] Select a visual clip and toggle Crop beside Preview. Four edge and four corner handles replace resize handles. Drag each type in Free-form mode; Preview and Properties > Crop update live. Release saves one Undo step. Escape or cancellation discards the gesture; a plain click makes no history entry.
 - [ ] Right-click the picture: the Crop section shares the toggle and Free-form/Project aspect locked choices with Properties. In locked mode, drag horizontal, vertical and diagonal handles; the retained picture uses the current project ratio (within source-pixel rounding), including a landscape source on a portrait canvas. Selecting the constraint alone does not crop until the next edit.
 - [ ] Change the four Properties crop percentages. Only Preview changes until Apply crop; Cancel crop draft restores the saved crop. Invalid/empty percentages explain the problem and cannot apply. Reset crop removes crop without changing position, scale, opacity, effects, timing or sound. Check Undo/Redo for Apply and Reset.
@@ -1263,7 +1341,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Add adjacent ranges and verify scale continuity; test Linear, Ease In, Ease Out and Smoothstep. Before the first range, the clip holds that range's start scale with centered focus; between ranges it holds the prior end state; after the last range it holds that range's end state.
 - [ ] Pick a focus point in Preview for each range. Confirm the selected range's source-relative target and pan update correctly, preserve the clip's saved Appearance position as anchor, and remain defined when the target lies outside an asymmetric crop. Combine with Appearance scale/position, crop and entrance/exit animation.
 - [ ] Trim, change speed and split a clip with multiple ranges: every frame's scale/focus motion stays continuous at the cut and ranges remain correctly rebased. Remove a middle range and confirm the following range reconnects to the previous end scale without invalid data; remove the only range and Undo/Redo. Close/reopen and confirm saved ranges persist. Timeline bars/markers select and update live during drag. Export a short clip and compare timing and framing with Preview; audio rows and locked tracks offer no zoom edits.
-- [ ] Open a copy of a version-6 project containing a two-point zoom. Confirm it loads as one centered Smoothstep range, opening does not rewrite the file, and the next save writes schema version 7. Do not open a v7 project in an older app build.
+- [ ] Open a copy of a version-6 project containing a two-point zoom. Confirm it loads as one centered Smoothstep range, opening does not rewrite the file, and the next save writes schema version 8. Do not open a v8 project in an older app build.
 
 ### Canvas editing in Preview
 
@@ -1286,7 +1364,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   mutation, automatic unlock, or different-project adoption is allowed.
 - [ ] An uncatalogued edit failure creates one temporary local development task.
   Repeats increase its count. Enable Show developer tools in Help, open
-  Developer diagnostics and follow-ups and load
+  Developer tools in the status bar, select Follow-ups and load
   the sanitized report; restart and verify it persists. Known errors add no tasks.
   The follow-up ID must survive reload/restart/repeats. On an isolated fixture,
   record more than five occurrences with different diagnostic references and

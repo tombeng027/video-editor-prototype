@@ -1,5 +1,6 @@
 import {
   ApiErrorSchema,
+  AnimationLibrarySchema,
   CommandOperationSchema,
   CommandsResponseSchema,
   DefaultFolderResponseSchema,
@@ -26,6 +27,7 @@ import {
   type ProjectResponse,
   type ApiError,
   type PreviewJobRequest,
+  type AnimationLibraryWrite,
 } from "@ve/schema";
 import { z, type ZodType } from "zod";
 import type { EngineConfig } from "./engine.js";
@@ -139,3 +141,8 @@ export const getUnknownEditErrors = (c: EngineConfig, f?: typeof fetch) =>
   call(c, "GET", "/diagnostics/unknown-edits", UnknownErrorListSchema, undefined, f, RECOVERY_TIMEOUT_MS);
 export const recordUnknownEditError = (c: EngineConfig, context: ErrorContext, f?: typeof fetch) =>
   call(c, "POST", "/diagnostics/unknown-edits", UnknownErrorListSchema, context, f, RECOVERY_TIMEOUT_MS);
+
+export const getAnimationLibrary = (c: EngineConfig, f?: typeof fetch) =>
+  call(c, "GET", "/animation-library", AnimationLibrarySchema, undefined, f, RECOVERY_TIMEOUT_MS);
+export const writeAnimationLibrary = (c: EngineConfig, request: AnimationLibraryWrite, f?: typeof fetch) =>
+  call(c, "POST", "/animation-library", AnimationLibrarySchema, request, f, RECOVERY_TIMEOUT_MS);

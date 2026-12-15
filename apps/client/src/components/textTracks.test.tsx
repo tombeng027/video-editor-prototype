@@ -148,6 +148,27 @@ describe("text editing gestures", () => {
     expect(onCommit).toHaveBeenCalledTimes(3);
     clock.dispose();
   });
+  it("keeps an inline text draft when a preview view control receives focus", async () => {
+    const { project, clip, clock } = fixture(), onCommit = vi.fn();
+    clock.seek(10);
+    const view = render(<>
+      <PreviewText project={project} clock={clock} controls={{ selectedClipId: clip.id, onSelect: vi.fn(), onCommit }} />
+      <div data-preview-view-control><button>Zoom view</button></div>
+    </>);
+    fireEvent.doubleClick(view.container.querySelector(".preview-text-box")!);
+    const input = view.getByRole("textbox", { name: "Edit text on canvas" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    replaceRichText(input, "Unsaved draft");
+    const zoom = view.getByRole("button", { name: "Zoom view" });
+    fireEvent.pointerDown(zoom);
+    fireEvent.blur(input, { relatedTarget: zoom });
+    fireEvent.click(zoom);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(view.getByRole("textbox", { name: "Edit text on canvas" }).textContent).toContain("Unsaved draft");
+    fireEvent.pointerDown(document.body);
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith({ ...clip, text: "Unsaved draft" });
+    clock.dispose();
+  });
   it("rejects invalid text, supports Escape cancellation, and prevents editing when locked or disabled", () => {
     const { project, track, clip, clock } = fixture(), onCommit = vi.fn();
     clock.seek(10);

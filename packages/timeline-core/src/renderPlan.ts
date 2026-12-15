@@ -1,4 +1,4 @@
-import { fittedSize, type CaptionCue, type ClipAnimations, type ClipCrop, type ClipZoom, type Project, type Rational, type TextClip, type Transform } from "@ve/schema";
+import { fittedSize, type CaptionCue, type ClipAnimations, type ClipCrop, type ClipZoom, type Project, type Rational, type RegionalAnimation, type TextClip, type Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "./reducer.js";
 
 type RenderLayer = {
@@ -11,8 +11,8 @@ type RenderLayer = {
   volume?: number;
 } & (
   // Present when the clip has time-varying motion (entrance/exit animations and/or zoom ranges).
-  | { animations?: ClipAnimations; zoomRanges?: ClipZoom[]; clipDurationFrames: number; clipOffsetFrames: number }
-  | { animations?: undefined; zoomRanges?: undefined; clipDurationFrames?: undefined; clipOffsetFrames?: undefined }
+  | { animations?: ClipAnimations; regionalAnimation?: RegionalAnimation; zoomRanges?: ClipZoom[]; clipDurationFrames: number; clipOffsetFrames: number }
+  | { animations?: undefined; regionalAnimation?: undefined; zoomRanges?: undefined; clipDurationFrames?: undefined; clipOffsetFrames?: undefined }
 );
 
 export type RenderSegment =
@@ -109,8 +109,9 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
           ...(clip.audioLinked && !track.muted ? {} : { audioMuted: true as const }),
           ...(clip.volume !== undefined && clip.volume !== 1 ? { volume: clip.volume } : {}),
         };
-        return clip.animations || clip.zoomRanges
+        return clip.animations || clip.regionalAnimation || clip.zoomRanges
           ? { ...layer, ...(clip.animations ? { animations: clip.animations } : {}),
+            ...(clip.regionalAnimation ? { regionalAnimation: clip.regionalAnimation } : {}),
             ...(clip.zoomRanges ? { zoomRanges: clip.zoomRanges, ...(focusGeometry ? { focusGeometry } : {}) } : {}),
             clipDurationFrames: clipDuration(clip), clipOffsetFrames: start - clip.timelineStart }
           : layer;

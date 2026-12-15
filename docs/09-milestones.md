@@ -173,12 +173,32 @@ Demo-media progress: still-image import/insertion/preview, visual clip movement 
 
 Settings direction:
 
-- The preview experiment switches are in a collapsed, development-only
-  **Development experiments** panel outside the Preview pane, shown by the
-  **Show developer tools** preference in Help. Hiding the panel leaves enabled
-  experiments active; switches default off and reset on reload. Production
-  gates and playback fallback remain. The owner reported the visibility check
-  looked good.
+- An initial tooltip pilot adds hover and keyboard-focus descriptions for
+  timeline Split, Delete, Copy and Paste, including unavailable-action reasons.
+  Pointer exit dismisses them immediately, while keyboard focus and hovering
+  the description keep it available; Escape dismisses it. The owner reported
+  the revised hover behavior looks smooth. Other controls retain their existing
+  labels or native hover text. Edge placement and broader accessibility
+  acceptance remain manual checks. Focused timeline tests (30), client
+  typecheck, affected-file lint and the client build passed; the build retains
+  its large-chunk advisory.
+- A first Settings dialog is available from Projects and the editor. Media offers
+  a locally saved import default with an Assets override; Timeline sets initial
+  follow behavior for newly opened projects; Developer shares the existing Help
+  visibility preference. The owner reported the initial Settings UI looks good;
+  native-window and small-window acceptance
+  remain manual checks. Preview profiles and other settings are still planned.
+- The preview experiment switches are in the development-only **Experiments**
+  tab of the bottom developer dock, accessed through the **Show developer
+  tools** preference in Help and the editor status bar. The **Console** tab
+  contains preview timing and segment diagnostics rather than overlaying the
+  picture. Closing or hiding the dock leaves enabled experiments and tracing
+  active; switches default off and reset on reload. Production gates and
+  playback fallback remain. Dock layout has not yet received owner acceptance.
+  Focused preview, developer-control and Help tests pass (221), as do client
+  typecheck, affected-file lint and the production client build; the existing
+  large-bundle advisory remains. The initial dock has no Network capture,
+  side docking or detached window.
 - Consider a user-facing Settings menu for validated preview quality and
   per-device resource limits after measuring performance and resource costs.
   Do not expose the current experimental switches or temporary limits as
@@ -248,7 +268,7 @@ original-media discrepancy, but does not establish a general fix across media
 formats or rates. Playback advanced across the cut in both configurations.
 The owner's visual impression was acceptable for general use; audible sync and
 frame-exact continuous presentation remain unverified. The displayed
-"Fallback: original" names the available fallback and does not report the
+"Fallback: original" in that historical experiment named the available fallback and did not report the
 active player's source, so segment adoption was not established.
 
 A focused offscreen Electron seek experiment compared decoded images against
@@ -616,6 +636,154 @@ playback.
 The experimental status text now distinguishes paused windows from fallback
 playback for longer groups.
 
+**Integrated long-window sample (2026-12-09):** in the isolated dense-cut
+project using the original recording and no full proxy, the development timing
+trace recorded these individual paused seeks (times are seek/readiness):
+
+| Segments | Seek | Video | Independent audio |
+|---|---|---|---|
+| Off | `00:00:04:09` → `00:00:08:09` | 341/347 ms | 16/27 ms |
+| Off | `00:00:08:09` → `00:00:10:09` | 132/137 ms | 7/11 ms |
+| On, window ready | `00:00:10:09` → `00:00:08:09` | 26/30 ms | 11/16 ms |
+| On, window ready | `00:00:08:09` → `00:00:10:09` | 2/6 ms | 1/6 ms |
+
+**Paused segment source** was visible at both tested positions with segments
+on. The enabled pass followed the baseline, so cache and workload were not
+controlled. These overlapping event intervals are not click-to-picture timings
+or a general latency guarantee.
+
+At `00:00:10:09`, preparation was still shown when the enable action returned
+after approximately 2.7 seconds; the paused-segment indicator was visible at a
+later observation approximately 9.9 seconds after the action began. Those
+observations include desktop-control and observation overhead, may include
+other nearby segment preparation, and are not an exact encoding measurement.
+On Play from that position the indicator disappeared; one video seek/readiness
+sample was 102/150 ms and video/audio play-promise samples were 4/5 ms. This
+does not establish perceived smoothness, picture accuracy or audible sync.
+In a subsequent listening check, the owner reported brief pauses that resumed
+on their own: at the first transition around 17 seconds with the experiment
+on, and at that and other transitions, including a series of cuts, with it
+off. Audio seemed synchronized with the picture. This is subjective feedback,
+not a diagnosis; playback with the experiment on uses the fallback source.
+
+**Focused transition follow-up (2026-12-10):** the isolated comparison's first
+reported cut is at timeline frame 519 (`00:00:17:09` at 30 fps): it jumps from
+source-out 499 to source-in 1998. The next cut follows 21 project frames later
+and jumps backward to source-in 703. With all experiments off, the normal
+playback path prepares at most one upcoming video and holds for media boundary,
+readiness and playback-start coordination. The previously observed outgoing
+final-frame seek is one possible contributor, not an established cause of
+this particular pause.
+
+One instrumented play from `00:00:14:03` advanced past the first cut. A
+snapshot at `00:00:17:11` showed the active video player's start promise at
+5 ms, with seek and readiness not sampled. The trace is per-player and the
+outgoing player's measurements were not captured at the boundary, so this
+observation does not measure the pause or identify its cause. No timeline edit
+was made. Further diagnosis needs boundary-specific evidence rather than
+repeating the same snapshot.
+
+The development-only timing trace now retains a bounded history across player
+replacement, including boundary-owner holds, observed clock barriers and
+playback media phases. Focused preview tests, client typecheck and affected-file
+lint pass. On 2026-12-15, one traced play from `00:00:14:04` crossed the first
+two cuts with preview experiments off. At frame 518, aggregate clock buffering
+lasted 419 ms; at frame 519 the boundary hold lasted 8 ms and the video start
+promise 4 ms. Before the next cut, frame 539 video seek/readiness took 45/46 ms
+and aggregate buffering 46 ms; those intervals overlap. At frame 540 the
+boundary hold was 5 ms and the video start promise 4 ms. The original 20-event
+history discarded the older media events corresponding to the 419 ms hold,
+so its owner and cause are not established. These are one instrumented run,
+not an end-to-end pause, presentation timing or audio-sync measurement.
+The history limit was increased to 100 and a bounded-retention regression was
+added; 106 focused preview tests, client typecheck and affected-file lint pass.
+With owner approval, a second play from `00:00:14:04` retained the earlier
+events: at frame 518, the outgoing clip (timeline start 20) had a 438 ms seek,
+439 ms readiness wait and 439 ms aggregate buffering. The playback path seeks
+the outgoing player to its final frame when entering a non-contiguous boundary,
+consistent with this observation. At frame 519 the boundary hold was 5 ms
+and incoming video start 4 ms. At frame 539 the outgoing clip (timeline start
+519) showed a 56 ms seek and 58 ms readiness/aggregate buffering, before the
+frame 540 boundary hold and incoming start, both 4 ms. These overlapping
+intervals are not additive. This supports investigating outgoing final-frame
+seeks as a contributor in these runs, not a general diagnosis or proof of the
+perceived pause's duration, picture presentation or audio synchronization.
+
+On 2026-12-15 the owner reported that another conservative-candidate playback
+looked seamless, but moving the playhead near a transition still loaded. An
+owner-approved development-only combination now allows short-segment preview
+with the conservative candidate. It retains the one-upcoming and one-final-frame
+player limits, omits outgoing retention, and prepares long paused-window final
+frames from the original/full proxy used for playback. Existing fallback and
+readiness barriers remain. Focused synthetic tests cover source switching and
+player bounds; 201 preview/control tests, client typecheck, affected-file lint
+and production client build pass (existing large-chunk advisory). One earlier
+focused run failed because a paused-window test observed the source before its
+status label rendered; the test now waits for both. At that point real-media
+benefit, picture/audio behavior and resource cost remained unverified; later
+owner feedback is recorded below. It is not enabled in production.
+
+After the owner reported that the combined experiment played through cuts but
+still loaded after playhead moves, one traced seek/play sample was taken with
+both controls on. Seeking from `00:00:18:26` to `00:00:14:04` initially showed
+217 ms video seek and 283 ms readiness while nearby segments were preparing.
+Later, with `Paused segment source` visible, the latest video seek/readiness
+were 21/31 ms; those per-player values may have replaced earlier samples.
+On Play, the long-window path returned to the original/full proxy, and the
+trace recorded 70 ms video seek and 121 ms readiness/aggregate clock
+buffering, followed by a 5 ms video start promise. These intervals overlap and
+are not additive or end-to-end times. Segment preparation elapsed time,
+source I/O versus decode, picture presentation and audible sync were not
+measured; this single warm-state sample does not establish typical latency.
+The owner interrupted the subsequent automation; playback was observed paused
+at `00:00:14:14`. No further playback was attempted.
+
+The owner approved an optional, default-off development prototype for one
+additional playback-source player. While paused on a prepared long-clip
+segment, it prepares the original/full proxy at the playhead and promotes it
+only when mapping, position and readiness still match. Otherwise the existing
+buffering fallback applies. It adds a third speculative player beyond active
+layers and is not a production feature or a hardware recommendation.
+Focused preview/control tests pass (207), including reuse without a repeat
+seek, readiness/error fallback, one-player limit, start barrier, stale Play
+completion and StrictMode reattachment; client typecheck, affected-file lint
+and production client build pass (existing large-chunk advisory). An initial
+StrictMode test exposed a reattachment issue that was corrected. Real-media
+benefit, picture/audio acceptance and resource cost remain open.
+
+On 2026-12-15 the owner reported that loading remained noticeable near the end
+of a long clip and suggested that seeking distance or nearby cuts might
+contribute. With the conservative candidate, segments and playback-source
+preparation enabled, one paused seek within the first clip from `00:00:10:17`
+to `00:00:11:17` showed video seek/readiness samples of 256/311 ms in the
+immediate post-action observation. One same-length seek from `00:00:15:18` to
+`00:00:16:18` showed 341/385 ms. Both observations showed nearby segment
+preparation, and both later showed `Paused segment source`; subsequent
+per-player values were overwritten. The intervals overlap, and these are not
+end-to-end times. The ordered samples had uncontrolled cache and preparation
+state, so they cannot establish whether proximity to the clip end, encoding,
+nearby cuts or competing work caused the difference. No project edits or
+resource measurements were made; tracing was turned off afterward.
+
+In a separate earlier enabled preparation pass, 24 coarse samples of the editor,
+engine, development server and their descendants observed up to 1,251 MiB summed
+working set, 120% of one logical processor and one FFmpeg process. Shared
+memory can be counted more than once; short-lived CPU use or processes can be
+missed. There was no matched off-pass resource sample, and other applications
+were running, so these numbers do not establish incremental cost or a device
+budget. The owner opened the isolated copy after the automated Projects click
+did not visibly navigate; no timeline edit was made.
+
+**Working-baseline decision (2026-12-15):** the owner chose the combination of
+the conservative candidate, short segments and playback-source preparation as
+the current development baseline, while acknowledging room for improvement.
+The earlier report described playback through cuts after initial loading with
+the conservative-plus-segments combination; it does not isolate a benefit
+from the additional playback-source player. The three-option combination remains
+development-only and default-off. Seeking can still load, and representative
+picture/audio, resource and production acceptance remain open. See the
+[candidate summary and release considerations](./05-preview-and-export.md#current-playback-candidate-and-evidence).
+
 Earlier, the owner reported the experiment looked better but an adjacent cut still
 paused. In one diagnostic run, incoming preloading was ready ahead of the cut,
 but the outgoing prepared frame was not used and its fallback seek waited about
@@ -646,12 +814,18 @@ See [Preview and Export: fast time-to-edit](./05-preview-and-export.md#approved-
 
 ### Properties before M4 (owner-approved)
 
+- The preview now has a separately scrollable viewport with session-local
+  view-only zoom and Fit preview; aspect, editing controls and source status
+  remain outside the viewport. Existing saved clip zoom, Fit to canvas and
+  export behavior are unchanged. Inline text drafts remain open when the view
+  controls are used. Manual desktop acceptance, including small panes and
+  editing interactions at magnification, remains pending.
 - Implemented first slice: resizable Properties immediately right of Preview, with the hideable Assistant farther right; selection-driven clip info, source trim, static zoom/center/opacity and reset. Visual changes apply to video/images in preview and original-source export, autosave, support Undo/Redo and respect track locks. Older layouts receive a default properties width; existing assistant visibility is preserved. When space is tight, side panes share the available width while preserving saved preferred sizes and a usable Preview; hiding Assistant restores that room. Manual acceptance remains separate from focused local checks.
 - Implemented next slice: saved forward 0.25x..4x speed on video/audio clips, pitch preservation, duration/source mapping, speed-aware trim/split, all-later same-track ripple, autosave and exact Undo/Redo. Other tracks remain fixed; still images remain 1x. Whole-frame rounding has explicit split rejection when no source boundary preserves both halves. Focused local tests include synthetic real FFmpeg frame/color/pitch checks; manual long-video acceptance remains pending. The transport speed control remains preview-only and is not exported.
 - Owner-approved priority before animations: [error catalog and recovery usability](./18-error-catalog-and-recovery.md). Initial edit/save slice implemented: context-aware messages, explained safe actions, explicit not-applied rejection responses, and a bounded temporary unknown-only inbox with persistent local development tasks. Focused API/storage/recovery checks pass; manual desktop acceptance requires relaunch. Investigate/catalog/test each unknown during subsequent development; remove matching records only after verified resolution. Existing diagnostic logs remain separate. Extend the pattern to import/preview/export afterward.
 - After recovery usability, design and implement entrance/exit animations, including durations and preview/export consistency (implemented; see below). Between-neighbor transitions such as crossfades were later deferred by the owner (2026-11-05); animations stay per clip. No nonfunctional animation controls are exposed.
 - Implemented import recovery adoption: operation-specific catalog notices, per-file partial results, explained receipt/review controls, unknown-only durable follow-ups and specific duplicate/path/access codes. Recovery retains duplicate guards and explicit review; generic import failure envelopes still create investigation tasks. Desktop acceptance requires relaunch. Preview/export recovery adoption remains next.
-- Implemented preview recovery adoption: distinct offline/permission/format/decode/network/readiness guidance, preparation/cancellation/status catalog contexts, collapsed raw details and unknown-only development follow-ups, including off-timeline optimization failures. Unconfirmed preview job requests remain gated until a successful status refresh without locking timeline editing. Guidance is below the canvas to avoid obscuring it. Owner reports the preview test walkthrough passes after relaunch (2026-11-03); this is not broad codec certification.
+- Implemented preview recovery adoption: distinct offline/permission/format/decode/network/readiness guidance, preparation/cancellation/status catalog contexts, collapsed raw details and unknown-only development follow-ups, including off-timeline optimization failures. Unconfirmed preview job requests remain gated until a successful status refresh without locking timeline editing. Guidance is outside the frame to avoid obscuring it. Owner reports the preview test walkthrough passed after relaunch (2026-11-03); the later viewport layout still needs acceptance and this is not broad codec certification.
 - Implemented export recovery adoption: rejected starts, uncertain start/status/cancellation, known cleanup/duration failures and unknown background failures use contextual catalog notices and sanitized local follow-ups. Immediate replies, polling and cancellation must identify the same export attempt before adoption; lost cancellation replies prevent repeated cancellation until status is confirmed. Busy-export inspection is explicit. Help/manual guidance updated; desktop export acceptance remains pending after relaunch.
 - Owner reports the export recovery walkthrough looks good (2026-11-03); this is not exhaustive failure-path or codec certification. The subsequent [export settings slice](./05-preview-and-export.md#export-settings-implemented) is implemented locally: MP4/H.264, project or selectable output fps including 60/fractional rates, aspect-preserving project/720p/1080p/4K resolution and three quality presets. Output conversion preserves project timing; resolved settings follow the attempt through recovery, and ffprobe verifies codec/size/rate/duration before publication. Focused automation is separate from pending desktop settings acceptance after relaunch. Other codecs and custom dimensions remain deferred.
 - Implemented supporting [offline Help](./19-in-app-help.md) on Projects and the editor: About/version, task guides, available/limited/planned features and searchable live edit/save, import, preview and export error definitions. Development follow-up records remain separate.
@@ -812,10 +986,68 @@ Delivered scope and remaining boundary:
     per-attempt subtitle files before publication. No AI/style controls or
     project-format migration are included.
 
-A future custom animation editor is an exploratory idea, not approved build scope.
-Keep the catalog data-driven and behavior versioned so it can grow, but do not
-build a plugin framework, arbitrary scripting or a general keyframe editor now.
-See [future animation editor](./10-future-features.md#custom-animation-editor-concept-only).
+The Animation creator prototype previews preset layouts and per-region entrance/exit
+effects on a selected video or image still, or a built-in sample. The clip is shown
+alone over black at the playhead, or its start if the playhead is outside it; other
+layers and audio are excluded. Named layouts and regional choices can be saved,
+reopened, renamed and deleted in an engine-local library; no media is stored in it.
+The creator itself does not edit projects or export project media. Properties can now apply a
+saved design as a project snapshot, with moving layered preview and export;
+broader desktop acceptance remains pending. Arbitrary custom keyframes remain future work. Keep the catalog
+data-driven and behavior versioned; do not assume a plugin framework, arbitrary
+scripting or a general keyframe editor. Focused creator, modal, Help and Properties
+tests passed (148), as did schema, engine and client typechecks, affected-file lint and
+the client build (existing large-chunk advisory). Isolated synthetic browser checks
+covered still-frame rendering and saving, reopening, renaming and deleting a design,
+including an engine restart. The owner confirmed saving, reopening, renaming and
+deleting a design in the desktop app; the remaining desktop and accessibility checks are pending. See
+[custom animation editor](./10-future-features.md#custom-animation-editor).
+The owner confirmed editing and exporting an applied design, the shared timing
+bar, Undo/Redo, trimming and splitting work as expected.
+Focused checks cover snapshot migration, Undo/Redo, clipboard, split, preview
+integration, and synthetic FFmpeg transparency, crop, zoom, motion, segment cuts
+and audio. They do not replace desktop acceptance or broad codec testing.
+The subsequent safety pass confirms layout changes before clearing effects and
+reconciles unconfirmed saves while preserving the draft; externally changed designs
+require explicit comparison before replacement. New-format abandoned library locks
+can be recovered when SQLite coordination is available and the owner is confirmed
+gone. Older or unreadable locks still require support, and runtimes without SQLite
+cannot reclaim locks automatically. The latest 23 focused creator/library tests
+passed, including cross-process lock exclusion; the production build also passed
+(with the existing large-chunk advisory). The source desktop app was
+relaunched and its window and client verified responsive. The owner confirmed
+that saving and reopening a design, changing its layout and animations, saving
+the changes and reloading worked as expected. The owner also confirmed that
+keeping the current layout preserves its choices and confirming the layout
+change clears them. Desktop acceptance of conflict recovery remains pending.
+An opt-in, source-development-only transparency experiment previews canvas-based
+regions over a checkerboard without changing projects or saved designs. It uses a
+still, not real lower tracks or moving video. The owner tried the experiment and
+reported that it looks good, including animating one region while leaving another
+unchanged; broader desktop and compositing checks remain open.
+A separate temporary source-development preview can show one saved design on a
+clip over real tracks, without changing projects or export. It uses one-sixth of
+the clip per entrance/exit, a reduced-resolution canvas and no other playback
+experiments. Synthetic layered-video checks passed. The owner reported that
+transparency over an image background worked in the desktop app. The owner also
+confirmed the moving-video, play/pause/seek, crop or zoom, clear-preview and
+save/reopen reset checks. Broader desktop acceptance of persistent application
+and export remains pending.
+An opt-in source-development complementary-effects experiment adds temporary
+per-region shake and red tint to the creator's synthetic sample. The effects
+use percentages of independent entrance/exit phases and can be combined. A
+separate FFmpeg path downloads only the synthetic sample; it does not change or
+export a project or save effects in the animation library. The owner reported
+the experiment and shared timing controls looked good, and liked the revised
+perpendicular slide shake. A review fixed two-frame shakes that previously
+evaluated to zero; synthetic FFmpeg and focused UI checks cover the change.
+The owner subsequently reported that the shake fix and slide export tested good.
+This does not complete the broader manual checklist or establish acceptance of
+every short duration. Real-media preview, real-project export and gradients
+remain future work.
+The 2026-12-15 full JavaScript run passed 1,088 of 1,089 tests; one project API
+test used a stale schema-version fixture. The corrected test file passes all
+21 cases, and the full-suite rerun passed all 65 files and 1,089 tests.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;

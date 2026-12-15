@@ -11,6 +11,8 @@ import { ASSET_DRAG_TYPE } from "../assets.js";
 import { CaptionWorkspace } from "./CaptionWorkspace.js";
 import { resolveShortcut } from "../shortcuts.js";
 import { TextTimelineRows } from "./TextTimelineRows.js";
+import { useFollowPreference } from "../useFollowPreference.js";
+import { TooltipButton } from "./TooltipButton.js";
 
 type Props = {
   project: Project;
@@ -106,8 +108,9 @@ export function Timeline({
 }: Props) {
   const fps = project.settings.fps;
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
-  const [following, setFollowing] = useState(true);
-  const followEnabled = useRef(true);
+  const followPreference = useFollowPreference();
+  const [following, setFollowing] = useState(followPreference.enabled);
+  const followEnabled = useRef(followPreference.enabled);
   const scrollLeft = useRef(0);
   const [captionScrollLeft, setCaptionScrollLeft] = useState(0);
   const zoomScroll = useRef<number | null>(null);
@@ -456,6 +459,7 @@ export function Timeline({
         </form>
       )}
       <div className="transport">
+        {followPreference.error && <span role="alert" className="error">{followPreference.error}</span>}
         <button onClick={() => clock.stepFrame(-1)} disabled={duration === 0}
           aria-label="Previous frame" title="Pause and move back one project frame (Left arrow)"><SkipBack size={16} aria-hidden="true" /></button>
         <button className="primary" onClick={() => clock.toggle()} disabled={duration === 0}         aria-label={playing ? "Pause" : "Play"}
@@ -466,14 +470,20 @@ export function Timeline({
           aria-label="Next frame" title="Pause and move forward one project frame (Right arrow)"><SkipForward size={16} aria-hidden="true" /></button>
         <Timecode clock={clock} project={project} />
         <span className="muted">/ {formatTimecode(duration, fps)}</span>
-        <button onClick={onSplit} disabled={duration === 0 || mutationsDisabled} aria-label="Split" title="Split at playhead (S)"><Scissors size={16} aria-hidden="true" /></button>
-        <button onClick={onDelete} disabled={!selectedClipId || mutationsDisabled} aria-label="Delete" title="Delete selected clip (Delete)"><Trash2 size={16} aria-hidden="true" /></button>
-        {onCopyClip && <button onClick={() => selectedClipId && onCopyClip(selectedClipId)}
-          disabled={!selectedClipId || mutationsDisabled} aria-label="Copy clip" title="Copy the selected clip (Ctrl+C)">
-          <Copy size={16} aria-hidden="true" /></button>}
-        {onPasteClip && <button onClick={onPasteClip} disabled={!hasCopiedClip || mutationsDisabled}
-          aria-label="Paste clip" title="Paste on the original track at the playhead (Ctrl+V)">
-          <ClipboardPaste size={16} aria-hidden="true" /></button>}
+        <TooltipButton onClick={onSplit} disabled={duration === 0 || mutationsDisabled} label="Split"
+          description="Split a clip at the playhead (S)." disabledReason={mutationsDisabled ? "Wait until editing is available." : "Add a clip before splitting."}>
+          <Scissors size={16} aria-hidden="true" /></TooltipButton>
+        <TooltipButton onClick={onDelete} disabled={!selectedClipId || mutationsDisabled} label="Delete"
+          description="Delete the selected clip (Delete)." disabledReason={mutationsDisabled ? "Wait until editing is available." : "Select a clip to delete."}>
+          <Trash2 size={16} aria-hidden="true" /></TooltipButton>
+        {onCopyClip && <TooltipButton onClick={() => selectedClipId && onCopyClip(selectedClipId)}
+          disabled={!selectedClipId || mutationsDisabled} label="Copy clip" description="Copy the selected clip (Ctrl+C)."
+          disabledReason={mutationsDisabled ? "Wait until editing is available." : "Select a clip to copy."}>
+          <Copy size={16} aria-hidden="true" /></TooltipButton>}
+        {onPasteClip && <TooltipButton onClick={onPasteClip} disabled={!hasCopiedClip || mutationsDisabled}
+          label="Paste clip" description="Paste the copied clip at the playhead (Ctrl+V)."
+          disabledReason={mutationsDisabled ? "Wait until editing is available." : "Copy a clip before pasting."}>
+          <ClipboardPaste size={16} aria-hidden="true" /></TooltipButton>}
         {onSplitAudio && (
           <button onClick={onSplitAudio} disabled={!canSplitAudio || mutationsDisabled}
             title={canSplitAudio ? "Move the selected video clip's sound to an audio track" : "Select a video clip that still plays its own sound"}>Split audio</button>

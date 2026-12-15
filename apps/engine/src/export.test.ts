@@ -793,6 +793,111 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     }
   }, 30_000);
 
+  it("exports transparent regional animation over a lower track across segment cuts", () => {
+    const red = path.join(tmp, "regional-red.mp4"), blue = path.join(tmp, "regional-blue.mp4");
+    for (const [file, color] of [[red, "red"], [blue, "blue"]]) {
+      execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", `color=c=${color}:s=64x64:r=30:d=1.5`,
+        ...(color === "red" ? ["-f", "lavfi", "-i", "sine=frequency=440:duration=1.5", "-shortest", "-c:a", "aac"] : []),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", file!], { stdio: "ignore" });
+    }
+    const p = createEmptyProject({ id: "regional", name: "Regional", fps, width: 64, height: 64 });
+    p.assets = [asset("red", red, { width: 64, height: 64, hasAudio: true }),
+      asset("blue", blue, { width: 64, height: 64, hasAudio: false })];
+    const clip = { id: "top", assetId: "red", timelineStart: 0, sourceIn: 0, sourceOut: 45, speed: 1, audioLinked: true };
+    const entrance = { id: "entrance.fade" as const, version: 1 as const, durationPercent: 50 };
+    p.tracks = [
+      { id: "back", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip, id: "backclip", assetId: "blue" }] },
+      { id: "front", kind: "overlay", order: 1, muted: false, locked: false, clips: [{
+        ...clip, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 0.8 },
+        crop: { left: 0.125, right: 0, top: 0, bottom: 0 },
+        regionalAnimation: { version: 1, name: "Fade left", layout: "vertical", regions: [{ entrance }, {}] },
+      }] },
+      { id: "cut", kind: "overlay", order: 2, muted: false, locked: false, clips: [{
+        ...clip, id: "cutclip", timelineStart: 7, sourceOut: 5, audioLinked: false, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 0 },
+      }] },
+    ];
+    const output = path.join(tmp, "regional.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([
+      ["red", { path: red, hasAudio: true }], ["blue", { path: blue, hasAudio: false }],
+    ]), output), { stdio: "pipe" });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 2 * 1024 * 1024 });
+    for (const frame of [0, 3, 7, 10, 12, 18, 22, 30, 44]) {
+      const sample = (x: number) => pixels[(frame * 64 * 64 + 32 * 64 + x) * 3]!;
+      const opacity = animatedTransform({ entrance }, 45, frame).opacity;
+      expect(sample(4), `cropped frame ${frame}`).toBeLessThan(25);
+      expect(Math.abs(sample(16) - 255 * 0.8 * opacity), `animated frame ${frame}`).toBeLessThan(30);
+      expect(Math.abs(sample(48) - 255 * 0.8), `unanimated frame ${frame}`).toBeLessThan(30);
+    }
+    const audio = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-map", "0:a:0", "-ac", "1",
+      "-ar", "8000", "-f", "s16le", "pipe:1"]);
+    expect(audio.length).toBeGreaterThan(20_000);
+    expect(audio.some((byte) => byte !== 0)).toBe(true);
+    const zoom = [ClipZoomSchema.parse({ id: "zoom", version: 1, startPercent: 0, endPercent: 100,
+      startScale: 1, endScale: 1.5, easing: "linear", focus: { x: 0.5, y: 0.5 } })];
+    p.tracks[1]!.clips[0]!.zoomRanges = zoom;
+    const zoomOutput = path.join(tmp, "regional-zoom.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([
+      ["red", { path: red, hasAudio: true }], ["blue", { path: blue, hasAudio: false }],
+    ]), zoomOutput), { stdio: "pipe" });
+    const zoomPixels = execFileSync("ffmpeg", ["-v", "error", "-i", zoomOutput, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 2 * 1024 * 1024 });
+    for (const frame of [0, 7, 12, 22, 30, 44]) {
+      const base = { x: 0.5, y: 0.5, scale: 1, opacity: 0.8 };
+      const transform = animatedTransform(undefined, 45, frame, base, zoom);
+      const left = clipCanvasRect(transform, p.settings, { width: 64, height: 64 }, { left: 0.125, right: 0, top: 0, bottom: 0 }).left * 64;
+      const redAtFour = zoomPixels[(frame * 64 * 64 + 32 * 64 + 4) * 3]!;
+      if (4 < left - 3) expect(redAtFour, `zoom frame ${frame} outside crop`).toBeLessThan(30);
+      if (4 > left + 3) expect(redAtFour, `zoom frame ${frame} inside crop`).toBeGreaterThan(170);
+    }
+  }, 30_000);
+
+  it("exports regional movement and zoom with the same geometry and layer order as preview", async () => {
+    const top = path.join(tmp, "regional-pattern.ppm"), back = path.join(tmp, "regional-back.ppm");
+    const pattern = Buffer.alloc(64 * 64 * 3), blue = Buffer.alloc(64 * 64 * 3);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const offset = (y * 64 + x) * 3;
+      pattern[offset + (x < 32 ? 0 : 1)] = 255;
+      blue[offset + 2] = 255;
+    }
+    const header = Buffer.from("P6\n64 64\n255\n");
+    await writeFile(top, Buffer.concat([header, pattern]));
+    await writeFile(back, Buffer.concat([header, blue]));
+    const p = createEmptyProject({ id: "regional-geometry", name: "Regional", fps, width: 64, height: 64 });
+    const clip = { id: "top", assetId: "top", timelineStart: 0, sourceIn: 0, sourceOut: 45, speed: 1, audioLinked: true };
+    const assets = new Map([["top", { path: top, hasAudio: false, kind: "image" as const }],
+      ["back", { path: back, hasAudio: false, kind: "image" as const }]]);
+    for (const id of ["entrance.slide-right", "entrance.zoom"] as const) {
+      const effects = { entrance: { id, version: 1 as const, durationPercent: 50 },
+        exit: { id: "exit.zoom" as const, version: 1 as const, durationPercent: 20 } };
+      p.tracks = [
+        { id: "back", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip, id: "b", assetId: "back" }] },
+        { id: "front", kind: "overlay", order: 1, muted: false, locked: false, clips: [{ ...clip,
+          regionalAnimation: { version: 1, name: "Geometry", layout: "vertical", regions: [effects, {}] } }] },
+      ];
+      const output = path.join(tmp, `regional-${id}.mp4`);
+      execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), assets, output), { stdio: "pipe" });
+      const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+        { maxBuffer: 2 * 1024 * 1024 });
+      for (const frame of [0, 7, 11, 16, 22, 36, 40, 44]) {
+        const transform = animatedTransform(effects, 45, frame, { x: 0.25, y: 0.5, scale: 1, opacity: 1 });
+        const left = 64 * transform.x - 16 * transform.scale, right = 64 * transform.x + 16 * transform.scale;
+        const sample = (x: number, channel: number) => pixels[(frame * 64 * 64 + 32 * 64 + x) * 3 + channel]!;
+        expect(sample(48, 1), `${id} frame ${frame} foreground order`).toBeGreaterThan(200);
+        for (const x of [2, 16, 29]) {
+          if (x > left + 3 && x < right - 3) expect(sample(x, 0), `${id} frame ${frame} x ${x}`).toBeGreaterThan(200);
+          if (x < left - 3 || x > right + 3) expect(sample(x, 2), `${id} frame ${frame} x ${x}`).toBeGreaterThan(200);
+        }
+      }
+    }
+    const both = { entrance: { id: "entrance.slide-right" as const, version: 1 as const, durationPercent: 20 },
+      exit: { id: "exit.fade" as const, version: 1 as const, durationPercent: 20 } };
+    p.tracks[1]!.clips[0]!.regionalAnimation = { version: 1, name: "Quarters", layout: "quarters", regions: [both, both, both, both] };
+    const quarters = path.join(tmp, "regional-quarters.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), assets, quarters), { stdio: "pipe" });
+    expect(ffprobe(quarters, "stream=width,height,nb_read_frames")).toBe("64,64,45");
+  }, 30_000);
+
   it("renders a two-point zoom matching preview math, combined with animations and across segment cuts", () => {
     const source = path.join(tmp, "zoom-red.mp4");
     execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=30:d=2",

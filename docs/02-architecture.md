@@ -70,7 +70,7 @@ video-editor/
 
 ## Media tools
 
-- **Implemented:** FFmpeg/ffprobe must be installed separately and discoverable on PATH or configured with `FFMPEG_PATH`/`FFPROBE_PATH`. They are not bundled and there is no Settings dialog.
+- **Implemented:** FFmpeg/ffprobe must be installed separately and discoverable on PATH or configured with `FFMPEG_PATH`/`FFPROBE_PATH`. They are not bundled in source development; the Settings dialog does not configure their paths.
 - **Distribution prerequisite:** check the exact FFmpeg build, codecs and license obligations before bundling binaries; do not assume every build has the same license.
 
 ## Desktop shell rules

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ClipAnimationsSchema } from "./animations.js";
+import { RegionalAnimationSchema } from "./animationLibrary.js";
 import { ClipZoomsSchema } from "./zoom.js";
 import { CaptionCueSchema } from "./captions.js";
 import { AssetSchema, CanvasSizeSchema, ClipCropSchema, ClipSchema, ClipSpeedSchema, ClipVolumeSchema, RationalSchema, TextClipSchema, TextTrackSchema, TrackNameSchema, TrackSchema, TransformSchema } from "./project.js";
@@ -50,7 +51,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("SetClipTransform"), clipId: z.string(), transform: TransformSchema.optional() }),
   z.object({ type: z.literal("SetClipCrop"), clipId: z.string(), crop: ClipCropSchema.optional() }),
   z.object({ type: z.literal("SetClipSpeed"), clipId: z.string(), speed: ClipSpeedSchema }),
-  z.object({ type: z.literal("SetClipAnimations"), clipId: z.string(), animations: ClipAnimationsSchema.optional() }),
+  z.object({ type: z.literal("SetClipAnimations"), clipId: z.string(), animations: ClipAnimationsSchema.optional(),
+    regionalAnimation: RegionalAnimationSchema.optional() }),
   z.object({ type: z.literal("SetClipZoomRanges"), clipId: z.string(), zoomRanges: ClipZoomsSchema.optional() }),
   z.object({ type: z.literal("SetClipVolume"), clipId: z.string(), volume: ClipVolumeSchema.optional() }),
   // Moves a video clip's sound to a new independent clip on an audio track and silences the video clip.

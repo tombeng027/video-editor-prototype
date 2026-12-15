@@ -1,5 +1,5 @@
 import { framesToSeconds, type RenderPlan } from "@ve/timeline-core";
-import { resolveExportSettings, type ResolvedExportSettings } from "@ve/schema";
+import { CREATOR_LAYOUTS, resolveExportSettings, type ResolvedExportSettings } from "@ve/schema";
 import { animationExpressions } from "./animationExpressions.js";
 
 export type ExportAsset = { path: string; hasAudio: boolean; kind?: "video" | "image"; durationFrames?: number };
@@ -111,8 +111,38 @@ export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, Ex
         const composite = `comp${i}_${layerIndex}`;
         const position = animated ? `x='${width}*${animated.position.x}-overlay_w/2':y='${height}*${animated.position.y}-overlay_h/2':eval=frame:`
           : transform ? `x=${width * transform.x}-overlay_w/2:y=${height * transform.y}-overlay_h/2:` : "";
-        chains.push(`[${background}][${foreground}]overlay=${position}eof_action=pass:shortest=1:format=auto[${composite}]`);
-        background = composite;
+        if (layer.regionalAnimation && layer.clipDurationFrames !== undefined) {
+          const prefix = `regional${i}_${layerIndex}`;
+          chains.push(`[${background}]split[${prefix}Background][${prefix}Blank]`);
+          chains.push(`[${prefix}Blank]format=rgba,colorchannelmixer=aa=0[${prefix}Transparent]`);
+          chains.push(`[${prefix}Transparent][${foreground}]overlay=${position}eof_action=pass:shortest=1:format=auto[${prefix}Canvas]`);
+          const regions = CREATOR_LAYOUTS[layer.regionalAnimation.layout];
+          if (regions.length > 1) {
+            chains.push(`[${prefix}Canvas]split=${regions.length}${regions.map((_, n) => `[${prefix}Source${n}]`).join("")}`);
+          }
+          background = `${prefix}Background`;
+          regions.forEach((region, regionIndex) => {
+            const left = Math.round(region.x * width), top = Math.round(region.y * height);
+            const regionWidth = Math.round((region.x + region.width) * width) - left;
+            const regionHeight = Math.round((region.y + region.height) * height) - top;
+            const base = { x: region.x + region.width / 2, y: region.y + region.height / 2, scale: 1, opacity: 1 };
+            const effects = layer.regionalAnimation!.regions[regionIndex];
+            const size = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "n", base);
+            const alpha = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "N", base);
+            const pos = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "n-1", base);
+            const source = regions.length > 1 ? `${prefix}Source${regionIndex}` : `${prefix}Canvas`;
+            const part = `${prefix}Part${regionIndex}`;
+            const result = `${prefix}Result${regionIndex}`;
+            chains.push(`[${source}]crop=${regionWidth}:${regionHeight}:${left}:${top}:exact=1,` +
+              (alpha.opacity !== "1" ? `format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${alpha.opacity}',` : "") +
+              `scale=w='max(1,round(${regionWidth}*${size.scale}))':h='max(1,round(${regionHeight}*${size.scale}))':eval=frame,format=rgba[${part}]`);
+            chains.push(`[${background}][${part}]overlay=x='${width}*${pos.x}-overlay_w/2':y='${height}*${pos.y}-overlay_h/2':eval=frame:eof_action=pass:shortest=1:format=auto[${result}]`);
+            background = result;
+          });
+        } else {
+          chains.push(`[${background}][${foreground}]overlay=${position}eof_action=pass:shortest=1:format=auto[${composite}]`);
+          background = composite;
+        }
       });
       chains.push(`[${background}]format=yuv420p[v${i}]`);
       const silence = `anullsrc=r=${AUDIO_RATE}:cl=stereo,atrim=end=${length},asetpts=PTS-STARTPTS`;

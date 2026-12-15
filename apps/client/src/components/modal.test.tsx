@@ -30,6 +30,7 @@ vi.mock("../projectApi.js", async (importOriginal) => ({
   closeProject: vi.fn(), importFiles: vi.fn(),
   updatePreviewJob: vi.fn(),
   getUnknownEditErrors: vi.fn(), recordUnknownEditError: vi.fn(),
+  getAnimationLibrary: vi.fn(), writeAnimationLibrary: vi.fn(),
 }));
 vi.mock("../useHealth.js", () => ({ useHealth: () => health }));
 vi.mock("../useProxyStatus.js", () => ({
@@ -43,9 +44,9 @@ vi.mock("../useProxyStatus.js", () => ({
 vi.mock("./Preview.js", async (importOriginal) => {
   const { PreviewExperiments } = await importOriginal<typeof import("./Preview.js")>();
   const { PreviewText } = await import("./PreviewText.js");
-  return { PreviewExperiments, Preview: ({ project, clock, textControls, experiments }: ComponentProps<typeof import("./Preview.js").Preview>) =>
+  return { PreviewExperiments, Preview: ({ project, clock, textControls, experiments, regionalPreview }: ComponentProps<typeof import("./Preview.js").Preview>) =>
     <div data-end-frame={experiments.endFrame} data-conservative-end-frame={experiments.conservativeEndFrame}
-      data-segments={experiments.segments} data-timings={experiments.timings}>
+      data-segments={experiments.segments} data-timings={experiments.timings} data-regional-design={regionalPreview?.design.name ?? ""}>
       Preview fixture<PreviewText project={project} clock={clock} controls={textControls} />
     </div> };
 });
@@ -97,6 +98,7 @@ beforeEach(() => {
   vi.mocked(api.getExport).mockResolvedValue({ ok: true, data: { state: "running", percent: 10 } });
   vi.mocked(api.getUnknownEditErrors).mockResolvedValue({ ok: true, data: { records: [], capacityReached: false } });
   vi.mocked(api.recordUnknownEditError).mockResolvedValue({ ok: true, data: { records: [], capacityReached: false } });
+  vi.mocked(api.getAnimationLibrary).mockResolvedValue({ ok: true, data: { version: 1, revision: 0, lastOperationId: null, designs: [] } });
   // jsdom has no native modal/top-layer implementation; browser smoke verifies inertness.
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value: vi.fn(function (this: HTMLDialogElement) {
@@ -115,27 +117,213 @@ afterEach(() => {
 });
 
 describe("shared modal input policy", () => {
+  it("opens and closes the animation creator without sending a project edit", () => {
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
+    expect(screen.getByRole("dialog", { name: "Animation creator" })).toBeDefined();
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close animation creator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes and close" }));
+    expect(screen.queryByRole("dialog", { name: "Animation creator" })).toBeNull();
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("passes the selected clip and playhead to the creator without editing the project", () => {
+    const view = render(<Editor config={config} project={clipboardProject()} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent(content, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 220 }));
+    fireEvent(content, new MouseEvent("pointerup", { bubbles: true, button: 0, clientX: 220 }));
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, clientX: 220, pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
+    const dialog = screen.getByRole("dialog", { name: "Animation creator" });
+    expect(within(dialog).getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "clip");
+    expect(within(dialog).getByText(/Still: still at/).textContent).toContain("00:00:01:00");
+    expect(dialog.querySelector("img")?.getAttribute("src")).toContain("/media/copy-media/source?");
+    expect(within(dialog).queryByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close animation creator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
+    expect(within(screen.getByRole("dialog", { name: "Animation creator" }))
+      .getByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeDefined();
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("previews a saved regional design temporarily without editing the project", async () => {
+    const project = clipboardProject();
+    const before = structuredClone(project);
+    vi.mocked(api.getAnimationLibrary).mockResolvedValue({ ok: true, data: { version: 1, revision: 1, lastOperationId: null,
+      designs: [{ id: "00000000-0000-4000-8000-000000000001", name: "Two parts", layout: "vertical",
+        regions: [{ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } }, {}] }] } });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Experimental final-frame preparation" }));
+    const controls = screen.getByRole("region", { name: "Regional animation experiment" });
+    fireEvent.click(within(controls).getByRole("button", { name: "Load saved designs" }));
+    await waitFor(() => expect(within(controls).getByRole("option", { name: "Two parts" })).toBeDefined());
+    fireEvent.change(within(controls).getByRole("combobox", { name: "Design for regional preview" }), { target: {
+      value: "00000000-0000-4000-8000-000000000001",
+    } });
+    fireEvent.click(within(controls).getByRole("button", { name: "Preview on selected clip" }));
+    expect(screen.getByText(/Temporary regional preview: Two parts/).textContent).toContain("project and export are unchanged");
+    const playbackExperiment = screen.getByRole("checkbox", { name: "Experimental final-frame preparation" });
+    expect(playbackExperiment).toHaveProperty("disabled", true);
+    expect(playbackExperiment).toHaveProperty("checked", false);
+    expect(view.container.querySelector('[data-regional-design="Two parts"]')).not.toBeNull();
+    expect(project).toEqual(before);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(view.container.querySelector('[data-regional-design="Two parts"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear regional preview" }));
+    expect(view.container.querySelector('[data-regional-design=""]')).not.toBeNull();
+    view.unmount();
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.queryByText(/Temporary regional preview:/)).toBeNull();
+  });
+
+  it("opens settings from both screens and applies the saved import default without preventing an override", async () => {
+    const landing = render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("copy");
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    landing.unmount();
+
+    vi.mocked(api.importFiles).mockResolvedValue({ ok: true, data: { project: response.project, imported: [], failed: [] } });
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const copy = screen.getByRole("checkbox", { name: "Copy files into the project" }) as HTMLInputElement;
+    expect(copy.checked).toBe(true);
+    fireEvent.click(copy);
+    fireEvent.change(screen.getByRole("textbox", { name: "File path" }), { target: { value: "C:\\sample.mp4" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Import" })));
+    expect(api.importFiles).toHaveBeenCalledWith(config, expect.objectContaining({ mode: "reference" }));
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("copy");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "reference" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    expect(copy.checked).toBe(true);
+  });
+
+  it("keeps the developer switch synchronized with Help and the editor", () => {
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(screen.getByRole("button", { name: "Developer tools" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    expect(screen.getByRole("switch", { name: "Show developer tools", checked: true })).toBeDefined();
+  });
+
+  it("applies the follow default only when a project is opened and keeps session changes temporary", () => {
+    const props = { config, project: response.project, folder: response.folder, health, onClose: vi.fn() };
+    const view = render(<Editor {...props} />);
+    expect(screen.getByRole("button", { name: "Follow playhead" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Follow playhead by default", checked: true }));
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(screen.getByRole("button", { name: "Follow playhead" }).getAttribute("aria-pressed")).toBe("true");
+    view.unmount();
+    render(<Editor {...props} />);
+    const follow = screen.getByRole("button", { name: "Follow playhead" });
+    expect(follow.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(follow);
+    expect(follow.getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
+  });
+
+  it("reports invalid or unsaved follow defaults", () => {
+    localStorage.setItem("ve.follow-playhead-default.v1", "invalid");
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    expect(screen.getByRole("alert").textContent).toContain("default is invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Save selected default again" }));
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("true");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    fireEvent.click(screen.getByRole("switch", { name: "Follow playhead by default", checked: true }));
+    expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+    expect(screen.getByRole("switch", { name: "Follow playhead by default", checked: true })).toBeDefined();
+    expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("true");
+  });
+
+  it("keeps the mode of an in-flight import when the default changes", async () => {
+    const pending = deferred<Awaited<ReturnType<typeof api.importFiles>>>();
+    vi.mocked(api.importFiles).mockReturnValueOnce(pending.promise);
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "File path" }), { target: { value: "C:\\sample.mp4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    expect(api.importFiles).toHaveBeenCalledWith(config, expect.objectContaining({ mode: "reference" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    await act(async () => pending.resolve({ ok: true, data: { project: response.project, imported: [], failed: [] } }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect((screen.getByRole("checkbox", { name: "Copy files into the project" }) as HTMLInputElement).checked).toBe(true);
+    expect(api.importFiles).toHaveBeenCalledOnce();
+  });
+
+  it("warns in Assets when the saved import default is invalid", () => {
+    localStorage.setItem("ve.import-default.v1", "invalid");
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toContain("import default is invalid");
+    expect((screen.getByRole("checkbox", { name: "Copy files into the project" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("reports invalid or unsaved import defaults without claiming they were saved", () => {
+    localStorage.setItem("ve.import-default.v1", "invalid");
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("alert").textContent).toContain("invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Save selected default again" }));
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("reference");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
+    fireEvent.change(screen.getByRole("combobox", { name: "When importing media" }), { target: { value: "copy" } });
+    expect(screen.getByRole("alert").textContent).toContain("could not be saved");
+    expect((screen.getByRole("combobox", { name: "When importing media" }) as HTMLSelectElement).value).toBe("reference");
+    expect(localStorage.getItem("ve.import-default.v1")).toBe("reference");
+  });
+
   it("keeps development preview experiments outside Preview and preserves their session behavior", () => {
     const props = { config, project: clipboardProject(), folder: response.folder, health, onClose: vi.fn() };
     const view = render(<Editor {...props} />);
-    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.getByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeDefined();
-    const summary = screen.getByText("Development experiments", { selector: "summary" });
-    const panel = summary.parentElement as HTMLDetailsElement;
-    expect(panel.open).toBe(false);
+    const toolsButton = screen.getByRole("button", { name: "Developer tools" });
+    expect(toolsButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toolsButton);
+    const panel = screen.getByRole("region", { name: "Developer tools" });
     expect(screen.getByRole("region", { name: "Preview" }).contains(panel)).toBe(false);
-    fireEvent.click(summary);
+    expect(screen.getByRole("tab", { name: "Experiments" }).getAttribute("aria-selected")).toBe("true");
     const finalFrame = screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement;
     const conservative = screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement;
     const segments = screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement;
+    const warmPlayback = screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement;
     expect(finalFrame.checked).toBe(false);
     expect(conservative.checked).toBe(false);
     expect(segments.checked).toBe(false);
+    expect(warmPlayback.checked).toBe(false);
+    expect(warmPlayback.disabled).toBe(true);
     expect((screen.getByLabelText("Preview timing trace") as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText("Preview timing trace"));
     fireEvent.click(finalFrame);
@@ -145,9 +333,13 @@ describe("shared modal input policy", () => {
     expect(preview.getAttribute("data-end-frame")).toBe("true");
     expect(preview.getAttribute("data-segments")).toBe("true");
     expect(preview.getAttribute("data-timings")).toBe("true");
-    fireEvent.click(summary);
-    expect(panel.open).toBe(false);
-    fireEvent.click(summary);
+    fireEvent.click(screen.getByRole("tab", { name: "Console" }));
+    expect(screen.getByRole("tabpanel", { name: "Console" }).textContent).toContain("Local preview diagnostics");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Console" }), { key: "ArrowLeft" });
+    expect(screen.getByRole("tab", { name: "Experiments" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Close developer tools" }));
+    expect(toolsButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toolsButton);
     expect(finalFrame.checked).toBe(true);
     expect(segments.checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
@@ -159,8 +351,7 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(preview.getAttribute("data-timings")).toBe("true");
     expect(preview.getAttribute("data-end-frame")).toBe("true");
     expect(preview.getAttribute("data-segments")).toBe("true");
@@ -168,20 +359,29 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    fireEvent.click(screen.getByText("Development experiments", { selector: "summary" }));
+    expect(screen.getByRole("tab", { name: "Experiments" })).toBeDefined();
     expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText("Experimental final-frame preparation"));
-    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    expect((screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement).disabled).toBe(false);
     fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
     expect(preview.getAttribute("data-conservative-end-frame")).toBe("true");
+    expect(preview.getAttribute("data-segments")).toBe("true");
     expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText("Experimental playback-source preparation"));
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    expect(preview.getAttribute("data-segments")).toBe("false");
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText("Experimental short-segment preview"));
+    expect(preview.getAttribute("data-segments")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.queryByText("Development experiments", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(preview.getAttribute("data-conservative-end-frame")).toBe("true");
     view.unmount();
     render(<Editor {...props} />);
@@ -189,11 +389,28 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    fireEvent.click(screen.getByText("Development experiments", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
     expect((screen.getByLabelText("Experimental final-frame preparation") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText("Conservative final-frame candidate") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText("Preview timing trace") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText("Experimental short-segment preview") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText("Experimental playback-source preparation") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("keeps follow-ups available without exposing experiments or the console in release builds", () => {
+    vi.stubEnv("DEV", false);
+    try {
+      render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Help" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+      fireEvent.click(screen.getByRole("button", { name: "Close help" }));
+      fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+      expect(screen.getByRole("tab", { name: "Follow-ups" })).toBeDefined();
+      expect(screen.getByRole("button", { name: "Load local follow-ups" })).toBeDefined();
+      expect(screen.queryByRole("tab", { name: "Experiments" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Console" })).toBeNull();
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("creates editable text tracks, saves typography only on Apply, and restores exact text through Undo/Redo", async () => {
@@ -699,7 +916,7 @@ describe("shared modal input policy", () => {
       followUpId, occurrences: [{ occurrenceId, seenAt: "2026-11-03T11:00:00.000Z", appVersion: "0.1.0", diagnosticId }],
     }], capacityReached: false } });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(api.getUnknownEditErrors).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
     await screen.findByText("This edit could not be applied");
@@ -707,12 +924,13 @@ describe("shared modal input policy", () => {
       code: "NEW_ENGINE_CASE", stage: "submit", outcome: "not-applied", operation: "track-edit", diagnosticId,
     });
     expect(JSON.stringify(vi.mocked(api.recordUnknownEditError).mock.calls)).not.toContain("secret.mp4");
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Help" }));
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    fireEvent.click(screen.getByText("Developer diagnostics and follow-ups", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Follow-ups" }));
     fireEvent.click(screen.getByRole("button", { name: "Load local follow-ups" }));
     const task = await screen.findByText(/Pending: investigate NEW_ENGINE_CASE/);
     fireEvent.click(task);
@@ -728,7 +946,7 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
-    expect(screen.queryByText("Developer diagnostics and follow-ups", { selector: "summary" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("This edit could not be applied");
   });
 

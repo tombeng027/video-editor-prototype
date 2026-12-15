@@ -2,8 +2,9 @@ import { z } from "zod";
 import { ClipAnimationsSchema } from "./animations.js";
 import { ClipZoomsSchema } from "./zoom.js";
 import { CaptionCueSchema, hasUnsupportedCaptionControls } from "./captions.js";
+import { RegionalAnimationSchema } from "./animationLibrary.js";
 
-export const SCHEMA_VERSION = 7 as const;
+export const SCHEMA_VERSION = 8 as const;
 
 export const RationalSchema = z.object({
   num: z.number().int().positive(),
@@ -70,6 +71,7 @@ export const ClipSchema = z.object({
   transform: TransformSchema.optional(),
   crop: ClipCropSchema.optional(),
   animations: ClipAnimationsSchema.optional(),
+  regionalAnimation: RegionalAnimationSchema.optional(),
   zoomRanges: ClipZoomsSchema.optional(),
   volume: ClipVolumeSchema.optional(),
 });
@@ -174,14 +176,30 @@ function hasVersion7ZoomRanges(input: unknown): boolean {
   });
 }
 
+function hasRegionalAnimation(input: unknown): boolean {
+  if (typeof input !== "object" || input === null || !("tracks" in input) || !Array.isArray(input.tracks)) return false;
+  return input.tracks.some((track: unknown) => {
+    if (typeof track !== "object" || track === null || !("clips" in track) || !Array.isArray(track.clips)) return false;
+    return track.clips.some((clip: unknown) => typeof clip === "object" && clip !== null && "regionalAnimation" in clip);
+  });
+}
+
 /** Only saved-project loading migrates older versions; API payloads must use the current schema. */
 export function parseStoredProject(input: unknown):
   | { ok: true; project: Project; migrated: boolean }
   | { ok: false; code: "CORRUPT" | "UNSUPPORTED_PROJECT_VERSION"; message: string } {
   const version = z.object({ schemaVersion: z.number().int() }).safeParse(input);
   if (!version.success) return { ok: false, code: "CORRUPT", message: "Project schema version is missing or invalid." };
-  if (![1, 2, 3, 4, 5, 6, SCHEMA_VERSION].includes(version.data.schemaVersion)) {
+  if (![1, 2, 3, 4, 5, 6, 7, SCHEMA_VERSION].includes(version.data.schemaVersion)) {
     return { ok: false, code: "UNSUPPORTED_PROJECT_VERSION", message: `Project schema version ${version.data.schemaVersion} is not supported. Use an app that supports this project version; no files were changed.` };
+  }
+  if (version.data.schemaVersion < 8 && hasRegionalAnimation(input)) {
+    return { ok: false, code: "CORRUPT", message: "Older project versions cannot contain regional animations." };
+  }
+  if (version.data.schemaVersion === 7) {
+    const old = ProjectSchema.extend({ schemaVersion: z.literal(7) }).safeParse(input);
+    return old.success ? { ok: true, migrated: true, project: { ...old.data, schemaVersion: SCHEMA_VERSION } }
+      : { ok: false, code: "CORRUPT", message: `Invalid project fields: ${old.error.issues[0]?.message}` };
   }
   if (version.data.schemaVersion < 3 && typeof input === "object" && input !== null && "textTracks" in input) {
     return { ok: false, code: "CORRUPT", message: "Older project versions cannot contain text tracks." };

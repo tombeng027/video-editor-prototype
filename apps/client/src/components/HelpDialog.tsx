@@ -66,7 +66,7 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
               <p className="muted">{item.id}, version {item.version}; default about {item.defaultSeconds} seconds of the clip.</p>
             </article>)}
           </section>)}
-          <p>This shared built-in catalog can grow. Custom animation editing and neighboring crossfades are future features, not available controls.</p>
+          <p>The Animation creator previews region animations on a selected clip still or a sample and saves designs locally. Applying custom regional animations and neighboring crossfades are not available yet.</p>
         </>}
         {tab === "Errors & troubleshooting" && <>
           <h2>Developer tools</h2>
@@ -76,7 +76,8 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
             <span>Show developer tools</span>
             <strong aria-hidden="true">{developerTools.enabled ? "On" : "Off"}</strong>
           </button>
-          <p>For maintainers and contributors. Shows the local follow-up inbox in the editor; historical reports do not necessarily indicate a current problem. In development builds, it also shows preview experiments. Hidden by default and remembered on this browser profile.</p>
+          <p>For maintainers and contributors. Shows a Developer tools button in the editor's status bar. The bottom dock contains local follow-ups; development builds also include experiments and a preview diagnostics console. Historical reports do not necessarily indicate a current problem. Hidden by default and remembered on this browser profile.</p>
+          <p>This is the same preference as Settings &gt; Developer.</p>
           <p>Hiding preview experiments does not turn them off; their switches reset on reload and are unavailable in release builds.</p>
           <p>Hiding tools does not stop local error recording, hide normal error messages or change recovery actions. No reports are sent automatically.</p>
           {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
@@ -97,7 +98,7 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
           <p>For imports, use Check import result; if the receipt is unavailable, Load Assets for review and check which files are already present before continuing. Retry only failed or missing files.</p>
           <p>Preview problems do not mean a timeline edit failed. Refresh preview status, relink offline originals or explicitly retry playback as directed. Check job status before repeating preparation or cancellation; optimization is optional for supported originals.</p>
           <p>For export, use Check export status after a lost start response, or Retry status check after progress updates fail. A cancellation acknowledgement is not completion: wait for confirmed cleanup. Leftover files from failed cleanup are not verified exports.</p>
-          <p>To inspect local reports, enable Show developer tools above, close Help, then expand Developer diagnostics and follow-ups in the editor and choose Load local follow-ups. This is developer information, not a list of confirmed current bugs. Generic engine/FFmpeg failures still need investigation; a catalog is not proof every root cause is fixed.</p>
+          <p>To inspect local reports, enable Show developer tools above, close Help, then open Developer tools in the editor's status bar, select Follow-ups and choose Load local follow-ups. This is developer information, not a list of confirmed current bugs. Generic engine/FFmpeg failures still need investigation; a catalog is not proof every root cause is fixed.</p>
         </>}
       </section>
     </div>

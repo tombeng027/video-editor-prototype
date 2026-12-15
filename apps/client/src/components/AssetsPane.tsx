@@ -10,6 +10,7 @@ import { EditErrorNotice } from "./EditErrorNotice.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { previewProblem } from "../previewErrors.js";
 import { imageUrl, proxyUrl } from "../playback.js";
+import { useImportPreference } from "../useImportPreference.js";
 
 function AssetThumbnail({ asset, config, offline }: { asset: Asset; config: EngineConfig; offline: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -72,7 +73,9 @@ export function AssetsPane({
   enabled = true, mutationsDisabled = false, disabledReason, onPreviewJob, previewJobBusy = false,
 }: Props) {
   const bridge = getBridge();
-  const [copy, setCopy] = useState(false);
+  const importPreference = useImportPreference();
+  const [copy, setCopy] = useState(() => importPreference.mode === "copy");
+  useEffect(() => setCopy(importPreference.mode === "copy"), [importPreference.mode]);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [operationPhase, setOperationPhase] = useState<"idle" | "pending" | "unknown" | "checking" | "refreshing" | "reconciled">("idle");
@@ -408,6 +411,7 @@ export function AssetsPane({
         }} />
         Copy files into the project
       </label>
+      {importPreference.error && <p role="alert" className="error">{importPreference.error}</p>}
       {picking && <p role="status">Choosing media... Leaving this editor discards the selection; no import has started.</p>}
       {busy && <p role="status">Importing media... Leaving this editor does not cancel an import already sent to the engine.</p>}
       {!busy && ["pending", "unknown", "checking"].includes(operationPhase) && (

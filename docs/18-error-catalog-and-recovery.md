@@ -47,8 +47,8 @@ surface recording/read/write failures; a logging failure must never unlock an ed
 ### Developer visibility (implemented locally)
 
 The inbox is hidden by default. In Help > Errors & troubleshooting, enable
-Show developer tools, close Help, expand Developer diagnostics and follow-ups
-and choose Load local follow-ups. This is information for maintainers and
+Show developer tools, close Help, open Developer tools in the status bar,
+select Follow-ups and choose Load local follow-ups. This is information for maintainers and
 contributors: historical reports are not proof of a current defect, and regular
 users do not need to resolve them.
 
@@ -402,7 +402,8 @@ show the same failure without recording a duplicate task. Re-rendering a notice
 does not repeatedly record it; explicit new failures may add occurrences.
 Recording failure is visible and never starts playback, preparation or an edit.
 
-Notices/status now sit below the preview canvas in the scrollable pane so verbose
+Notices sit in the scrollable preview viewport before the frame, while source
+status and a **View preview problem** control remain outside it. Verbose
 guidance cannot cover playback images or overlap the retry controls. Playback
 retry remains explicit, originals still play while optional optimization runs,
 and completed proxies still switch in only after pausing.
@@ -448,8 +449,8 @@ unresolved records are removed or marked verified by adding this coverage.
   accept only validated code/context and optional diagnostic UUID. Arbitrary strings
   in malformed code fields become `UNRECOGNIZED_CODE` on the client; private fields
   are rejected by the server, not stored. Do not put user data in error codes.
-- **Developer diagnostics and follow-ups** is a collapsed editor section,
-  visible only after enabling Show developer tools in Help. Load local follow-ups
+- **Follow-ups** is a tab in the editor's bottom developer dock, available
+  after enabling Show developer tools in Help. Load local follow-ups
   to view pending tasks and select/copy sanitized JSON reports.
   This creates no remote issues or uploads.
 - Resolution workflow: investigate a pending report, add its precise catalog match,

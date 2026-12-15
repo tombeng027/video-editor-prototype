@@ -16,38 +16,42 @@ changing selection, or intentionally pausing/resuming playback.
 - **Current features**: available features, limitations/experimental behavior,
   and planned features explicitly labelled as unavailable.
 - **Animation catalog**: live shared entrance/exit presets, descriptions, stable
-  IDs/versions, defaults, duration/split rules and explicit future-editor limits.
+  IDs/versions, defaults, duration/split rules and the preview-only creator limits.
 - **Errors & troubleshooting**: searchable live edit/save, import, preview and export catalog, including
   outcome/stage/operation applicability and safe next actions. Unknown-error
   fallback explains uncertainty, file-only failures, preview availability and
   failed renders. Generic unexpected failures remain uncatalogued investigation
   tasks. Show developer tools is an off-by-default local visibility preference
-  for maintainers/contributors. Development task reports stay in their separate
-  editor disclosure and are not a list of confirmed current bugs. Development
-  builds also show the preview experiments panel when tools are enabled.
+  for maintainers/contributors. Development task reports are in the editor's
+  bottom developer dock and are not a list of confirmed current bugs. Development
+  builds also expose the preview experiments and diagnostics console there. The
+  same visibility switch is also available in Settings > Developer.
 - **Report a problem**: a local-only manual report form and saved-report list.
   Works without the engine or developer tools; no automatic submission.
 
 ## Developer-tools visibility and report sharing
 
 1. Open Help from Projects or the editor, then Errors & troubleshooting.
-2. Enable Show developer tools and close Help. In an open project, expand
-   Developer diagnostics and follow-ups and choose Load local follow-ups.
+   Alternatively, open Settings > Developer for the same preference.
+2. Enable Show developer tools and close Help. In an open project, open
+   Developer tools in the status bar, select Follow-ups and choose Load local follow-ups.
    The labeled switch shows On/Off text and a moving thumb; it is reachable with
    Tab and can be toggled with Space or Enter.
 3. Select/copy the sanitized JSON task report. Review the content, add safe
    reproduction steps and expected/actual behavior, then manually paste it into
    [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues).
    Nothing is sent automatically; do not attach private media or raw logs by default.
-4. Disable Show developer tools to hide the inbox and development experiments
-   panel again. Hiding does not disable active preview experiments; they reset
+4. Close the dock or disable Show developer tools to hide the tools.
+   Hiding does not disable active preview experiments; they reset
    on reload and are unavailable in release builds. The preference is local
    to this browser profile, not a saved-project property. Storage failures are
    shown explicitly rather than claiming the preference was saved.
 
-Development experiments also contains an opt-in Preview timing trace for the
-latest per-player seek-event, readiness-wait and play-promise durations in
-Preview. Phases can overlap; they are not decode-only or end-to-end latency.
+The Experiments tab contains an opt-in Preview timing trace; the Console tab
+shows the latest per-player seek-event, readiness-wait and play-promise
+durations, boundary history and segment diagnostics without covering Preview.
+There is no Network tab or detached window in this initial dock. Phases can
+overlap; they are not decode-only or end-to-end latency.
 Values are local in-memory numbers/outcomes, not saved reports or uploaded
 logs. Hiding developer tools leaves tracing active; disable it to clear values.
 Tracing resets off on reload and is unavailable in releases.

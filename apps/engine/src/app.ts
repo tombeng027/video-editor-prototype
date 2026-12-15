@@ -15,8 +15,10 @@ import { RecentProjects } from "./recent.js";
 import { ProjectSession } from "./session.js";
 import { reportDiagnostic } from "./diagnostics.js";
 import { registerUnknownErrorRoutes } from "./unknownErrors.js";
+import { registerAnimationLibraryRoutes } from "./animationLibrary.js";
 import { SegmentRoutes } from "./segmentRoutes.js";
 import type { SegmentRunner } from "./segmentPreview.js";
+import { registerComplementarySample } from "./complementarySample.js";
 
 function tokensMatch(expected: string, provided: unknown): boolean {
   if (typeof provided !== "string") return false;
@@ -30,7 +32,7 @@ const apiError = (code: string, message: string): ApiError => ({ error: { code, 
 export async function buildApp(
   config: EngineConfig,
   probes: Probes = defaultProbes,
-  overrides: { proxyRunner?: ProxyRunner; probe?: ProbeFn; exportRunner?: ExportRunner; probeDuration?: DurationProbe; exportFileRemover?: ExportFileRemover; offlineAssetsFinder?: typeof findOfflineAssets; segmentRunner?: SegmentRunner; enableSegmentPreview?: boolean } = {},
+  overrides: { proxyRunner?: ProxyRunner; probe?: ProbeFn; exportRunner?: ExportRunner; probeDuration?: DurationProbe; exportFileRemover?: ExportFileRemover; offlineAssetsFinder?: typeof findOfflineAssets; segmentRunner?: SegmentRunner; enableSegmentPreview?: boolean; enableComplementarySample?: boolean } = {},
 ): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.setErrorHandler((error, request, reply) => {
@@ -83,6 +85,7 @@ export async function buildApp(
 
   const recent = new RecentProjects(path.join(config.dataDir, "recent.json"));
   registerUnknownErrorRoutes(app, config.dataDir, config.version);
+  registerAnimationLibraryRoutes(app, config.dataDir);
   const session = new ProjectSession(recent);
   const segments = (overrides.enableSegmentPreview ?? process.env.VE_EXPERIMENTAL_SEGMENTS === "1")
     ? new SegmentRoutes(session, config.ffmpegPath, overrides.segmentRunner) : null;
@@ -105,6 +108,9 @@ export async function buildApp(
   }, config.projectsDir);
   registerMediaRoutes(app, session, importer, proxies);
   segments?.register(app);
+  if (overrides.enableComplementarySample ?? process.env.VE_EXPERIMENTAL_COMPLEMENTARY === "1") {
+    registerComplementarySample(app, config.ffmpegPath);
+  }
   registerExportRoutes(app, session, exporter, overrides.offlineAssetsFinder);
   app.addHook("onClose", async () => {
     proxies.reset();

@@ -4,6 +4,9 @@ import type { PlayheadClock } from "../clock.js";
 import { useClockTick } from "../useClock.js";
 import { RichTextEditor, type RichTextHandle } from "./RichTextEditor.js";
 
+const isPreviewViewControl = (target: EventTarget | null) =>
+  target instanceof Element && Boolean(target.closest("[data-preview-view-control]"));
+
 export type TextCanvasControls = {
   selectedClipId: string | null; disabled?: boolean;
   onSelect: (id: string) => void; onCommit: (clip: TextClip) => void;
@@ -62,7 +65,7 @@ export function PreviewText({ project, clock, controls }: { project: Project; cl
   useEffect(() => {
     if (!editingId) return;
     const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !inlineBox.current?.contains(event.target)) {
+      if (event.target instanceof Node && !inlineBox.current?.contains(event.target) && !isPreviewViewControl(event.target)) {
         if (!finishEditing()) { event.preventDefault(); event.stopPropagation(); }
       }
     };
@@ -159,7 +162,7 @@ export function PreviewText({ project, clock, controls }: { project: Project; cl
               </span>
             </span>}
             {active && <div className="text-canvas-input" style={effectStyle} onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) finishEditing();
+              if (!event.currentTarget.contains(event.relatedTarget) && !isPreviewViewControl(event.relatedTarget)) finishEditing();
             }}>
               <RichTextEditor ref={editor} clip={active.value} label="Edit text on canvas" autoFocus
                 invalid={Boolean(editError)} describedBy={editError ? "text-canvas-error" : undefined}

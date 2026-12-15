@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClipAnimations, Command, Project } from "@ve/schema";
-import { ProjectSchema } from "@ve/schema";
+import { parseStoredProject, ProjectSchema, regionalAnimationFromDesign, RegionalAnimationSchema } from "@ve/schema";
 import { applyCommands, clipDuration, validateProject } from "./reducer.js";
 import { createEmptyProject } from "./project.js";
 import { buildRenderPlan } from "./renderPlan.js";
@@ -112,5 +112,56 @@ describe("clip animation commands", () => {
     const tiny = apply(saved, [{ type: "SplitClip", clipId: "c", newClipId: "right", frame: 5 }]);
     expect(tiny.project.tracks[0]!.clips[0]!.animations?.entrance).toMatchObject({ durationPercent: 100 });
     expect(apply(tiny.project, tiny.inverse).project).toEqual(saved);
+  });
+  it("snapshots regional designs, replaces modes atomically and preserves them through split and undo", () => {
+    const design = { id: "00000000-0000-4000-8000-000000000001", name: "Two", layout: "vertical" as const,
+      regions: [{ entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 },
+        exit: { id: "exit.fade" as const, version: 1 as const, durationFrames: 15 } }, {}] };
+    const regional = regionalAnimationFromDesign(design, 20, 25);
+    const regular = apply(fixture(), [{ type: "SetClipAnimations", clipId: "c", animations }]).project;
+    const applied = apply(regular, [{ type: "SetClipAnimations", clipId: "c", regionalAnimation: regional }]);
+    design.name = "Changed"; design.regions[0]!.entrance!.durationFrames = 20;
+    expect(applied.project.tracks[0]!.clips[0]!.regionalAnimation).toEqual(regional);
+    expect(apply(applied.project, applied.inverse).project).toEqual(regular);
+    expect(validateProject(ProjectSchema.parse(JSON.parse(JSON.stringify(applied.project))))).toBeNull();
+    const split = apply(applied.project, [{ type: "SplitClip", clipId: "c", frame: 20, newClipId: "right" }]);
+    expect(split.project.tracks[0]!.clips[0]!.regionalAnimation?.regions).toEqual([
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 60 } }, {},
+    ]);
+    expect(split.project.tracks[0]!.clips[1]!.regionalAnimation?.regions).toEqual([
+      { exit: { id: "exit.fade", version: 1, durationPercent: 37.5 } }, {},
+    ]);
+    expect(apply(split.project, split.inverse).project).toEqual(applied.project);
+    for (const command of [
+      { type: "TrimClip", clipId: "c", sourceOut: 30 },
+    ] satisfies Command[]) {
+      const changed = apply(applied.project, [command]);
+      expect(changed.project.tracks[0]!.clips[0]!.regionalAnimation).toEqual(regional);
+      expect(apply(changed.project, changed.inverse).project).toEqual(applied.project);
+    }
+    const locked = { ...applied.project, tracks: applied.project.tracks.map((track) => ({ ...track, locked: true })) };
+    expect(applyCommands(locked, [{ type: "SetClipAnimations", clipId: "c" }]))
+      .toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
+    const video = { ...applied.project, assets: applied.project.assets.map((item) =>
+      ({ ...item, kind: "video" as const, fps: applied.project.settings.fps })) };
+    const sped = apply(video, [{ type: "SetClipSpeed", clipId: "c", speed: 2 }]);
+    expect(sped.project.tracks[0]!.clips[0]!.regionalAnimation).toEqual(regional);
+    expect(apply(sped.project, sped.inverse).project).toEqual(video);
+    const layers = buildRenderPlan(applied.project).segments[0];
+    expect(layers?.kind === "clip" && layers.layers[0]).toMatchObject({ regionalAnimation: regional, clipDurationFrames: 60, clipOffsetFrames: 0 });
+    expect(RegionalAnimationSchema.safeParse({ ...regional, regions: [regional.regions[0]] }).success).toBe(false);
+    expect(RegionalAnimationSchema.safeParse({ ...regional, regions: [regional.regions[0],
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 30 } }] }).success).toBe(false);
+    expect(applyCommands(applied.project, [{ type: "SetClipAnimations", clipId: "c", animations, regionalAnimation: regional }]))
+      .toMatchObject({ ok: false, error: { code: "INVALID_ANIMATION" } });
+  });
+  it("migrates version 7 without mutating it and rejects regional data in older formats", () => {
+    const old = { ...fixture(), schemaVersion: 7 };
+    const before = JSON.stringify(old);
+    expect(parseStoredProject(old)).toMatchObject({ ok: true, migrated: true, project: { schemaVersion: 8 } });
+    expect(JSON.stringify(old)).toBe(before);
+    const invalid = { ...old, tracks: old.tracks.map((track) => ({ ...track,
+      clips: track.clips.map((clip) => ({ ...clip, regionalAnimation: { version: 1, name: "Test", layout: "whole", regions: [{}] } })) })) };
+    expect(parseStoredProject(invalid)).toMatchObject({ ok: false, code: "CORRUPT" });
   });
 });

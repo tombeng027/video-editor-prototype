@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_EXPORT_SETTINGS, resolveExportSettings } from "@ve/schema";
+import { DEFAULT_EXPORT_SETTINGS, resolveExportSettings, SCHEMA_VERSION } from "@ve/schema";
 import { cancelExport, closeProject, createProject, diagnosticMessage, getCommandOperation, getDefaultFolder, getExport, getImportOperation, getMediaStatus, getProject, getProjectOperation, getProxyStates, importFiles, listRecent, openProject, RECOVERY_TIMEOUT_MS, sendCommands, startExport } from "./projectApi.js";
 import { FPS_PRESETS, projectFolderFor, validateNewProject } from "./presets.js";
 import { updatePreviewJob } from "./projectApi.js";
@@ -256,7 +256,7 @@ describe("projectApi", () => {
 
   it("retains project-operation warnings and distinguishes an empty recent list from failure", async () => {
     const project = {
-      schemaVersion: 7, id: "p", name: "Demo", settings: { fps: { num: 30, den: 1 }, width: 640, height: 360, fpsFromFirstImport: false },
+      schemaVersion: SCHEMA_VERSION, id: "p", name: "Demo", settings: { fps: { num: 30, den: 1 }, width: 640, height: 360, fpsFromFirstImport: false },
       assets: [], tracks: [], captionCues: [], textTracks: [], createdAt: "", updatedAt: "",
     };
     const warnings = [{ code: "RECENT_UPDATE_FAILED", message: "Open succeeded; index update failed." }];

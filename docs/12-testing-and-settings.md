@@ -24,13 +24,15 @@ Modal tests explicitly shim jsdom's missing native dialog methods; they verify R
 
 ## App settings
 
-The following table describes target settings. There is **no Settings dialog** yet. Current configuration uses engine environment variables, project creation/import controls, and localStorage for layout. Autosave currently runs after every successful command batch, not on a debounce.
+Settings is available from Projects and the editor. Media saves the default import mode locally, initially Reference; changing it updates the Assets choice for future imports, while the Assets checkbox can override it without changing the default. In-flight imports retain the mode selected when started. Timeline saves whether Follow playhead starts on when a project opens (on by default); the timeline button changes only the current session. Changing the default does not alter an already-open timeline. Developer shares the existing Show developer tools preference with Help. Settings report storage failures and do not claim failed writes succeeded. Development and production profiles remain separate; these preferences do not change project data.
+
+The following table includes planned settings as well as current behavior. Other configuration uses engine environment variables, project creation/import controls, and localStorage for layout. Autosave currently runs after every successful command batch, not on a debounce.
 
 | Setting | Default |
 |---------|---------|
 | Ollama base URL | `http://127.0.0.1:11434` |
 | Ollama model | `qwen3:8b` (fallback `llama3.1:8b`) |
-| Default import mode | Reference (option: copy into project) |
+| Default import mode | Reference (Settings > Media; Assets can override) |
 | FFmpeg / ffprobe path | Current: system PATH or environment overrides; bundling is deferred |
 | Proxy resolution | 540p |
 | Autosave | Current: every committed batch; gesture coalescing/save strategy planned for M3 |
@@ -43,7 +45,7 @@ The following table describes target settings. There is **no Settings dialog** y
 - **Engine K26 slice (local):** unexpected route errors now return `ENGINE_UNEXPECTED_ERROR` with a server-generated diagnostic UUID matching one JSON stderr record and an engine-owned JSONL record. Project preparation/operation failures, unexpected per-file import failures, generic export failures and export cleanup failures use the same reporting helper; import/export UI status carries the ID while structured records omit raw error text and sensitive paths. Records contain time, code, registered route/method and at most three allowlisted error-class/I/O-code causes; they omit arbitrary messages/stacks, paths, bodies, headers, query/parameter values and caller request IDs. Project, import, command and export status consumers retain validated IDs in visible error text. This is limited diagnostic metadata, not a full trace or proof all existing logs are redacted.
 - **Engine log policy:** under `<ENGINE_DATA_DIR>\diagnostics` (default `%USERPROFILE%\.video-editor-prototype\diagnostics`), files are limited to 1 MiB each and three files per engine run. Startup cleanup removes inactive runs older than 14 days and prunes the oldest inactive runs toward a 10 MiB soft aggregate budget. The current run and runs whose process may still be alive are preserved; uncertain process state is treated as active. If protected logs keep usage above budget, the engine warns on stderr and continues. This engine sink is separate from the launcher's per-session stdout/stderr capture and does not replace it.
 - **Health presentation:** unavailable and unknown component detail/recovery hints display inline; healthy component details remain available as tooltips.
-- **Not yet implemented:** vision-service logs, in-app storage banners, periodic monitoring, settings controls and status-area links to logs.
+- **Not yet implemented:** vision-service logs, in-app storage banners, periodic monitoring, log settings controls and status-area links to logs.
 - **Capture boundary:** Electron's engine inherits stderr, captured by Windows quick-start in the session's desktop error log. Manual starts also persist structured engine diagnostics under the engine data directory; other stdout/stderr output still writes to the terminal unless redirected. No telemetry or complete crash-proof persistence is claimed. Expected-domain failure coverage and redaction/capture checks for legacy logs remain open; see the K26 acceptance gate in the [run guide](./13-run-and-manual-testing.md#remaining-k24k26-acceptance-gate).
 - **Next diagnostics gate:** K29's partial-result semantics, post-cleanup accounting, atomic metadata and retry behavior now have focused local failure-injection/CLI coverage. K21's nonblocking in-app warnings and recovery controls remain a separate future integration. Broader engine/vision logging remains a separate integration step; the launcher policy does not cover manually launched services.
 

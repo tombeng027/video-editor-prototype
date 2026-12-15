@@ -38,6 +38,7 @@ export function Modal({ label, dismissible, onClose, children }: Props) {
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();
+        event.stopPropagation();
         if (dismissible) onClose();
       }}
       onKeyDown={(event) => {

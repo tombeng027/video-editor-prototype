@@ -109,6 +109,20 @@ describe("single-clip clipboard", () => {
     expect(apply(pasted, again.commands).tracks[0]!.clips).toHaveLength(3);
   });
 
+  it("copies a regional-animation snapshot independently of subsequent clip edits", () => {
+    const project = fixture();
+    const originalClip = project.tracks[0]!.clips[0]!;
+    delete originalClip.animations;
+    originalClip.regionalAnimation = { version: 1, name: "Original", layout: "vertical",
+      regions: [{ entrance: { id: "entrance.fade", version: 1, durationPercent: 20 } }, {}] };
+    const copied = copy(project);
+    originalClip.regionalAnimation.name = "Changed";
+    const plan = planPasteClip(project, copied, 30, false, ids());
+    if (!plan.ok) throw new Error(plan.message);
+    const pasted = apply(project, plan.commands);
+    expect(pasted.tracks[0]!.clips[1]!.regionalAnimation?.name).toBe("Original");
+  });
+
   it.each(["video", "image", "audio"] as const)("offers a conflict without edits, then atomically pastes %s on a new compatible track", (kind) => {
     const project = fixture();
     project.assets = [{ ...asset, kind, ...(kind === "image" ? { fps: null, hasAudio: false } : {}) }];
