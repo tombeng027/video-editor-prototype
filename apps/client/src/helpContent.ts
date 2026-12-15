@@ -152,6 +152,7 @@ export const HELP_GUIDES = [
   { title: "Relink media and export", steps: [
     "Keep referenced original files available. If an asset is offline, right-click it and choose Relink, then select the matching original rather than another encode.",
     "Export produces an MP4 using original sources, saved clip speed and appearance, and unmuted independent audio rows. Proxies do not lower final export quality.",
+    "An audio-only timeline exports as an MP4 with a black picture, not a standalone audio file. If all audio tracks with clips are muted, select Unmute on one of those tracks in the timeline to enable Export.",
     "Choose MP4/H.264 output frame rate (including 60 fps), project size or aspect-preserving 720p/1080p/4K, and Smaller file/Standard/High quality. The summary shows actual even-pixel dimensions. Defaults keep the project rate/size and Standard quality.",
     "Output settings do not change saved edits. Higher fps repeats/drops frames, not motion interpolation; upscaling adds pixels, not source detail. Portrait and square projects retain their shape. Quality affects file size but is not a size guarantee.",
     "Settings freeze while export is starting, running or unconfirmed. Recovered status shows that attempt's actual output settings. After completion, form changes apply only to your next explicit export; reopening Export resets the form.",

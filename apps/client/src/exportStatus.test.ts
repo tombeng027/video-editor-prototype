@@ -26,11 +26,22 @@ describe("export status helpers", () => {
     expect(saveLabel("recovered")).toBe("Backup loaded");
   });
 
-  it("needs a non-audio clip to export", () => {
+  it("requires a clip even when there are caption cues", () => {
     expect(timelineHasClips(project())).toBe(false);
-    expect(timelineHasClips(project(track("audio", "audio", 0, "a")))).toBe(false);
+    expect(exportDisabledReason({ ...project(), captionCues: [{ id: "c", start: 0, end: 10, text: "Cue" }] }, new Set())).toMatch(/Add a clip/);
     expect(timelineHasClips(project(track("video", "video", 0, "v")))).toBe(true);
     expect(exportDisabledReason(project(), new Set())).toMatch(/Add a clip/);
+  });
+
+  it("allows online audio alone but not offline audio or only muted clips beside an empty row", () => {
+    const p = project(track("audio", "audio", 0, "a"));
+    expect(exportDisabledReason(p, new Set())).toBeNull();
+    expect(exportDisabledReason(p, new Set(["a"]))).toMatch(/offline/);
+    p.tracks[0]!.muted = true;
+    p.tracks.push({ ...track("empty", "audio", 1, "a"), clips: [] });
+    expect(exportDisabledReason(p, new Set())).toMatch(/Unmute/);
+    p.tracks.push({ ...track("video", "video", 2, "v"), muted: true });
+    expect(exportDisabledReason(p, new Set(["a"]))).toBeNull();
   });
 
   it("blocks used missing media, including audio rows, but permits unused and muted-audio assets", () => {

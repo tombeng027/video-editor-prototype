@@ -12,12 +12,17 @@ export function saveLabel(status: SaveStatus): string {
 }
 
 export function timelineHasClips(project: Project): boolean {
-  return project.tracks.some((t) => t.kind !== "audio" && t.clips.length > 0) ||
+  return project.tracks.some((t) => t.clips.length > 0 && (t.kind !== "audio" || !t.muted)) ||
     project.textTracks.some((track) => track.visible && track.clips.length > 0);
 }
 
 export function exportDisabledReason(project: Project, offline: ReadonlySet<string>): string | null {
-  if (!timelineHasClips(project)) return "Add a clip to the timeline first";
+  if (!timelineHasClips(project)) {
+    if (project.tracks.some((track) => track.kind === "audio" && track.clips.length > 0)) {
+      return "All audio tracks with clips are muted. Select Unmute on an audio track in the timeline to export.";
+    }
+    return "Add a clip to the timeline first";
+  }
   if (planAssetIds(buildRenderPlan(project)).some((id) => offline.has(id))) {
     return "Media used by the export is offline; relink or restore the files first";
   }

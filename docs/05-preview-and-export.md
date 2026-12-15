@@ -711,6 +711,11 @@ These are initial targets for a documented representative local reference-import
 
 ## Export
 
+An audio-only timeline exports to MP4 with a black video track, not a standalone
+audio file. Without visual clips or visible Text clips, the editor requires an
+unmuted audio row containing a clip. Muting every populated audio row disables
+Export with Unmute guidance. Offline media used by the render still blocks export.
+
 - **Engine-side FFmpeg** builds the output from the project timeline using original media, not proxies.
 - **Pipeline:** timeline to a render plan (segments per track, in frames converted to exact timestamps), then to an FFmpeg command or filter graph.
 - **Default:** H.264 + AAC MP4 at the project resolution and frame rate, with selectable output presets below.

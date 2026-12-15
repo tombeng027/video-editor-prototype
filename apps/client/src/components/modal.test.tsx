@@ -2335,6 +2335,30 @@ describe("export dialog input isolation", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("explains muted audio-only export and opens the MP4 dialog after confirmed Unmute", async () => {
+    const project = structuredClone(response.project);
+    project.assets = [{ id: "a", name: "Music", kind: "audio", mediaMode: "reference", sourcePath: "C:\\Music.wav",
+      contentHash: "hash", durationFrames: 2000, fps: { num: 1000, den: 1 }, width: null, height: null, hasAudio: true, proxyPath: null }];
+    project.tracks = [{ id: "t", kind: "audio", order: 0, muted: true, locked: false, clips: [
+      { id: "c", assetId: "a", timelineStart: 0, sourceIn: 0, sourceOut: 60, speed: 1, audioLinked: true },
+    ] }];
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      return { ok: true, data: { project: applied.project, inverse: applied.inverse } };
+    });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "Export" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.focus(screen.getByRole("group", { name: "Export unavailable" }));
+    expect(screen.getByRole("tooltip").textContent).toContain("Select Unmute");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Unmute audio track 1" }));
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    await user.click(button);
+    expect(screen.getByRole("dialog")).toBeDefined();
+  });
+
   it("prevents actual editor edit/play shortcuts behind export and restores them after close", async () => {
     const project = structuredClone(response.project);
     project.assets = [{ id: "a", name: "Video", kind: "video", mediaMode: "reference", sourcePath: "C:\\Video.mp4",
