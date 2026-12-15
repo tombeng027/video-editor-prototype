@@ -1019,6 +1019,13 @@ regions over a checkerboard without changing projects or saved designs. It uses 
 still, not real lower tracks or moving video. The owner tried the experiment and
 reported that it looks good, including animating one region while leaving another
 unchanged; broader desktop and compositing checks remain open.
+A separate temporary source-development preview can show one saved design on a
+clip over real tracks, without changing projects or export. It uses one-sixth of
+the clip per entrance/exit, a reduced-resolution canvas and no other playback
+experiments. Synthetic layered-video checks passed. The owner reported that
+transparency over an image background worked in the desktop app. The owner also
+confirmed the moving-video, play/pause/seek, crop or zoom, clear-preview and
+save/reopen reset checks; broader desktop checks and export support remain pending.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;

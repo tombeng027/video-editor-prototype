@@ -1,12 +1,15 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { PlayheadClock } from "../clock.js";
 import type { EngineConfig } from "../engine.js";
+import type { CreatorDesign, Project } from "@ve/schema";
 import { PreviewExperiments, type PreviewExperimentSettings } from "./Preview.js";
+import type { RegionalPreview } from "./RegionalClipPreview.js";
+import { RegionalPreviewControls } from "./RegionalPreviewControls.js";
 import { UnknownErrorInbox } from "./UnknownErrorInbox.js";
 
 type Tab = "experiments" | "console" | "followups";
 
-export function DeveloperTools({ open, onClose, config, clock, folder, experiments, onTarget,
+export function DeveloperTools({ open, onClose, config, clock, folder, experiments, onTarget, project, selectedClipId, regionalPreview, onRegionalPreview, onClearRegionalPreview,
   onEndFrameChange, onConservativeEndFrameChange, onSegmentsChange, onTimingsChange, onWarmPlaybackChange }: {
   open: boolean;
   onClose: () => void;
@@ -14,6 +17,11 @@ export function DeveloperTools({ open, onClose, config, clock, folder, experimen
   clock: PlayheadClock;
   folder: string;
   experiments: PreviewExperimentSettings;
+  project: Project;
+  selectedClipId: string | null;
+  regionalPreview: RegionalPreview | null;
+  onRegionalPreview: (clipId: string, design: CreatorDesign) => void;
+  onClearRegionalPreview: () => void;
   onTarget: (target: HTMLDivElement | null) => void;
   onEndFrameChange: (enabled: boolean) => void;
   onConservativeEndFrameChange: (enabled: boolean) => void;
@@ -50,9 +58,11 @@ export function DeveloperTools({ open, onClose, config, clock, folder, experimen
     </header>
     {import.meta.env.DEV && <>
       <div role="tabpanel" id="developer-panel-experiments" aria-labelledby="developer-tab-experiments" hidden={tab !== "experiments"}>
-        <PreviewExperiments clock={clock} folder={folder} experiments={experiments}
+        <PreviewExperiments clock={clock} folder={folder} experiments={experiments} regionalActive={Boolean(regionalPreview)}
           onEndFrameChange={onEndFrameChange} onConservativeEndFrameChange={onConservativeEndFrameChange}
           onSegmentsChange={onSegmentsChange} onTimingsChange={onTimingsChange} onWarmPlaybackChange={onWarmPlaybackChange} />
+        <RegionalPreviewControls config={config} project={project} clock={clock} selectedClipId={selectedClipId}
+          preview={regionalPreview} onPreview={onRegionalPreview} onClear={onClearRegionalPreview} />
       </div>
       <div role="tabpanel" id="developer-panel-console" aria-labelledby="developer-tab-console" hidden={tab !== "console"}>
         <p>Local preview diagnostics. Enable Preview timing trace in Experiments for timing events.</p>

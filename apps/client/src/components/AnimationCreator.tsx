@@ -2,24 +2,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ANIMATION_CATALOG, animatedTransform, ClipAnimationsSchema, CREATOR_EFFECT_FRAMES, type ClipAnimations, type CreatorDesign, type CreatorLayout } from "@ve/schema";
 import { clipDuration, formatTimecode } from "@ve/timeline-core";
 import type { EngineConfig } from "../engine.js";
+import { CREATOR_LAYOUTS, type CreatorRegion } from "../creatorLayout.js";
 import { Modal } from "./Modal.js";
 import { CreatorClipSnapshot, type CreatorClipSelection } from "./CreatorClipSnapshot.js";
 import { AnimationLibraryPanel } from "./AnimationLibrary.js";
 
-type Region = { x: number; y: number; width: number; height: number };
-const LAYOUTS: Record<CreatorLayout, Region[]> = {
-  whole: [{ x: 0, y: 0, width: 1, height: 1 }],
-  vertical: [{ x: 0, y: 0, width: 0.5, height: 1 }, { x: 0.5, y: 0, width: 0.5, height: 1 }],
-  horizontal: [{ x: 0, y: 0, width: 1, height: 0.5 }, { x: 0, y: 0.5, width: 1, height: 0.5 }],
-  quarters: [
-    { x: 0, y: 0, width: 0.5, height: 0.5 }, { x: 0.5, y: 0, width: 0.5, height: 0.5 },
-    { x: 0, y: 0.5, width: 0.5, height: 0.5 }, { x: 0.5, y: 0.5, width: 0.5, height: 0.5 },
-  ],
-};
 const FPS = 30;
 const FRAMES = 90;
 
-function SamplePicture({ region }: { region: Region }) {
+function SamplePicture({ region }: { region: CreatorRegion }) {
   return <svg viewBox={`${region.x * 400} ${region.y * 225} ${region.width * 400} ${region.height * 225}`}
     preserveAspectRatio="none" aria-hidden="true">
     <rect width="400" height="225" fill="#a5d7ed" />
@@ -31,7 +22,7 @@ function SamplePicture({ region }: { region: Region }) {
   </svg>;
 }
 
-function ClipRegion({ snapshot, region, onError }: { snapshot: HTMLCanvasElement; region: Region; onError: (message: string) => void }) {
+function ClipRegion({ snapshot, region, onError }: { snapshot: HTMLCanvasElement; region: CreatorRegion; onError: (message: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const left = Math.round(region.x * snapshot.width), top = Math.round(region.y * snapshot.height);
   const width = Math.round((region.x + region.width) * snapshot.width) - left;
@@ -74,7 +65,7 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [pendingLayout, setPendingLayout] = useState<CreatorLayout | null>(null);
-  const regions = LAYOUTS[layout];
+  const regions = CREATOR_LAYOUTS[layout];
   const showLoadError = useCallback((message: string) => { setPlaying(false); setSnapshot(null); setLoadError(message); }, []);
   const showSnapshot = useCallback((canvas: HTMLCanvasElement) => { setLoadError(null); setSnapshot(canvas); }, []);
   const retryClip = (useOriginal: boolean) => {
@@ -108,7 +99,7 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
   const applyLayout = (value: CreatorLayout) => {
     setLayout(value);
     setSelected(0);
-    setAnimations(LAYOUTS[value].map(() => ({})));
+    setAnimations(CREATOR_LAYOUTS[value].map(() => ({})));
     setError(null);
     setPendingLayout(null);
     setPlaying(false);

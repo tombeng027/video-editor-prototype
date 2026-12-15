@@ -44,9 +44,9 @@ vi.mock("../useProxyStatus.js", () => ({
 vi.mock("./Preview.js", async (importOriginal) => {
   const { PreviewExperiments } = await importOriginal<typeof import("./Preview.js")>();
   const { PreviewText } = await import("./PreviewText.js");
-  return { PreviewExperiments, Preview: ({ project, clock, textControls, experiments }: ComponentProps<typeof import("./Preview.js").Preview>) =>
+  return { PreviewExperiments, Preview: ({ project, clock, textControls, experiments, regionalPreview }: ComponentProps<typeof import("./Preview.js").Preview>) =>
     <div data-end-frame={experiments.endFrame} data-conservative-end-frame={experiments.conservativeEndFrame}
-      data-segments={experiments.segments} data-timings={experiments.timings}>
+      data-segments={experiments.segments} data-timings={experiments.timings} data-regional-design={regionalPreview?.design.name ?? ""}>
       Preview fixture<PreviewText project={project} clock={clock} controls={textControls} />
     </div> };
 });
@@ -150,6 +150,50 @@ describe("shared modal input policy", () => {
     expect(within(screen.getByRole("dialog", { name: "Animation creator" }))
       .getByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeDefined();
     expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("previews a saved regional design temporarily without editing the project", async () => {
+    const project = clipboardProject();
+    const before = structuredClone(project);
+    vi.mocked(api.getAnimationLibrary).mockResolvedValue({ ok: true, data: { version: 1, revision: 1, lastOperationId: null,
+      designs: [{ id: "00000000-0000-4000-8000-000000000001", name: "Two parts", layout: "vertical",
+        regions: [{ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } }, {}] }] } });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Experimental final-frame preparation" }));
+    const controls = screen.getByRole("region", { name: "Regional animation experiment" });
+    fireEvent.click(within(controls).getByRole("button", { name: "Load saved designs" }));
+    await waitFor(() => expect(within(controls).getByRole("option", { name: "Two parts" })).toBeDefined());
+    fireEvent.change(within(controls).getByRole("combobox", { name: "Design for regional preview" }), { target: {
+      value: "00000000-0000-4000-8000-000000000001",
+    } });
+    fireEvent.click(within(controls).getByRole("button", { name: "Preview on selected clip" }));
+    expect(screen.getByText(/Temporary regional preview: Two parts/).textContent).toContain("project and export are unchanged");
+    const playbackExperiment = screen.getByRole("checkbox", { name: "Experimental final-frame preparation" });
+    expect(playbackExperiment).toHaveProperty("disabled", true);
+    expect(playbackExperiment).toHaveProperty("checked", false);
+    expect(view.container.querySelector('[data-regional-design="Two parts"]')).not.toBeNull();
+    expect(project).toEqual(before);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(view.container.querySelector('[data-regional-design="Two parts"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear regional preview" }));
+    expect(view.container.querySelector('[data-regional-design=""]')).not.toBeNull();
+    view.unmount();
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.queryByText(/Temporary regional preview:/)).toBeNull();
   });
 
   it("opens settings from both screens and applies the saved import default without preventing an override", async () => {

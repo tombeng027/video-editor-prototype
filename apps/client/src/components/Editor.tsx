@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type CommandsResponse, type Project, type ProjectResponse, type TextClip, type Transform } from "@ve/schema";
 import { PlayheadClock } from "../clock.js";
-import { findClip, formatTimecode } from "@ve/timeline-core";
+import { clipDuration, findClip, formatTimecode } from "@ve/timeline-core";
 import { CommandHistory, type HistoryAction } from "../commandHistory.js";
 import type { EngineConfig } from "../engine.js";
 import { diagnosticMessage, getCommandOperation, getMediaStatus, getProject, recordUnknownEditError, sendCommands, updatePreviewJob } from "../projectApi.js";
@@ -30,6 +30,7 @@ import { HelpDialog } from "./HelpDialog.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { AnimationCreator } from "./AnimationCreator.js";
 import type { CreatorClipSelection } from "./CreatorClipSnapshot.js";
+import type { RegionalPreview } from "./RegionalClipPreview.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { previewProblem, type PreviewProblem } from "../previewErrors.js";
 import { type CropMode } from "../cropEdit.js";
@@ -122,6 +123,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [warmPlayback, setWarmPlayback] = useState(false);
   const previewExperiments = { endFrame: experimentalEndFrame, conservativeEndFrame, segments: experimentalSegments, timings: previewTimings, warmPlayback };
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [regionalPreview, setRegionalPreview] = useState<RegionalPreview | null>(null);
   const [selectedZoomRangeId, setSelectedZoomRangeId] = useState<string | null>(null);
   const [focusEditRangeId, setFocusEditRangeId] = useState<string | null>(null);
   const [copiedClip, setCopiedClip] = useState<CopiedClip | null>(null);
@@ -134,6 +136,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     setCopiedText(null);
     setTextDraft(null);
     setPasteConflict(null);
+    setRegionalPreview(null);
   }, [config.url, config.token, folder, initialProject.id]);
   const [appearanceDraft, setAppearanceDraft] = useState<{ clipId: string; transform: Transform } | null>(null);
   // True while a canvas drag owns the appearance draft, so Properties can mirror it live.
@@ -163,6 +166,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     } : track),
   }, [appearanceDraft, zoomDraft, cropDraft, textDraft, project]);
   const selectedText = findTextClip(project, selectedClipId);
+  const regionalClip = regionalPreview ? findClip(project, regionalPreview.clipId) : undefined;
+  const regionalAsset = regionalClip && project.assets.find((asset) => asset.id === regionalClip.clip.assetId);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const selectClip = useCallback((clipId: string | null) => {
     setSelectedClipId(clipId);
@@ -894,7 +899,16 @@ export function Editor({ config, project: initialProject, folder, health, warnin
               </select>
               <span>{project.settings.width} x {project.settings.height}</span>
             </label>
-            <Preview config={config} project={previewProject} folder={folder} clock={clock} experiments={previewExperiments} diagnosticsTarget={diagnosticsTarget} proxyStates={proxyStates} offline={offline}
+            {regionalPreview && <div role="status">
+              Temporary regional preview: {regionalPreview.design.name}
+              {regionalAsset ? ` on ${regionalAsset.name}` : " (clip no longer exists)"}.
+              The project and export are unchanged.
+              {regionalClip && Math.round(clipDuration(regionalClip.clip) / 6) < 2 &&
+                " The clip is too short to show one-sixth animations."}
+              <button type="button" onClick={() => setRegionalPreview(null)}>Clear regional preview</button>
+            </div>}
+            <Preview config={config} project={previewProject} folder={folder} clock={clock} experiments={previewExperiments}
+              regionalPreview={regionalPreview} diagnosticsTarget={diagnosticsTarget} proxyStates={proxyStates} offline={offline}
               textControls={{ selectedClipId, onSelect: selectClip, disabled: commandLocked || !importEnabled || Boolean(textDraft),
                 onEditingChange: setCanvasTextEditing,
                 onCommit: (clip) => {
@@ -997,6 +1011,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           setDeveloperToolsOpen(false);
           developerToolsButton.current?.focus();
         }} config={config} clock={clock} folder={folder} experiments={previewExperiments}
+          project={project} selectedClipId={selectedClipId} regionalPreview={regionalPreview}
+          onRegionalPreview={(clipId, design) => {
+            setExperimentalEndFrame(false);
+            setConservativeEndFrame(false);
+            setExperimentalSegments(false);
+            setWarmPlayback(false);
+            setRegionalPreview({ clipId, design });
+          }} onClearRegionalPreview={() => setRegionalPreview(null)}
           onTarget={setDiagnosticsTarget} onEndFrameChange={setExperimentalEndFrame}
           onConservativeEndFrameChange={setConservativeEndFrame} onWarmPlaybackChange={setWarmPlayback}
           onSegmentsChange={setExperimentalSegments} onTimingsChange={setPreviewTimings} />}

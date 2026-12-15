@@ -18,10 +18,12 @@ import type { CropControls } from "../cropEdit.js";
 import { PreviewCaptions } from "./PreviewCaptions.js";
 import { PreviewText, type TextCanvasControls } from "./PreviewText.js";
 import { SegmentBlob, useSegmentPreview } from "../segmentPreview.js";
+import { RegionalClipPreview, type RegionalPreview } from "./RegionalClipPreview.js";
 
 type Props = {
   config: EngineConfig; project: Project; clock: PlayheadClock; folder?: string;
   experiments: PreviewExperimentSettings;
+  regionalPreview?: RegionalPreview | null;
   diagnosticsTarget?: HTMLElement | null;
   textControls?: TextCanvasControls;
   proxyStates?: ReadonlyMap<string, ProxyState>;
@@ -53,10 +55,11 @@ function Diagnostic({ children }: { children: ReactNode }) {
   return target ? createPortal(children, target) : null;
 }
 
-export function PreviewExperiments({ clock, folder, experiments, onEndFrameChange, onConservativeEndFrameChange, onSegmentsChange, onTimingsChange, onWarmPlaybackChange }: {
+export function PreviewExperiments({ clock, folder, experiments, regionalActive = false, onEndFrameChange, onConservativeEndFrameChange, onSegmentsChange, onTimingsChange, onWarmPlaybackChange }: {
   clock: PlayheadClock;
   folder?: string;
   experiments: PreviewExperimentSettings;
+  regionalActive?: boolean;
   onEndFrameChange: (enabled: boolean) => void;
   onConservativeEndFrameChange: (enabled: boolean) => void;
   onSegmentsChange: (enabled: boolean) => void;
@@ -68,8 +71,9 @@ export function PreviewExperiments({ clock, folder, experiments, onEndFrameChang
   return <div className="preview-experiments">
     <h2>Development experiments</h2>
     <p>Preview experiments reset on reload and are unavailable in release builds.</p>
+    {regionalActive && <p>Other playback experiments are unavailable while the regional preview is active.</p>}
     <label>
-      <input type="checkbox" checked={experiments.conservativeEndFrame} disabled={experiments.endFrame || (playing && experiments.warmPlayback)}
+      <input type="checkbox" checked={experiments.conservativeEndFrame} disabled={regionalActive || experiments.endFrame || (playing && experiments.warmPlayback)}
         onChange={(event) => {
           if (!event.target.checked) onWarmPlaybackChange(false);
           onConservativeEndFrameChange(event.target.checked);
@@ -77,12 +81,12 @@ export function PreviewExperiments({ clock, folder, experiments, onEndFrameChang
       Conservative final-frame candidate
     </label>
     <label>
-      <input type="checkbox" checked={experiments.endFrame} disabled={experiments.conservativeEndFrame}
+      <input type="checkbox" checked={experiments.endFrame} disabled={regionalActive || experiments.conservativeEndFrame}
         onChange={(event) => onEndFrameChange(event.target.checked)} />
       Experimental final-frame preparation
     </label>
     {folder && <label>
-      <input type="checkbox" checked={experiments.segments} disabled={playing}
+      <input type="checkbox" checked={experiments.segments} disabled={regionalActive || playing}
         onChange={(event) => {
           if (!event.target.checked) onWarmPlaybackChange(false);
           onSegmentsChange(event.target.checked);
@@ -90,7 +94,7 @@ export function PreviewExperiments({ clock, folder, experiments, onEndFrameChang
       Experimental short-segment preview
     </label>}
     {folder && <label>
-      <input type="checkbox" checked={experiments.warmPlayback ?? false} disabled={playing || !experiments.conservativeEndFrame || !experiments.segments}
+      <input type="checkbox" checked={experiments.warmPlayback ?? false} disabled={regionalActive || playing || !experiments.conservativeEndFrame || !experiments.segments}
         onChange={(event) => onWarmPlaybackChange(event.target.checked)} />
       Experimental playback-source preparation
     </label>}
@@ -272,7 +276,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
 }
 
 function PreviewLayer({
-  config, project, clock, active, visible, preloading, retained, endTarget, retryToken, onError, segment, segmentIdentity, timingEnabled, timingRow, recordTrace, preparePlaybackEnd, warmPlayback,
+  config, project, clock, active, visible, preloading, retained, endTarget, retryToken, onError, segment, segmentIdentity, timingEnabled, timingRow, recordTrace, preparePlaybackEnd, warmPlayback, regionalPreview,
 }: {
   config: EngineConfig;
   project: Project;
@@ -291,6 +295,7 @@ function PreviewLayer({
   recordTrace: RecordTrace;
   preparePlaybackEnd: boolean;
   warmPlayback: boolean;
+  regionalPreview?: RegionalPreview | null;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const primaryVideo = useRef<HTMLVideoElement>(null);
@@ -318,6 +323,8 @@ function PreviewLayer({
   const endState = useRef<{ identity: string; key: string; target: number | null; awaitingSeek: boolean; ready: boolean; failed: boolean } | null>(null);
   const usingEnd = useRef(false);
   const image = useRef<HTMLImageElement>(null);
+  const [regionalReady, setRegionalReady] = useState(false);
+  const regionalSource = useCallback(() => active.asset.kind === "image" ? image.current : video.current, [active.asset.kind]);
   const cropFrame = useRef<HTMLDivElement>(null);
   const loadedKey = useRef<string | null>(null);
   const continuity = useRef<{ key: string; sourceOffset: number; speed: number; holding: boolean } | null>(null);
@@ -803,13 +810,15 @@ function PreviewLayer({
     </>
   );
   return (<>
-    <div ref={cropFrame} className="preview-media-frame" style={crop ? style : undefined}>
+    <div ref={cropFrame} className="preview-media-frame" style={{ ...(crop ? style : {}), visibility: regionalReady ? "hidden" : undefined }}>
       <div className={crop ? "preview-picture preview-crop-window" : "preview-picture"} style={fitted ? {
         left: `${((1 - sourceFit.width) / 2 + sourceFit.width * (window?.left ?? 0)) * 100}%`,
         top: `${((1 - sourceFit.height) / 2 + sourceFit.height * (window?.top ?? 0)) * 100}%`,
         width: `${fitted.width * 100}%`, height: `${fitted.height * 100}%`,
       } : undefined}>{media}</div>
     </div>
+    {regionalPreview && visible && <RegionalClipPreview key={`${active.clip.id}:${regionalPreview.design.id}`}
+      project={project} active={active} clock={clock} design={regionalPreview.design} source={regionalSource} onReady={setRegionalReady} />}
     {timingEnabled && !preloading && !retained && active.asset.kind === "video" && <PreviewTimings kind="video" row={timingRow} values={timings} />}
   </>);
 }
@@ -924,7 +933,7 @@ function AudioPreviewLayer({
 
 const sourceIdentity = (asset: Project["assets"][number]) => `${asset.id}|${asset.sourcePath}|${asset.contentHash}`;
 
-export function Preview({ config, project: currentProject, folder, clock, experiments, proxyStates, offline, onRefreshStatus, refreshingStatus = false,
+export function Preview({ config, project: currentProject, folder, clock, experiments, regionalPreview, proxyStates, offline, onRefreshStatus, refreshingStatus = false,
   onPreviewJob, previewJobBusy = false, canvas, textControls, diagnosticsTarget }: Props) {
   const { playing } = useClockState(clock);
   const [snapping, setSnapping] = useState(true);
@@ -1338,6 +1347,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           recordTrace={recordTrace}
           preparePlaybackEnd={conservativeEndFrame && experimentalSegments}
           warmPlayback={warmPlayback && warmGroup.current === group && !preloading && !retained}
+          regionalPreview={import.meta.env.DEV && !preloading && !retained && regionalPreview?.clipId === active.clip.id ? regionalPreview : null}
         />
       ))}
       {audioLayers.filter(({ asset }) => !offline?.has(asset.id)).map((active) => (
