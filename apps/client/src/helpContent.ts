@@ -15,13 +15,14 @@ export const HELP_GUIDES = [
     "Updates are manual. Close the app fully, extract a newer compatible build into a separate folder and open it there. The alpha profile stays separate from the application folder. Back up important projects and check format compatibility before changing builds.",
   ] },
   { title: "Understand local app profiles", steps: [
-    "Production/alpha mode keeps a separate persistent profile from source-development mode. Manual reports, developer-tools preferences, recent projects and automatic follow-ups are not automatically copied or synchronized between them.",
+    "Production/alpha mode keeps a separate persistent profile from source-development mode. Manual reports, settings, recent projects and automatic follow-ups are not automatically copied or synchronized between them.",
     "Moving the alpha application or updating it keeps the same alpha profile. Deleting the extracted application alone does not delete that profile. Clearing profile storage removes saved manual reports and preferences.",
     "Project folders and media stay where you saved them and can be opened from either mode, subject to project-format compatibility. Use copies for testing; older app builds may not safely open newer project formats.",
   ] },
   { title: "Start a project and import media", steps: [
     "Create a project with a frame rate and canvas size, or open an existing project folder.",
     "Import video, audio or still images in Assets. Reference mode uses the original file in place; copy mode copies it into the project and may take longer.",
+    "Set the default for new imports in Settings > Media. You can change the Assets choice before importing without changing the saved default.",
     "If only some files import, keep the successful assets and retry only failed files. If confirmation is lost, Check import result; Load Assets for review only if needed, then explicitly continue after checking which files are already present.",
     "Supported originals can play without full-video conversion. Prepare optimized preview is optional; unsupported originals may need it before they can play.",
     "Right-click an asset and add it at the playhead, or drag it to a compatible timeline row. Importing alone does not place it on the timeline.",
@@ -29,8 +30,9 @@ export const HELP_GUIDES = [
   { title: "Edit and navigate the timeline", steps: [
     "Select a clip to inspect it. Drag it to move; drag either edge to trim. Playback pauses when an editing drag starts. Clicking empty timeline space keeps the selection; press Escape to deselect.",
     "Place the playhead inside a clip and use Split; use Delete to remove a selected clip. Undo/Redo applies to confirmed edits in this session.",
+    "Hover or use keyboard focus on the timeline Split, Delete, Copy and Paste controls for brief descriptions. Unavailable controls explain what is needed; Escape dismisses an open description.",
     "Use Previous frame / Next frame beside Play, or the Left / Right arrow keys, for precise positioning. Each step pauses playback and moves one project frame, regardless of playback or clip speed, stopping at the first/last frame. Text fields, sliders and dropdowns keep their arrow keys; modified arrows do not step.",
-    "Use zoom controls or Fit timeline for long videos. Horizontal scrolling while playing suspends Follow playhead; turn Follow playhead on to resume following.",
+    "Use zoom controls or Fit timeline for long videos. Horizontal scrolling suspends Follow playhead; turn Follow playhead on to resume following. Settings > Timeline chooses whether follow starts on when a project opens; the timeline button changes only the current session.",
     "When preview media loads or starts, the playhead waits. Pause or seek while loading to change your intent. Preview prepares one upcoming video during playback, but a gap or cut can still load.",
     "Track locks prevent edits. Audio and visual rows accept compatible media. Ripple edits affect neighbors, so review the timeline after a move, trim or insertion.",
     "Every clip you see on the timeline is heard, including stacked videos. Use a track's Mute button to silence it; on video and overlay tracks Mute silences the sound only and the picture stays visible. Preview and export match.",
@@ -90,8 +92,9 @@ export const HELP_GUIDES = [
   ] },
   { title: "Show developer follow-ups", steps: [
     "Regular users can leave developer tools off. In Help > Errors & troubleshooting, enable Show developer tools, then close Help. The preference is remembered in this browser profile; it does not change a project.",
-    "In development builds, this also shows Development experiments above the editor workspace. The conservative final-frame candidate prepares at most one upcoming and one final-frame player, including while paused, and cannot be combined with the other preview experiments. Preparation may still require buffering. Preview timing trace optionally shows local per-player seek-event, readiness-wait and playback-start durations; phases can overlap and nothing is saved or uploaded. Hiding the panel does not turn enabled experiments or tracing off; they reset on reload and are unavailable in release builds.",
-    "Expand Developer diagnostics and follow-ups in the editor and choose Load local follow-ups. These are historical investigation reports for maintainers/contributors, not proof that a bug is still present. A failed load is not an empty inbox.",
+    "In the editor, choose Developer tools in the status bar to open the bottom dock. Development builds include Experiments and Console tabs: enable Preview timing trace in Experiments to see local per-player durations and boundary events in Console. Phases can overlap and nothing is saved or uploaded. There is no Network tab yet.",
+    "The conservative final-frame candidate prepares at most one upcoming and one final-frame player, including while paused. It can be combined with short segments, but not experimental final-frame preparation. Optional playback-source preparation adds at most one more player and may use more resources; it is not a hardware recommendation. Preparation may still require buffering. Closing the dock or hiding developer tools does not turn enabled experiments or tracing off; they reset on reload and are unavailable in release builds.",
+    "Choose Follow-ups in the dock, then Load local follow-ups. These are historical investigation reports for maintainers/contributors, not proof that a bug is still present. A failed load is not an empty inbox.",
     "Select and copy the sanitized task report. Review what you share, add reproduction steps and expected/actual behavior, then manually paste it into this project's GitHub Issues, linked in Help > About. This does not send anything automatically.",
     "Use the follow-up ID to reference a context group, not a confirmed root cause. Each of the latest five recorded occurrences has its own ID, time, engine app version and optional diagnostic reference. Older reports keep their totals without inventing lost history. Exact source builds are not supplied.",
     "Turn Show developer tools off in Help to hide the section. Normal errors, recovery controls and local recording remain active; hiding does not resolve or delete reports. For a known error with confusing guidance, use Help > Report a problem. Stored fix references and synchronization are planned, not available yet.",
@@ -117,6 +120,7 @@ export const HELP_GUIDES = [
   ] },
   { title: "Arrange pictures on the canvas", steps: [
     "Preview is the export canvas: what you see positioned there is what Export renders. Click a picture to select it (the top-most one under the pointer); its Properties open, just like clicking it on the timeline.",
+    "Use the preview view − / + controls to inspect the frame at 25–400% of its fitted size. Scroll inside the preview viewport when enlarged; Fit preview restores the fitted view. This changes neither the project nor export and is separate from clip Zoom and Fit to canvas.",
     "Drag the selected picture to move it, or drag a white corner handle to resize it around its center (proportions are kept). Properties' Appearance sliders follow while you drag; releasing saves one Undo step.",
     "Pink guide lines show when an edge or center snaps to the canvas edges, the canvas center or another visible picture. Hold Alt to move freely, or turn Snap off below the Preview.",
     "Clicking or dragging on the canvas pauses playback first; the outline is hidden while playing. The outline shows the clip's resting position, so entrance/exit animations and zoom still play on top of it.",
@@ -171,7 +175,7 @@ export const FEATURE_GROUPS = [
     "Offline manual problem reports in Help: save up to ten in the local app/browser profile, review/redact/copy for manual sharing, and explicitly delete. No automatic uploads or synchronization.",
   ] },
   { title: "Limited / experimental", items: [
-    "Source-development builds offer an off-by-default short-segment preview experiment. It prepares nearby short video groups and, while paused, a small window around the playhead in longer groups. Long groups return to the existing preview source for playback; unavailable segments also fall back. Preparation consumes temporary disk, memory and CPU. Playback, picture accuracy and audio sync are not certified; export still uses originals. This experiment is unavailable in production.",
+    "Source-development builds offer an off-by-default short-segment preview experiment. It prepares nearby short video groups and, while paused, a small window around the playhead in longer groups. It can be combined with the conservative final-frame candidate; that combination keeps one upcoming and one final-frame player. Long groups return to the existing preview source for playback; unavailable segments also fall back. Preparation consumes temporary disk, memory and CPU. Playback, picture accuracy and audio sync are not certified; export still uses originals. This experiment is unavailable in production.",
     "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available; subtitle styling controls and auto-generation are not. New saves use project schema v7; older supported projects migrate in memory with a notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v7 work in older app builds.",
     "Crop trims edges in place without automatically refitting, enlarging or recentering the picture. Enter Crop to enable constraint choices; the menu radio dot and Properties status indicate the selected mode. Move/resize, Appearance and Fit controls are unavailable while Crop mode is active. Pixel rounding can slightly change the locked ratio. Extreme source/project ratios outside the crop limits cannot be locked.",
     "This is a development prototype, not a fully certified editor. Test important edits on copies and check short exports.",

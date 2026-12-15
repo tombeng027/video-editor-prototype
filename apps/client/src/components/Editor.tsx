@@ -7,7 +7,7 @@ import type { EngineConfig } from "../engine.js";
 import { diagnosticMessage, getCommandOperation, getMediaStatus, getProject, recordUnknownEditError, sendCommands, updatePreviewJob } from "../projectApi.js";
 import { editOperation, safeErrorContext } from "../editErrors.js";
 import { EditErrorNotice } from "./EditErrorNotice.js";
-import { UnknownErrorInbox } from "./UnknownErrorInbox.js";
+import { DeveloperTools } from "./DeveloperTools.js";
 import { useDeveloperTools } from "../useDeveloperTools.js";
 import {
   planAddAudioTrack, planAddToTimeline, planAddVisualTrack, planDelete, planLayerClip, planSplitAudio, planMove, planReorderAudioTrack,
@@ -15,7 +15,7 @@ import {
   copyTimelineClip, planPasteClip, type CopiedClip, type LayerAction, type Plan,
 } from "../timelineOps.js";
 import { resolveShortcut } from "../shortcuts.js";
-import { Preview, PreviewExperiments } from "./Preview.js";
+import { Preview } from "./Preview.js";
 import { Timeline } from "./Timeline.js";
 import { useProxyStatus } from "../useProxyStatus.js";
 import { AssetsPane } from "./AssetsPane.js";
@@ -27,6 +27,7 @@ import { Splitter } from "./Splitter.js";
 import { StatusArea } from "./StatusArea.js";
 import { ClipProperties } from "./ClipProperties.js";
 import { HelpDialog } from "./HelpDialog.js";
+import { SettingsDialog } from "./SettingsDialog.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { previewProblem, type PreviewProblem } from "../previewErrors.js";
 import { type CropMode } from "../cropEdit.js";
@@ -40,6 +41,9 @@ type Props = { config: EngineConfig; project: Project; folder: string; health: H
 export function Editor({ config, project: initialProject, folder, health, warnings, recoveredFromBackup = false, onClose, importEnabled = true }: Props) {
   const [project, setProject] = useState(initialProject);
   const developerTools = useDeveloperTools();
+  const [developerToolsOpen, setDeveloperToolsOpen] = useState(false);
+  const [diagnosticsTarget, setDiagnosticsTarget] = useState<HTMLDivElement | null>(null);
+  const developerToolsButton = useRef<HTMLButtonElement>(null);
   const [migrationDismissed, setMigrationDismissed] = useState(false);
   const [offline, setOffline] = useState<ReadonlySet<string>>(new Set());
   const [mediaStatusError, setMediaStatusError] = useState<PreviewProblem | null>(null);
@@ -113,7 +117,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [conservativeEndFrame, setConservativeEndFrame] = useState(false);
   const [experimentalSegments, setExperimentalSegments] = useState(false);
   const [previewTimings, setPreviewTimings] = useState(false);
-  const previewExperiments = { endFrame: experimentalEndFrame, conservativeEndFrame, segments: experimentalSegments, timings: previewTimings };
+  const [warmPlayback, setWarmPlayback] = useState(false);
+  const previewExperiments = { endFrame: experimentalEndFrame, conservativeEndFrame, segments: experimentalSegments, timings: previewTimings, warmPlayback };
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [selectedZoomRangeId, setSelectedZoomRangeId] = useState<string | null>(null);
   const [focusEditRangeId, setFocusEditRangeId] = useState<string | null>(null);
@@ -190,6 +195,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPhase, setCommandPhase] = useState<"idle" | "pending" | "checking" | "refreshing" | "unknown" | "reconciled">("idle");
   const commandAttempt = useRef<string | null>(null);
   const commandHistory = useRef(new CommandHistory());
@@ -732,6 +738,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           {assistantOpen ? "Hide assistant" : "Show assistant"}
         </button>
         <button onClick={() => setSizes({ ...DEFAULT_SIZES, assistantOpen })}>Reset layout</button>
+        <button onClick={() => setSettingsOpen(true)}>Settings</button>
         <button onClick={() => setHelpOpen(true)}>Help</button>
       </header>
       {warnings?.map((warning) => warning.code === "PROJECT_MIGRATED"
@@ -791,10 +798,6 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       )}
       {inboxError && <p role="alert" className="error">{inboxError}</p>}
       {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
-      {developerTools.enabled && <UnknownErrorInbox config={config} />}
-      {developerTools.enabled && <PreviewExperiments clock={clock} folder={folder} experiments={previewExperiments}
-        onEndFrameChange={setExperimentalEndFrame} onConservativeEndFrameChange={setConservativeEndFrame}
-        onSegmentsChange={setExperimentalSegments} onTimingsChange={setPreviewTimings} />}
       {proxyStatus.error && (
         <div>
           <RecoveryErrorNotice config={config} problem={proxyStatus.problem ??
@@ -827,7 +830,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         </div>
       )}
 
-      <div className="workspace">
+      <div className={`workspace${developerTools.enabled && developerToolsOpen ? " developer-tools-open" : ""}`}>
         <div className="upper" ref={upper} style={{ gridTemplateColumns: `${assetsWidth}px 6px minmax(200px, 1fr) 6px ${propertiesWidth}px ${assistantOpen ? `6px ${assistantWidth}px` : ""}` }}>
           <AssetsPane
             config={config}
@@ -860,7 +863,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onDrag={(d) => setNumeric("assetsWidth", dragStart.current.assetsWidth + d)}
             onNudge={(d) => setNumeric("assetsWidth", assetsWidth + d)}
           />
-          <section className="pane" aria-label="Preview">
+          <section className="pane preview-pane" aria-label="Preview">
             <h2>Preview</h2>
             <label className="canvas-aspect">Canvas aspect ratio
               <select aria-label="Canvas aspect ratio" disabled={commandLocked || !importEnabled || canvasLive}
@@ -879,7 +882,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
               </select>
               <span>{project.settings.width} x {project.settings.height}</span>
             </label>
-            <Preview config={config} project={previewProject} folder={folder} clock={clock} experiments={previewExperiments} proxyStates={proxyStates} offline={offline}
+            <Preview config={config} project={previewProject} folder={folder} clock={clock} experiments={previewExperiments} diagnosticsTarget={diagnosticsTarget} proxyStates={proxyStates} offline={offline}
               textControls={{ selectedClipId, onSelect: selectClip, disabled: commandLocked || !importEnabled || Boolean(textDraft),
                 onEditingChange: setCanvasTextEditing,
                 onCommit: (clip) => {
@@ -978,10 +981,18 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onCaptionExpand={() => setSizes((s) => ({ ...s, timelineHeight: Math.max(s.timelineHeight, 440) }))}
           />
         </section>
+        {developerTools.enabled && <DeveloperTools open={developerToolsOpen} onClose={() => {
+          setDeveloperToolsOpen(false);
+          developerToolsButton.current?.focus();
+        }} config={config} clock={clock} folder={folder} experiments={previewExperiments}
+          onTarget={setDiagnosticsTarget} onEndFrameChange={setExperimentalEndFrame}
+          onConservativeEndFrameChange={setConservativeEndFrame} onWarmPlaybackChange={setWarmPlayback}
+          onSegmentsChange={setExperimentalSegments} onTimingsChange={setPreviewTimings} />}
       </div>
 
       {exportOpen && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
         <h2>There is not enough room on the original track</h2>
         <p>The copied clip would overlap another clip at {formatTimecode(pasteConflict.frame, project.settings.fps)}.</p>
@@ -994,8 +1005,10 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         </div>
       </Modal>}
 
-      <footer className="statusbar">
+      <footer className={`statusbar${developerTools.enabled ? " developer-statusbar" : ""}`}>
         <StatusArea result={health} />
+        {developerTools.enabled && <button ref={developerToolsButton} aria-expanded={developerToolsOpen} aria-controls="developer-tools"
+          onClick={() => setDeveloperToolsOpen((open) => !open)}>Developer tools</button>}
       </footer>
     </div>
   );

@@ -8,6 +8,7 @@ import { Modal } from "./Modal.js";
 import { NewProjectDialog } from "./NewProjectDialog.js";
 import { StatusArea } from "./StatusArea.js";
 import { HelpDialog } from "./HelpDialog.js";
+import { SettingsDialog } from "./SettingsDialog.js";
 
 type Props = {
   config: EngineConfig;
@@ -19,6 +20,7 @@ export function Landing({ config, health, onOpened }: Props) {
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const [creating, setCreating] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const operation = useProjectOperation(config, (response) => {
@@ -70,6 +72,7 @@ export function Landing({ config, health, onOpened }: Props) {
     <main className="landing">
       <h1>Video Editor Prototype</h1>
       <button onClick={() => setHelpOpen(true)} disabled={busy || creating}>Help</button>
+      <button onClick={() => setSettingsOpen(true)} disabled={busy || creating}>Settings</button>
       <div className="actions">
         <button className="primary" disabled={!engineReady || busy} onClick={() => {
           if (!pending.current && !operation.locked.current && !creating) setCreating(true);
@@ -110,6 +113,7 @@ export function Landing({ config, health, onOpened }: Props) {
       </section>
       <StatusArea result={health} />
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {operation.busy && <Modal label="Open project" dismissible={false} onClose={() => undefined}>
         <h2>Open project</h2>
         <p role="status">{operation.phase === "pending" ? "Opening project... Waiting for preparation." : "Open outcome is unconfirmed. Check this attempt before retrying or leaving."}</p>

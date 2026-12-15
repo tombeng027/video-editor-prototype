@@ -34,11 +34,83 @@ const project: Project = {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  localStorage.removeItem("ve.follow-playhead-default.v1");
   vi.unstubAllGlobals();
   delete (HTMLElement.prototype as Partial<HTMLElement>).setPointerCapture;
 });
 
 describe("Timeline visual editing", () => {
+  it("explains timeline actions on hover and focus, including why an action is disabled", () => {
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    const onSplit = vi.fn();
+    render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
+      message={null} onSelect={vi.fn()} onSplit={onSplit} onDelete={vi.fn()} onTrim={vi.fn()}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    const split = screen.getByRole("button", { name: "Split" });
+    fireEvent.mouseEnter(split.parentElement!);
+    expect(screen.getByRole("tooltip").textContent).toBe("Split a clip at the playhead (S).");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseLeave(split.parentElement!);
+    const unavailable = screen.getByRole("group", { name: "Delete unavailable" });
+    fireEvent.focus(unavailable);
+    expect(screen.getByRole("tooltip").textContent).toBe("Select a clip to delete.");
+    expect(unavailable.getAttribute("aria-describedby")).toBe(screen.getByRole("tooltip").id);
+    fireEvent.blur(unavailable);
+    fireEvent.click(split);
+    expect(onSplit).toHaveBeenCalledOnce();
+    clock.dispose();
+  });
+
+  it("closes immediately on hover exit but stays open when moving onto the description", () => {
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
+      message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    const anchor = screen.getByRole("button", { name: "Split" }).parentElement!;
+    fireEvent.mouseEnter(anchor);
+    const tooltip = screen.getByRole("tooltip");
+    fireEvent.mouseLeave(anchor, { relatedTarget: tooltip });
+    fireEvent.mouseEnter(tooltip);
+    expect(screen.getByRole("tooltip")).toBe(tooltip);
+    fireEvent.mouseLeave(tooltip);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    clock.dispose();
+  });
+
+  it("shows only the currently hovered description even if another control has keyboard focus", () => {
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
+      message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    fireEvent.focus(screen.getByRole("button", { name: "Split" }));
+    expect(screen.getByRole("tooltip").textContent).toContain("Split");
+    const unavailable = screen.getByRole("group", { name: "Delete unavailable" });
+    fireEvent.mouseEnter(unavailable);
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+    expect(screen.getByRole("tooltip").textContent).toBe("Select a clip to delete.");
+    fireEvent.mouseLeave(unavailable);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    clock.dispose();
+  });
+
+  it("does not keep a tooltip open after clicking its button and moving away", () => {
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
+      message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "Split" });
+    const anchor = button.parentElement!;
+    fireEvent.mouseEnter(anchor);
+    fireEvent.pointerDown(button);
+    fireEvent.focus(button);
+    fireEvent.pointerUp(button);
+    fireEvent.mouseLeave(anchor);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    clock.dispose();
+  });
+
   it("selects the right-clicked clip and exposes copy/paste without moving the playhead", () => {
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const onCopyClip = vi.fn(), onPasteClip = vi.fn(), onSelect = vi.fn();
@@ -145,6 +217,22 @@ describe("Timeline visual editing", () => {
     Object.defineProperty(box, "scrollWidth", { configurable: true, get: () => Number.parseFloat(content.style.width) });
     return { clock, box, content, onTrim, onMoveClip, long };
   };
+
+  it("starts without following when configured, but follows after the session button is enabled", () => {
+    localStorage.setItem("ve.follow-playhead-default.v1", "false");
+    const { clock, box } = navigationFixture();
+    const follow = screen.getByRole("button", { name: "Follow playhead" });
+    act(() => { clock.play(); clock.seek(30 * 60); });
+    expect(follow.getAttribute("aria-pressed")).toBe("false");
+    expect(box.scrollLeft).toBe(0);
+    fireEvent.click(follow);
+    expect(follow.getAttribute("aria-pressed")).toBe("true");
+    expect(box.scrollLeft).toBe(60 * 60 - 48);
+    fireEvent.scroll(box);
+    act(() => clock.seek(30 * 100));
+    expect(box.scrollLeft).toBe(100 * 60 - 48);
+    clock.dispose();
+  });
 
   it("suspends follow on manual horizontal scrolling during playback until explicitly resumed", () => {
     const { clock, box } = navigationFixture();

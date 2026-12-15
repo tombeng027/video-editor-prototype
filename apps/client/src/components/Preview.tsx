@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { animatedTransform, cropWindow, fittedSize, type Project, type ProxyState, type Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
@@ -21,6 +22,7 @@ import { SegmentBlob, useSegmentPreview } from "../segmentPreview.js";
 type Props = {
   config: EngineConfig; project: Project; clock: PlayheadClock; folder?: string;
   experiments: PreviewExperimentSettings;
+  diagnosticsTarget?: HTMLElement | null;
   textControls?: TextCanvasControls;
   proxyStates?: ReadonlyMap<string, ProxyState>;
   offline?: ReadonlySet<string>;
@@ -42,9 +44,16 @@ type Props = {
   };
 };
 type Overlay = "none" | "empty" | "gap" | "audio" | "error";
-type PreviewExperimentSettings = { endFrame: boolean; conservativeEndFrame: boolean; segments: boolean; timings?: boolean };
+export type PreviewExperimentSettings = { endFrame: boolean; conservativeEndFrame: boolean; segments: boolean; timings?: boolean; warmPlayback?: boolean };
 
-export function PreviewExperiments({ clock, folder, experiments, onEndFrameChange, onConservativeEndFrameChange, onSegmentsChange, onTimingsChange }: {
+const DiagnosticTarget = createContext<HTMLElement | null>(null);
+
+function Diagnostic({ children }: { children: ReactNode }) {
+  const target = useContext(DiagnosticTarget);
+  return target ? createPortal(children, target) : null;
+}
+
+export function PreviewExperiments({ clock, folder, experiments, onEndFrameChange, onConservativeEndFrameChange, onSegmentsChange, onTimingsChange, onWarmPlaybackChange }: {
   clock: PlayheadClock;
   folder?: string;
   experiments: PreviewExperimentSettings;
@@ -52,15 +61,19 @@ export function PreviewExperiments({ clock, folder, experiments, onEndFrameChang
   onConservativeEndFrameChange: (enabled: boolean) => void;
   onSegmentsChange: (enabled: boolean) => void;
   onTimingsChange: (enabled: boolean) => void;
+  onWarmPlaybackChange: (enabled: boolean) => void;
 }) {
   const { playing } = useClockState(clock);
   if (!import.meta.env.DEV) return null;
-  return <details className="preview-experiments">
-    <summary>Development experiments</summary>
+  return <div className="preview-experiments">
+    <h2>Development experiments</h2>
     <p>Preview experiments reset on reload and are unavailable in release builds.</p>
     <label>
-      <input type="checkbox" checked={experiments.conservativeEndFrame} disabled={experiments.endFrame || experiments.segments}
-        onChange={(event) => onConservativeEndFrameChange(event.target.checked)} />
+      <input type="checkbox" checked={experiments.conservativeEndFrame} disabled={experiments.endFrame || (playing && experiments.warmPlayback)}
+        onChange={(event) => {
+          if (!event.target.checked) onWarmPlaybackChange(false);
+          onConservativeEndFrameChange(event.target.checked);
+        }} />
       Conservative final-frame candidate
     </label>
     <label>
@@ -69,19 +82,28 @@ export function PreviewExperiments({ clock, folder, experiments, onEndFrameChang
       Experimental final-frame preparation
     </label>
     {folder && <label>
-      <input type="checkbox" checked={experiments.segments} disabled={playing || experiments.conservativeEndFrame}
-        onChange={(event) => onSegmentsChange(event.target.checked)} />
+      <input type="checkbox" checked={experiments.segments} disabled={playing}
+        onChange={(event) => {
+          if (!event.target.checked) onWarmPlaybackChange(false);
+          onSegmentsChange(event.target.checked);
+        }} />
       Experimental short-segment preview
     </label>}
-    <p>The conservative candidate cannot be combined with the other experiments.</p>
+    {folder && <label>
+      <input type="checkbox" checked={experiments.warmPlayback ?? false} disabled={playing || !experiments.conservativeEndFrame || !experiments.segments}
+        onChange={(event) => onWarmPlaybackChange(event.target.checked)} />
+      Experimental playback-source preparation
+    </label>}
+    {folder && <p>Prepares one additional muted player while paused; this uses more resources and may still buffer.</p>}
+    <p>The conservative candidate cannot be combined with experimental final-frame preparation.</p>
     <label>
       <input type="checkbox" checked={experiments.timings ?? false}
         onChange={(event) => onTimingsChange(event.target.checked)} />
       Preview timing trace
     </label>
-    <p>Shows local per-player seek-event, readiness-wait and playback-start timings in Preview.
-      These can overlap and are not decode-only or end-to-end seek measurements. Nothing is saved or uploaded.</p>
-  </details>;
+    <p>Shows local per-player timings and recent playback boundary events in the developer console.
+      Intervals can overlap and are not decode-only or end-to-end measurements. Nothing is saved or uploaded.</p>
+  </div>;
 }
 
 const EXPERIMENTAL_PREVIEW_BUDGET = 6;
@@ -90,11 +112,19 @@ const EXPERIMENTAL_UPCOMING_LIMIT = 2;
 const activeKey = (layers: ActiveClip[]) => layers.map(({ clip, asset, track }) =>
   `${track.id}:${clip.id}:${clip.timelineStart}:${clip.sourceIn}:${clip.sourceOut}:${clip.speed}:${track.muted}:${clip.audioLinked}:${clip.volume ?? 1}:${asset.id}:${asset.sourcePath}:${asset.contentHash}:${asset.proxyPath ?? asset.sourcePath}:${JSON.stringify([clip.transform, clip.crop, clip.animations, clip.zoomRanges])}`).join("|");
 const sourceBase = (asset: ActiveClip["asset"]) => `${asset.id}|${asset.contentHash}|${asset.sourcePath}|${asset.proxyPath ?? ""}`;
+const playbackIdentity = (project: Project, { clip, asset }: ActiveClip) =>
+  `${project.id}|${sourceBase(asset)}|${clip.id}|${clip.timelineStart}|${clip.sourceIn}|${clip.sourceOut}|${clip.speed}|${project.settings.fps.num}/${project.settings.fps.den}`;
 
 type TimingPhase = "seek" | "readiness" | "start";
-function usePreviewTimings(enabled: boolean) {
+type TraceEvent = { id: number; text: string };
+type RecordTrace = (text: string) => void;
+
+function usePreviewTimings(enabled: boolean, clock: PlayheadClock, kind: "video" | "audio",
+  clipStart: number, row: number, recordTrace: RecordTrace) {
   const tracing = useRef(false);
-  const pending = useRef<Partial<Record<TimingPhase, number>>>({});
+  const pending = useRef<Partial<Record<TimingPhase, { time: number; frame: number; playing: boolean; clipStart: number; row: number }>>>({});
+  const identity = useRef({ clipStart, row });
+  identity.current = { clipStart, row };
   const [values, setValues] = useState<Partial<Record<TimingPhase, string>>>({});
   useLayoutEffect(() => {
     tracing.current = import.meta.env.DEV && enabled;
@@ -103,34 +133,33 @@ function usePreviewTimings(enabled: boolean) {
   }, [enabled]);
   const begin = useCallback((phase: TimingPhase) => {
     if (!tracing.current || pending.current[phase] !== undefined) return;
-    pending.current[phase] = performance.now();
+    pending.current[phase] = { time: performance.now(), frame: clock.frame, playing: clock.playing, ...identity.current };
     setValues((previous) => ({ ...previous, [phase]: "pending" }));
-  }, []);
+  }, [clock]);
   const finish = useCallback((phase: TimingPhase, outcome = "complete") => {
     const started = pending.current[phase];
     if (started === undefined) return;
     delete pending.current[phase];
-    if (tracing.current) setValues((previous) => ({
-      ...previous, [phase]: `${Math.round(performance.now() - started)} ms (${outcome})`,
-    }));
-  }, []);
+    if (tracing.current) {
+      const elapsed = Math.round(performance.now() - started.time);
+      setValues((previous) => ({ ...previous, [phase]: `${elapsed} ms (${outcome})` }));
+      if (started.playing) recordTrace(`${kind} row ${started.row + 1} clip frame ${started.clipStart} ${phase}: frame ${started.frame} → ${clock.frame}, ${elapsed} ms (${outcome})`);
+    }
+  }, [clock, kind, recordTrace]);
   return { begin, finish, values };
 }
 
 function PreviewTimings({ kind, row, values }: { kind: "video" | "audio"; row: number; values: Partial<Record<TimingPhase, string>> }) {
-  return <output aria-label={`${kind} preview timings`} style={{
-    position: "absolute", top: 8 + row * 28, right: 8, zIndex: 10,
-    background: "#111", color: "#fff", fontSize: 12, pointerEvents: "none",
-  }}>
+  return <Diagnostic><output aria-label={`${kind} preview timings`}>
     {kind} {row + 1}:{" "}
     {(["seek", "readiness", "start"] as const).map((phase) =>
       <span key={phase}>{phase}: {values[phase] ?? "not sampled"}; </span>)}
-  </output>;
+  </output></Diagnostic>;
 }
 
 function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem) => void, kind: "video" | "audio",
-  timingEnabled: boolean, inactive?: { current: boolean }) {
-  const { begin, finish, values } = usePreviewTimings(timingEnabled);
+  timingEnabled: boolean, clipStart: number, row: number, recordTrace: RecordTrace, inactive?: { current: boolean }) {
+  const { begin, finish, values } = usePreviewTimings(timingEnabled, clock, kind, clipStart, row, recordTrace);
   const owner = useRef(Symbol("media readiness")).current;
   const starter = useRef(Symbol("media playback")).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -232,16 +261,18 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     });
   }, [begin, cancelStart, clearTimer, clock, finish, inactive, onError, starter, timeout]);
   useEffect(() => () => {
+    finish("seek", "cancelled");
+    finish("readiness", "cancelled");
     clearTimer();
     cancelStart();
     clock.release(owner);
-  }, [cancelStart, clearTimer, clock, owner]);
+  }, [cancelStart, clearTimer, clock, finish, owner]);
 
   return { loading, wait, ready, start, cancelStart, reset, beginTiming: begin, finishTiming: finish, timings: values };
 }
 
 function PreviewLayer({
-  config, project, clock, active, visible, preloading, retained, endTarget, retryToken, onError, segment, segmentIdentity, timingEnabled, timingRow,
+  config, project, clock, active, visible, preloading, retained, endTarget, retryToken, onError, segment, segmentIdentity, timingEnabled, timingRow, recordTrace, preparePlaybackEnd, warmPlayback,
 }: {
   config: EngineConfig;
   project: Project;
@@ -257,8 +288,32 @@ function PreviewLayer({
   segmentIdentity?: string;
   timingEnabled: boolean;
   timingRow: number;
+  recordTrace: RecordTrace;
+  preparePlaybackEnd: boolean;
+  warmPlayback: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  const primaryVideo = useRef<HTMLVideoElement>(null);
+  const warmVideo = useRef<HTMLVideoElement>(null);
+  const prepareWarmRef = useRef<() => void>(() => undefined);
+  const warmState = useRef<{ identity: string; key: string; target: number | null; awaitingSeek: boolean; failed: boolean } | null>(null);
+  const setPrimaryVideo = useCallback((element: HTMLVideoElement | null) => {
+    const previous = primaryVideo.current;
+    primaryVideo.current = element;
+    if (!video.current || video.current === previous) video.current = element;
+  }, []);
+  const setWarmVideo = useCallback((element: HTMLVideoElement | null) => {
+    const previous = warmVideo.current;
+    if (previous && previous !== element) {
+      if (video.current === previous) video.current = primaryVideo.current;
+      previous.pause();
+      previous.removeAttribute("src");
+      previous.load();
+    }
+    warmVideo.current = element;
+    if (!element) warmState.current = null;
+    else prepareWarmRef.current();
+  }, []);
   const endVideo = useRef<HTMLVideoElement | null>(null);
   const endState = useRef<{ identity: string; key: string; target: number | null; awaitingSeek: boolean; ready: boolean; failed: boolean } | null>(null);
   const usingEnd = useRef(false);
@@ -318,14 +373,17 @@ function PreviewLayer({
     onError(problem);
   }, [fallbackSegment, onError]);
   const { loading, wait, ready, start, cancelStart, reset, beginTiming, finishTiming, timings } =
-    useMediaBuffer(clock, reportMediaError, "video", timingEnabled && !preloading && !retained, inactive);
+    useMediaBuffer(clock, reportMediaError, "video", timingEnabled && !preloading && !retained, active.clip.timelineStart, timingRow, recordTrace, inactive);
 
   const prepareEnd = useCallback(() => {
     const el = endVideo.current;
     if (!el || !endTarget) return;
     const { clip, asset } = endTarget;
-    const source = selectedSource.current;
-    if (!source || source.base !== sourceBase(asset)) return;
+    const selected = selectedSource.current;
+    if (!selected || selected.base !== sourceBase(asset)) return;
+    const source = preparePlaybackEnd && selected.segment?.pausedOnly
+      ? { key: selected.base, url: asset.proxyPath ? proxyUrl(config, asset.id) : imageUrl(config, asset.id), offset: 0 }
+      : selected;
     const key = source.key;
     const identity = `${key}|${clip.id}|${clip.timelineStart}|${clip.sourceIn}|${clip.sourceOut}|${clip.speed}|${project.settings.fps.num}/${project.settings.fps.den}`;
     if (endState.current?.identity !== identity) {
@@ -348,7 +406,7 @@ function PreviewLayer({
       state.awaitingSeek = false;
     }
     state.ready = !state.awaitingSeek && el.readyState >= 2 && !el.seeking && Math.abs(el.currentTime - wanted) <= 0.000001;
-  }, [config, endTarget, project.settings.fps]);
+  }, [config, endTarget, preparePlaybackEnd, project.settings.fps]);
 
   const setEndVideo = useCallback((element: HTMLVideoElement | null) => {
     const previous = endVideo.current;
@@ -361,6 +419,33 @@ function PreviewLayer({
     if (element) prepareEnd();
     else endState.current = null;
   }, [prepareEnd]);
+
+  const prepareWarm = useCallback(() => {
+    const el = warmVideo.current;
+    const selected = selectedSource.current;
+    if (!el || !warmPlayback || clock.playing || preloading || retained || !selected?.segment?.pausedOnly) return;
+    const frame = Math.min(clock.frame, Math.max(0, timelineDuration(project) - 1));
+    const current = activeVisualClipsAt(project, frame).find(({ track }) => track.id === active.track.id);
+    if (!current || current.asset.kind !== "video" || sourceBase(current.asset) !== selected.base) return;
+    const key = selected.base;
+    const identity = playbackIdentity(project, current);
+    if (warmState.current?.identity !== identity) {
+      const previousKey = warmState.current?.key;
+      warmState.current = { identity, key, target: null, awaitingSeek: false, failed: false };
+      el.pause();
+      el.muted = true;
+      if (previousKey !== key) el.src = current.asset.proxyPath ? proxyUrl(config, current.asset.id) : imageUrl(config, current.asset.id);
+    }
+    const state = warmState.current;
+    if (state.failed || el.readyState < 1) return;
+    const target = clampToProxy(sourceSeconds(current.clip, clock.position, project.settings.fps), el.duration, project.settings.fps);
+    if (state.target !== target) {
+      state.target = target;
+      state.awaitingSeek = Math.abs(el.currentTime - target) > 0.000001;
+      if (state.awaitingSeek) el.currentTime = target;
+    }
+  }, [active.track.id, clock, config, preloading, project, retained, warmPlayback]);
+  useLayoutEffect(() => { prepareWarmRef.current = prepareWarm; }, [prepareWarm]);
 
   const sync = useCallback(() => {
     if (syncing.current) return;
@@ -413,6 +498,13 @@ function PreviewLayer({
         }
         return;
       }
+      if (!clock.playing && video.current === warmVideo.current && primaryVideo.current) {
+        warmVideo.current?.pause();
+        if (warmVideo.current) { warmVideo.current.muted = true; warmVideo.current.classList.add("hidden"); }
+        video.current = primaryVideo.current;
+        loadedKey.current = null;
+        continuity.current = null;
+      }
       const frame = Math.min(clock.frame, Math.max(0, timelineDuration(project) - 1));
       const current = activeVisualClipsAt(project, frame).find(({ track }) => track.id === active.track.id);
       if (!current) {
@@ -464,7 +556,7 @@ function PreviewLayer({
         return;
       }
 
-      const el = video.current;
+      let el = video.current;
       if (!el) return;
       if (preloadFailed.current) {
         loadedKey.current = null;
@@ -483,6 +575,29 @@ function PreviewLayer({
       }
       const source = selectSource(current.asset, sourceTime);
       const key = source.key;
+      const warm = warmVideo.current;
+      const prepared = warmState.current;
+      const warmTarget = warm && clampToProxy(sourceSeconds(current.clip, clock.position, project.settings.fps), warm.duration, project.settings.fps);
+      if (clock.playing && oldSegment?.pausedOnly && warm && prepared && prepared.key === key &&
+        prepared.identity === playbackIdentity(project, current) &&
+        !prepared.failed && !prepared.awaitingSeek && prepared.target !== null && warmTarget !== null &&
+        Math.abs(prepared.target - warmTarget) <= 0.000001 && Math.abs(warm.currentTime - warmTarget) <= 0.000001 &&
+        warm.readyState >= 2 && !warm.seeking) {
+        reset();
+        el.pause();
+        el.muted = true;
+        el.classList.add("hidden");
+        video.current = warm;
+        el = warm;
+        el.style.transform = primaryVideo.current?.style.transform ?? "";
+        el.style.opacity = primaryVideo.current?.style.opacity ?? "";
+        el.muted = !current.clip.audioLinked || current.track.muted || clock.starting;
+        el.volume = current.clip.volume ?? 1;
+        loadedKey.current = key;
+        continuity.current = { key, sourceOffset: current.clip.sourceIn - current.clip.timelineStart * current.clip.speed,
+          speed: current.clip.speed, holding: false };
+        setPausedSegmentSource(false);
+      }
       const changed = loadedKey.current !== key;
       if (changed) {
         reset();
@@ -539,13 +654,13 @@ function PreviewLayer({
         if (!holdBoundary) start(el);
       }
     } finally {
-      try { prepareEnd(); }
+      try { prepareEnd(); prepareWarm(); }
       finally {
         for (const file of retiredSegments.current.splice(0)) file.release();
         syncing.current = false;
       }
     }
-  }, [active, cancelStart, clock, endTarget, fallbackSegment, preloading, prepareEnd, project, ready, reset, retained, selectSource, start, visible, wait]);
+  }, [active, cancelStart, clock, endTarget, fallbackSegment, preloading, prepareEnd, prepareWarm, project, ready, reset, retained, selectSource, start, visible, wait]);
   useLayoutEffect(() => { syncRef.current = sync; }, [sync]);
 
   useEffect(() => {
@@ -612,19 +727,49 @@ function PreviewLayer({
   ) : (
     <>
     <video
-      ref={video}
+      ref={setPrimaryVideo}
       style={mediaStyle}
       className={visible ? "" : "hidden"}
       playsInline
       preload="auto"
-      onLoadedMetadata={sync}
-      onLoadedData={(event) => { ready(event.currentTarget); sync(); }}
-      onCanPlay={(event) => { ready(event.currentTarget); sync(); }}
-      onSeeking={() => beginTiming("seek")}
-      onSeeked={(event) => { finishTiming("seek"); ready(event.currentTarget); sync(); }}
-      onWaiting={(event) => { if (!preloading && !retained && clock.playing && !continuity.current?.holding) wait(event.currentTarget); }}
-      onError={mediaError}
+      onLoadedMetadata={(event) => { if (event.currentTarget === video.current) sync(); }}
+      onLoadedData={(event) => { if (event.currentTarget === video.current) { ready(event.currentTarget); sync(); } }}
+      onCanPlay={(event) => { if (event.currentTarget === video.current) { ready(event.currentTarget); sync(); } }}
+      onSeeking={(event) => { if (event.currentTarget === video.current) beginTiming("seek"); }}
+      onSeeked={(event) => { if (event.currentTarget === video.current) { finishTiming("seek"); ready(event.currentTarget); sync(); } }}
+      onWaiting={(event) => { if (event.currentTarget === video.current && !preloading && !retained && clock.playing && !continuity.current?.holding) wait(event.currentTarget); }}
+      onError={(event) => { if (event.currentTarget === video.current) mediaError(); }}
     />
+    {warmPlayback && <video
+      ref={setWarmVideo}
+      style={mediaStyle}
+      className="hidden"
+      aria-label="Experimental prepared playback source"
+      muted
+      playsInline
+      preload="auto"
+      onLoadedMetadata={(event) => { if (event.currentTarget === video.current) sync(); else prepareWarm(); }}
+      onLoadedData={(event) => { if (event.currentTarget === video.current) { ready(event.currentTarget); sync(); } else prepareWarm(); }}
+      onCanPlay={(event) => { if (event.currentTarget === video.current) { ready(event.currentTarget); sync(); } else prepareWarm(); }}
+      onSeeking={(event) => { if (event.currentTarget === video.current) beginTiming("seek"); }}
+      onSeeked={(event) => {
+        if (event.currentTarget === video.current) { finishTiming("seek"); ready(event.currentTarget); sync(); }
+        else {
+          const state = warmState.current;
+          if (state && state.target !== null && !event.currentTarget.seeking &&
+            Math.abs(event.currentTarget.currentTime - state.target) <= 0.000001) state.awaitingSeek = false;
+          prepareWarm();
+        }
+      }}
+      onWaiting={(event) => { if (event.currentTarget === video.current && clock.playing && !continuity.current?.holding) wait(event.currentTarget); }}
+      onError={(event) => {
+        if (event.currentTarget === video.current) mediaError();
+        else {
+          if (warmState.current) warmState.current.failed = true;
+          console.warn("Experimental playback-source preparation failed; playback will use the normal source switch.");
+        }
+      }}
+    />}
     {endTarget && <video
       key={`${endTarget.asset.id}|${endTarget.asset.contentHash}|${endTarget.asset.proxyPath ?? endTarget.asset.sourcePath}`}
       ref={setEndVideo}
@@ -651,10 +796,10 @@ function PreviewLayer({
         sync();
       }}
     />}
-    {loading && <span role="status" className="preview-loading">Loading {selectedSource.current?.segment ? "segment" : active.asset.proxyPath ? "optimized preview" : "original"}...</span>}
+    {loading && <span role="status" className="preview-loading">Loading {selectedSource.current?.segment ? "preview" : active.asset.proxyPath ? "optimized preview" : "original"}...</span>}
     {pausedSegmentSource && !loading && !preloading && !retained &&
-      <span role="status" className="preview-loading">Paused segment source</span>}
-    {segmentFailure && !preloading && !retained && <span role="status">Segment playback failed; using the fallback source.</span>}
+      <Diagnostic><span role="status">Paused segment source</span></Diagnostic>}
+    {segmentFailure && !preloading && !retained && <Diagnostic><span role="status">Segment playback failed; using the fallback source.</span></Diagnostic>}
     </>
   );
   return (<>
@@ -670,7 +815,7 @@ function PreviewLayer({
 }
 
 function AudioPreviewLayer({
-  config, project, clock, active, retryToken, onError, timingEnabled, timingRow,
+  config, project, clock, active, retryToken, onError, timingEnabled, timingRow, recordTrace,
 }: {
   config: EngineConfig;
   project: Project;
@@ -680,6 +825,7 @@ function AudioPreviewLayer({
   onError: (problem: PreviewProblem) => void;
   timingEnabled: boolean;
   timingRow: number;
+  recordTrace: RecordTrace;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
   const loadedKey = useRef<string | null>(null);
@@ -691,7 +837,7 @@ function AudioPreviewLayer({
     onError(problem);
   }, [onError]);
   const { loading, wait, ready, start, cancelStart, reset, beginTiming, finishTiming, timings } =
-    useMediaBuffer(clock, reportMediaError, "audio", timingEnabled);
+    useMediaBuffer(clock, reportMediaError, "audio", timingEnabled, active.clip.timelineStart, timingRow, recordTrace);
 
   const sync = useCallback(() => {
     if (syncing.current) return;
@@ -779,13 +925,88 @@ function AudioPreviewLayer({
 const sourceIdentity = (asset: Project["assets"][number]) => `${asset.id}|${asset.sourcePath}|${asset.contentHash}`;
 
 export function Preview({ config, project: currentProject, folder, clock, experiments, proxyStates, offline, onRefreshStatus, refreshingStatus = false,
-  onPreviewJob, previewJobBusy = false, canvas, textControls }: Props) {
+  onPreviewJob, previewJobBusy = false, canvas, textControls, diagnosticsTarget }: Props) {
   const { playing } = useClockState(clock);
   const [snapping, setSnapping] = useState(true);
+  const [viewZoom, setViewZoom] = useState(100);
+  const viewport = useRef<HTMLDivElement>(null);
+  const viewFrame = useRef<HTMLDivElement>(null);
+  const zoomAnchor = useRef<{ x: number; y: number } | null>(null);
+  const changeViewZoom = (value: number) => {
+    const next = Math.min(400, Math.max(25, value));
+    if (next === viewZoom) return;
+    const view = viewport.current;
+    const frame = viewFrame.current;
+    if (view && frame) {
+      const bounds = view.getBoundingClientRect();
+      const picture = frame.getBoundingClientRect();
+      if (picture.width > 0 && picture.height > 0) {
+        zoomAnchor.current = {
+          x: Math.max(0, Math.min(1, (bounds.left + view.clientWidth / 2 - picture.left) / picture.width)),
+          y: Math.max(0, Math.min(1, (bounds.top + view.clientHeight / 2 - picture.top) / picture.height)),
+        };
+      }
+    }
+    setViewZoom(next);
+  };
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    const frame = viewFrame.current;
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (!view || !frame || !anchor) return;
+    const bounds = view.getBoundingClientRect();
+    const picture = frame.getBoundingClientRect();
+    view.scrollLeft += picture.left + anchor.x * picture.width - bounds.left - view.clientWidth / 2;
+    view.scrollTop += picture.top + anchor.y * picture.height - bounds.top - view.clientHeight / 2;
+  }, [viewZoom]);
   const experimentalEndFrame = experiments.endFrame;
   const conservativeEndFrame = experiments.conservativeEndFrame;
   const experimentalSegments = experiments.segments;
+  const warmPlayback = import.meta.env.DEV && experiments.warmPlayback === true && conservativeEndFrame && experimentalSegments;
+  const expandedPreparation = experimentalEndFrame || (experimentalSegments && !conservativeEndFrame);
   const timingEnabled = import.meta.env.DEV && experiments.timings === true;
+  const [traceEvents, setTraceEvents] = useState<TraceEvent[]>([]);
+  const traceId = useRef(0);
+  const boundaryOwner = useRef(Symbol("preview boundary")).current;
+  const boundaryTiming = useRef<{ time: number; frame: number } | null>(null);
+  const timingEnabledRef = useRef(timingEnabled);
+  const recordTrace = useCallback((text: string) => {
+    const event = { id: ++traceId.current, text };
+    setTraceEvents((previous) => [...previous.slice(-99), event]);
+  }, []);
+  const finishBoundaryTiming = useCallback((outcome: "complete" | "interrupted") => {
+    const started = boundaryTiming.current;
+    boundaryTiming.current = null;
+    if (started) recordTrace(`boundary hold ${started.frame}: frame ${started.frame} → ${clock.frame}, ${Math.round(performance.now() - started.time)} ms (${outcome})`);
+  }, [clock, recordTrace]);
+  const holdBoundary = useCallback((frame: number) => {
+    if (timingEnabledRef.current && !boundaryTiming.current) boundaryTiming.current = { time: performance.now(), frame };
+    clock.hold(boundaryOwner);
+  }, [boundaryOwner, clock]);
+  useLayoutEffect(() => {
+    timingEnabledRef.current = timingEnabled;
+    if (!timingEnabled) boundaryTiming.current = null;
+  }, [timingEnabled]);
+  useEffect(() => {
+    setTraceEvents([]);
+    if (!timingEnabled) return;
+    const pending: Partial<Record<"buffering" | "starting", { time: number; frame: number }>> = {};
+    const observe = () => {
+      if (!clock.playing) finishBoundaryTiming("interrupted");
+      for (const phase of ["buffering", "starting"] as const) {
+        const active = clock.playing && clock[phase];
+        const started = pending[phase];
+        if (active && !started) pending[phase] = { time: performance.now(), frame: clock.frame };
+        else if (!active && started) {
+          delete pending[phase];
+          recordTrace(`clock ${phase}: frame ${started.frame} → ${clock.frame}, ${Math.round(performance.now() - started.time)} ms (${clock.playing ? "complete" : "interrupted"})`);
+        }
+      }
+    };
+    observe();
+    return clock.onState(observe);
+  }, [clock, finishBoundaryTiming, recordTrace, timingEnabled]);
   const [playbackSources, setPlaybackSources] = useState(() => new Map(
     currentProject.assets.map((asset) => [sourceIdentity(asset), asset.proxyPath])));
   useEffect(() => {
@@ -810,7 +1031,6 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const nextEndLayerKey = useRef("");
   const endLayerKey = useRef("");
   const audioLayersKey = useRef("");
-  const boundaryOwner = useRef(Symbol("preview boundary")).current;
   const mediaTracks = useRef(new Set<string>());
   const [overlay, setOverlay] = useState<Overlay>("empty");
   const [previewError, setPreviewError] = useState<PreviewProblem | null>(null);
@@ -871,7 +1091,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     ]);
     const entering = [...nextTracks].some((id) => !mediaTracks.current.has(id));
     mediaTracks.current = nextTracks;
-    if (entering && clock.playing) clock.hold(boundaryOwner);
+    if (entering && clock.playing) holdBoundary(frame);
     const nextKey = activeKey(active);
     if (nextKey !== layersKey.current) {
       layersKey.current = nextKey;
@@ -886,7 +1106,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
         if (candidate.clip.timelineStart <= frame) continue;
         if (candidate.clip.timelineStart > horizon) break;
         candidates.push(candidate);
-        if (candidates.length === (experimentalEndFrame || experimentalSegments ? EXPERIMENTAL_UPCOMING_LIMIT : 1)) break;
+        if (candidates.length === (expandedPreparation ? EXPERIMENTAL_UPCOMING_LIMIT : 1)) break;
       }
     }
     const candidateKey = activeKey(candidates);
@@ -926,7 +1146,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     } else {
       setOverlay("none");
     }
-  }, [boundaryOwner, clock, conservativeEndFrame, experimentalEndFrame, experimentalSegments, groupEnds, groups, offline, project, upcoming]);
+  }, [clock, conservativeEndFrame, experimentalEndFrame, experimentalSegments, expandedPreparation, groupEnds, groups, holdBoundary, offline, project, upcoming]);
 
   useClockTick(clock, sync);
   useEffect(() => clock.onState(sync), [clock, sync]);
@@ -942,12 +1162,14 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     }
     const boundary = mediaBoundaries[low];
     if (boundary === undefined || boundary > to) return to;
-    clock.hold(boundaryOwner);
+    if (timingEnabledRef.current) recordTrace(`boundary guard: frame ${boundary}`);
+    holdBoundary(boundary);
     return boundary;
-  }), [boundaryOwner, clock, mediaBoundaries]);
+  }), [clock, holdBoundary, mediaBoundaries, recordTrace]);
   useEffect(() => {
+    finishBoundaryTiming(clock.playing ? "complete" : "interrupted");
     clock.release(boundaryOwner);
-  }, [audioLayers, boundaryOwner, clock, layers, offline]);
+  }, [audioLayers, boundaryOwner, clock, finishBoundaryTiming, layers, offline]);
   useEffect(() => () => clock.release(boundaryOwner), [boundaryOwner, clock]);
 
   const reportError = useCallback((problem: PreviewProblem) => {
@@ -974,15 +1196,24 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const previousSlots = useRef<VisualSlot[]>([]);
   const slots: VisualSlot[] = [];
   const usedKeys = new Set<string>();
-  const nextGroups = new Set(experimentalEndFrame || experimentalSegments ? nextLayers.map(({ clip }) => groups.get(clip.id)) : []);
+  const nextGroups = new Set(expandedPreparation ? nextLayers.map(({ clip }) => groups.get(clip.id)) : []);
   const fpsKey = `${project.settings.fps.num}/${project.settings.fps.den}`;
+  const warmGroup = useRef<string | null>(null);
+  if (!warmPlayback) warmGroup.current = null;
+  else if (!playing) {
+    const activeGroups = layers.map(({ clip }) => groups.get(clip.id));
+    if (!activeGroups.includes(warmGroup.current ?? undefined)) {
+      warmGroup.current = activeGroups.find((group) => group && segmentPreview.segments.get(group)?.pausedOnly) ?? null;
+    }
+    if (!warmGroup.current) warmGroup.current = activeGroups.find((group) => group && segmentPreview.segments.get(group)?.pausedOnly) ?? null;
+  }
   const addSlot = (active: ActiveClip, preloading: boolean) => {
     const group = groups.get(active.clip.id) ?? `${active.track.id}:${active.clip.id}`;
     const available = (slot: VisualSlot) => !usedKeys.has(slot.key);
     const matching = previousSlots.current.find((slot) => available(slot) && slot.group === group)
       ?? (!preloading ? previousSlots.current.find((slot) =>
         available(slot) && !slot.preloading && !slot.retained && !nextGroups.has(slot.group) &&
-        (!(experimentalEndFrame || experimentalSegments) || slot.projectId === project.id) &&
+        (!expandedPreparation || slot.projectId === project.id) &&
         slot.active.track.id === active.track.id) : undefined);
     let key = matching?.key ?? `video:${group}`;
     if (!matching) {
@@ -998,7 +1229,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   };
   layers.filter(({ asset }) => !offline?.has(asset.id)).forEach((active) => addSlot(active, false));
   nextLayers.filter(({ asset }) => !offline?.has(asset.id)).forEach((active) => addSlot(active, true));
-  if (experimentalEndFrame || experimentalSegments) {
+  if (expandedPreparation) {
     const frame = Math.min(clock.frame, Math.max(0, timelineDuration(project) - 1));
     const retained = previousSlots.current.filter((slot) => {
       if (usedKeys.has(slot.key) || slot.preloading || slot.active.asset.kind !== "video" ||
@@ -1036,14 +1267,57 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       {refreshingStatus ? "Refreshing preview status..." : "Refresh preview status"}
     </button>
   );
+  const hasGuidance = Boolean((audioError && !mediaUnavailable) || offlineLayers.length ||
+    (!mediaUnavailable && (visibleOverlay === "error" || layers.some(({ asset }) =>
+      asset.kind === "video" && proxyStates?.get(asset.id)?.state === "failed"))));
 
   return (
+    <DiagnosticTarget.Provider value={diagnosticsTarget ?? null}>
     <div className="preview-content">
-    {experimentalSegments && <span>Experimental segments when available; longer groups use paused windows and fall back for playback.</span>}
-    {experimentalSegments && segmentPreview.preparing && <span role="status">Preparing nearby segments; fallback playback remains available.</span>}
-    {experimentalSegments && segmentPreview.warning && <span role="status">{segmentPreview.warning}</span>}
-    <div className="preview-frame" style={{ aspectRatio: `${project.settings.width} / ${project.settings.height}` }}>
+    {experimentalSegments && <Diagnostic><span>Experimental segments when available; longer groups use paused windows and fall back for playback.</span></Diagnostic>}
+    {experimentalSegments && segmentPreview.preparing && <Diagnostic><span role="status">Preparing nearby segments; fallback playback remains available.</span></Diagnostic>}
+    {experimentalSegments && segmentPreview.warning && <Diagnostic><span role="status">{segmentPreview.warning}</span></Diagnostic>}
+    <div className="preview-viewport" ref={viewport} role="region" aria-label="Preview viewport" tabIndex={0}
+      onKeyDown={(event) => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) event.stopPropagation();
+      }}>
+      {audioError && !mediaUnavailable && (
+        <div className="audio-preview-error">
+          <RecoveryErrorNotice config={config} problem={audioError} />
+          <button onClick={() => { setAudioError(null); setRetryToken((token) => token + 1); }}>Retry audio</button>
+          {refreshControl}
+        </div>
+      )}
+      {offlineLayers.length > 0 && (
+        <div className="preview-error">
+          <RecoveryErrorNotice config={config} problem={previewProblem("PREVIEW_OFFLINE",
+            "The latest media-status check reported offline originals.")} />
+          <p>Unavailable: {[...new Set(offlineLayers.map(({ asset }) => asset.name))].join(", ")}</p>
+          {refreshControl}
+        </div>
+      )}
+      {!mediaUnavailable && layers.filter(({ asset }) => asset.kind === "video").map(({ track, asset }) => {
+        const state = proxyStates?.get(asset.id);
+        return state?.state === "failed" && <RecoveryErrorNotice key={track.id} config={config} recordUnknown={false}
+          problem={previewProblem("PREVIEW_JOB_FAILED", state.message ?? "Optimization failed without details.",
+            "preview-prepare", "job", state.diagnosticId)} />;
+      })}
+      {!mediaUnavailable && visibleOverlay === "error" && (
+        <div className="preview-error">
+          {previewError && <RecoveryErrorNotice config={config} problem={previewError} />}
+          <button onClick={retry}>Retry preview</button>
+          {refreshControl}
+        </div>
+      )}
+    <div className="preview-viewport-content">
+    <div ref={viewFrame} className="preview-frame" style={{
+      aspectRatio: `${project.settings.width} / ${project.settings.height}`,
+      width: `min(${viewZoom}cqw, ${viewZoom * project.settings.width / project.settings.height}cqh)`,
+    }}>
       <div className="preview-canvas">
+      {timingEnabled && <Diagnostic><output aria-label="preview boundary trace">
+        {traceEvents.length ? [...traceEvents].reverse().map((event) => <div key={event.id}>{event.text}</div>) : "No playback boundary events yet."}
+      </output></Diagnostic>}
       {slots.sort((a, b) => a.active.track.order - b.active.track.order).map(({ active, preloading, retained, endTarget, key, group }) => (
         <PreviewLayer
           key={experimentalSegments ? `${key}:${group}` : key}
@@ -1061,6 +1335,9 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           segmentIdentity={experimentalSegments ? segmentPreview.identities.get(group) : undefined}
           timingEnabled={timingEnabled}
           timingRow={layers.findIndex((layer) => layer.track.id === active.track.id)}
+          recordTrace={recordTrace}
+          preparePlaybackEnd={conservativeEndFrame && experimentalSegments}
+          warmPlayback={warmPlayback && warmGroup.current === group && !preloading && !retained}
         />
       ))}
       {audioLayers.filter(({ asset }) => !offline?.has(asset.id)).map((active) => (
@@ -1074,6 +1351,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           onError={reportAudioError}
           timingEnabled={timingEnabled}
           timingRow={layers.length + audioLayers.findIndex((layer) => layer.track.id === active.track.id)}
+          recordTrace={recordTrace}
         />
       ))}
       {canvas && !mediaUnavailable && visibleOverlay === "none" && (
@@ -1083,12 +1361,23 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       {!mediaUnavailable && overlay === "empty" && <span className="placeholder">{project.assets.length ? "Add a clip to the timeline" : "Import media to begin"}</span>}
       {!mediaUnavailable && overlay === "gap" && <span className="placeholder">No clip here</span>}
       {!mediaUnavailable && overlay === "audio" && <span className="placeholder">No video at playhead; audio track is active</span>}
-      {(mediaUnavailable || visibleOverlay === "error") && <span className="placeholder">Preview unavailable - see guidance below</span>}
+      {(mediaUnavailable || visibleOverlay === "error") && <span className="placeholder">Preview unavailable - see guidance above</span>}
       <PreviewText project={project} clock={clock} controls={textControls} />
       <PreviewCaptions project={project} clock={clock} />
     </div>
-      {canvas && (
+    </div>
+    </div>
         <div className="preview-tools">
+          <div className="preview-view-zoom" aria-label="Preview view zoom" data-preview-view-control>
+            <button aria-label="Zoom out preview view" title="Zoom out the editor view; export is unchanged"
+              disabled={viewZoom <= 25} onClick={() => changeViewZoom(viewZoom - 25)}>−</button>
+            <span>{viewZoom}% of fit</span>
+            <button aria-label="Zoom in preview view" title="Zoom in the editor view; export is unchanged"
+              disabled={viewZoom >= 400} onClick={() => changeViewZoom(viewZoom + 25)}>+</button>
+            <button onClick={() => changeViewZoom(100)} title="Fit the export frame in the preview viewport">Fit preview</button>
+          </div>
+          {hasGuidance && <button onClick={() => viewport.current?.scrollTo({ top: 0 })}>View preview problem</button>}
+          {canvas && <>
           {canvas.cropControls && <button aria-pressed={canvas.cropControls.active} disabled={Boolean(fitDisabledReason)}
             title={fitDisabledReason ?? "Toggle crop edge and corner handles. Choose the crop constraint in Properties or the right-click menu."}
             onClick={() => { clock.pause(); canvas.cropControls?.onActive(!canvas.cropControls.active); }}>Crop</button>}
@@ -1103,37 +1392,20 @@ export function Preview({ config, project: currentProject, folder, clock, experi
             title="Snap pictures to the canvas center, edges and other pictures while dragging. Hold Alt to move freely.">
             Snap {snapping ? "on" : "off"}
           </button>
+          </>}
         </div>
-      )}
-      {audioError && !mediaUnavailable && (
-        <div className="audio-preview-error">
-          <RecoveryErrorNotice config={config} problem={audioError} />
-          <button onClick={() => { setAudioError(null); setRetryToken((token) => token + 1); }}>Retry audio</button>
-          {refreshControl}
-        </div>
-      )}
-      {offlineLayers.length > 0 ? (
-        <div className="preview-error">
-          <RecoveryErrorNotice config={config} problem={previewProblem("PREVIEW_OFFLINE",
-            "The latest media-status check reported offline originals.")} />
-          <p>Unavailable: {[...new Set(offlineLayers.map(({ asset }) => asset.name))].join(", ")}</p>
-          {refreshControl}
-        </div>
-      ) : null}
       {!mediaUnavailable && layers.some(({ asset }) => asset.kind === "video") && (
         <div className="preview-source-status">
           {layers.filter(({ asset }) => asset.kind === "video").map(({ track, asset }) => {
             const state = proxyStates?.get(asset.id);
             const pending = state?.state === "queued" || state?.state === "running";
             return <div key={track.id}>
-              <span>{asset.name}: {experimentalSegments ? "Fallback: " : ""}{asset.proxyPath ? "Optimized preview" : experimentalSegments ? "original" : "Editing original"}
+              <span>{asset.name}: {asset.proxyPath ? `Optimized preview${experimentalSegments ? " available" : ""}` : experimentalSegments ? "Original available" : "Editing original"}
                 {pending ? ` · Optimizing preview: ${state.state === "queued" ? "queued" : `${state.percent}%`}` : ""}
                 {state?.state === "cancelled" ? " · Optimization cancelled" : ""}
+                {state?.state === "failed" ? " · Optimization failed; see preview guidance" : ""}
                 {!asset.proxyPath && currentProject.assets.find((candidate) => candidate.id === asset.id)?.proxyPath ? " · Optimized preview ready; pause to switch" : ""}
               </span>
-              {state?.state === "failed" && <RecoveryErrorNotice config={config} recordUnknown={false}
-                problem={previewProblem("PREVIEW_JOB_FAILED", state.message ?? "Optimization failed without details.",
-                  "preview-prepare", "job", state.diagnosticId)} />}
               {onPreviewJob && (!asset.proxyPath || pending) && (
                 <button disabled={previewJobBusy} onClick={() => onPreviewJob(asset.id, pending ? "cancel" : "prepare")}>
                   {pending ? "Cancel preparation" : state?.state === "failed" ? "Retry optimized preview" : "Prepare optimized preview"}
@@ -1143,13 +1415,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           })}
         </div>
       )}
-      {!mediaUnavailable && visibleOverlay === "error" && (
-        <div className="preview-error">
-          {previewError && <RecoveryErrorNotice config={config} problem={previewError} />}
-          <button onClick={retry}>Retry preview</button>
-          {refreshControl}
-        </div>
-      )}
     </div>
+    </DiagnosticTarget.Provider>
   );
 }

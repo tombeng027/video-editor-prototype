@@ -22,8 +22,8 @@ export function UnknownErrorInbox({ config }: { config: EngineConfig }) {
     setLoaded(true);
     setError(null);
   };
-  return <details className="development-inbox">
-    <summary>Developer diagnostics and follow-ups</summary>
+  return <div className="development-inbox">
+    <h2>Developer diagnostics and follow-ups</h2>
     <p>For maintainers and contributors only. These are historical investigation reports, not a list of confirmed current bugs. Regular users do not need to resolve them.</p>
     <p>Reports stay local with no automatic upload; no media or project paths are included. Hide this section using Show developer tools in Help &gt; Errors &amp; troubleshooting.</p>
     <button onClick={() => void load()} disabled={loading}>{loading ? "Loading follow-ups..." : "Load local follow-ups"}</button>
@@ -45,5 +45,5 @@ export function UnknownErrorInbox({ config }: { config: EngineConfig }) {
         <textarea readOnly rows={10} value={JSON.stringify(record, null, 2)} />
       </label>
     </details>)}
-  </details>;
+  </div>;
 }

@@ -2,7 +2,7 @@
 
 [Back to index](./README.md)
 
-**Status:** target UX, not a current feature inventory. Current UI has landing/create/open, resizable panes, multi-track visual/audio timeline with move/trim/split/delete, split audio, track mute/lock/rename/reorder, Undo/Redo, Icon transport buttons (Lucide icons via `lucide-react`; Previous/Next frame, Play/Pause, Split, Delete keep their accessible names and tooltips) and Left/Right arrow frame stepping, layered preview with canvas editing (select, move, proportional resize, snapping guides, right-click layer order), Properties (appearance, speed, animations, and multi-zoom ranges with primary timing/scale controls plus collapsed advanced easing/focus options) and export. Native modal input isolation and creation/start pending guards are implemented and verified locally; complete editor accessibility is not certified. Settings, path drag/drop from the OS, search and AI/caption-generation workflows are planned. Responsive collapse remains planned; see [Review status](./16-review-plan-and-system-status.md).
+**Status:** target UX, not a current feature inventory. Current UI has landing/create/open, resizable panes, multi-track visual/audio timeline with move/trim/split/delete, split audio, track mute/lock/rename/reorder, Undo/Redo, Icon transport buttons (Lucide icons via `lucide-react`; Previous/Next frame, Play/Pause, Split, Delete keep their accessible names and descriptions) and Left/Right arrow frame stepping, layered preview with canvas editing (select, move, proportional resize, snapping guides, right-click layer order), Properties (appearance, speed, animations, and multi-zoom ranges with primary timing/scale controls plus collapsed advanced easing/focus options) and export. A Settings dialog covers import and timeline-follow defaults and developer-tools visibility. Native modal input isolation and creation/start pending guards are implemented and verified locally; complete editor accessibility is not certified. Additional settings, path drag/drop from the OS, search and AI/caption-generation workflows are planned. Responsive collapse remains planned; see [Review status](./16-review-plan-and-system-status.md).
 
 ## Screens
 
@@ -58,7 +58,7 @@ whole-object style.
 1. **Landing:** recent projects list, Create New Project, Open Project. Shows a missing-project state for moved folders. The create dialog sets name, location, resolution and frame rate (a preset, or "use the first imported video's frame rate").
 2. **Editor:** four panes plus a top bar (project name, save status, export).
 
-A planned **Settings** dialog (reachable from both screens) will hold the app-level settings listed in [Testing and Settings](./12-testing-and-settings.md). There is no Settings dialog today.
+The **Settings** dialog is reachable from both screens. Media provides an import default; Timeline sets the initial follow-playhead behavior for newly opened projects; Developer shares the existing tools visibility preference with Help. Other settings in [Testing and Settings](./12-testing-and-settings.md) remain planned.
 
 ### Implemented modal policy
 
