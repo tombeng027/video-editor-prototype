@@ -1039,10 +1039,15 @@ use percentages of independent entrance/exit phases and can be combined. A
 separate FFmpeg path downloads only the synthetic sample; it does not change or
 export a project or save effects in the animation library. The owner reported
 the experiment and shared timing controls looked good, and liked the revised
-perpendicular slide shake. Manual acceptance of the updated slide-shake export
-and very short durations remains open. A review fixed two-frame shakes that
-previously evaluated to zero; synthetic FFmpeg and focused UI checks cover the
-change. Real-media preview, real-project export and gradients remain future work.
+perpendicular slide shake. A review fixed two-frame shakes that previously
+evaluated to zero; synthetic FFmpeg and focused UI checks cover the change.
+The owner subsequently reported that the shake fix and slide export tested good.
+This does not complete the broader manual checklist or establish acceptance of
+every short duration. Real-media preview, real-project export and gradients
+remain future work.
+The 2026-12-15 full JavaScript run passed 1,088 of 1,089 tests; one project API
+test used a stale schema-version fixture. The corrected test file passes all
+21 cases, and the full-suite rerun passed all 65 files and 1,089 tests.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;
