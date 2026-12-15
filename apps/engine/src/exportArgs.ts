@@ -33,8 +33,9 @@ const gain = (volume: number | undefined) => volume === undefined || volume === 
  * Builds an FFmpeg command that composites visual layers and mixes independent audio clips.
  * Gaps are black and silent. Every visual layer's own sound is mixed unless split away or its track is muted.
  */
-export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, ExportAsset>, outFile: string,
-  settings: ResolvedExportSettings = resolveExportSettings(plan), captionFile?: string): string[] {
+export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string, ExportAsset>, outFile: string,
+  settings: ResolvedExportSettings = resolveExportSettings(plan), captionFile?: string, graphFile?: string
+): { args: string[]; filterGraph?: string } {
   const width = even(plan.width);
   const height = even(plan.height);
   const rate = `${plan.fps.num}/${plan.fps.den}`;
@@ -215,10 +216,7 @@ export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, Ex
     videoOutput = "exportVideo";
   }
   const graph = chains.join(";");
-  const args = [
-    "-y",
-    ...inputs,
-    "-filter_complex", graph,
+  const output = [
     "-map", `[${videoOutput}]`,
     "-map", `[${audioOutput}]`,
     "-c:v", "libx264",
@@ -234,11 +232,21 @@ export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, Ex
     "-nostats",
     outFile,
   ];
-  if (args.join(" ").length > MAX_ARG_CHARS) {
+  const inline = ["-y", ...inputs, "-filter_complex", graph, ...output];
+  if (inline.join(" ").length <= MAX_ARG_CHARS) return { args: inline };
+
+  const args = ["-y", ...inputs, "-/filter_complex", graphFile ?? "", ...output];
+  if (!graphFile || args.join(" ").length > MAX_ARG_CHARS) {
     throw new ExportPlanError(
       "TOO_MANY_CUTS",
       `This timeline has ${plan.segments.length} segments, which is more than the prototype exporter can handle in one pass.`,
     );
   }
-  return args;
+  return { args, filterGraph: graph };
+}
+
+/** Inline-only callers have no lifecycle for a temporary graph file. */
+export function buildExportArgs(plan: RenderPlan, assets: ReadonlyMap<string, ExportAsset>, outFile: string,
+  settings?: ResolvedExportSettings, captionFile?: string): string[] {
+  return buildExportCommand(plan, assets, outFile, settings, captionFile).args;
 }

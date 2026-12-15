@@ -1,0 +1,13 @@
+# Video editor development
+
+Start with the [runtime architecture](docs/ARCHITECTURE.md) and use the
+[session checklist](docs/20-development-session-checklist.md) at start and
+handoff. Follow the [contribution workflow](CONTRIBUTING.md#contribution-workflow).
+Read only the detailed references relevant to the task.
+
+Inspect -> Plan -> Implement -> Review diff -> Verify -> Handoff.
+For reviews and proposals, stop before implementation unless approved.
+Confirm scope before changing saved formats, time math, playback coordination,
+export architecture or dependencies. Follow the checklist's credit and approval
+limits. Treat source as evidence of current behavior, not proof of intended UX;
+flag discrepancies rather than silently changing behavior to match prose.

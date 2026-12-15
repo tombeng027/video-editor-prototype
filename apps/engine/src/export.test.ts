@@ -7,8 +7,9 @@ import type { FastifyInstance } from "fastify";
 import { ANIMATION_CATALOG, animatedTransform, CANVAS_ASPECT_PRESETS, canvasSizeForAspect, clipCanvasRect, ClipAnimationsSchema, ClipZoomSchema, DEFAULT_EXPORT_SETTINGS, resolveExportSettings, type Asset, type Command, type OfflineAsset, type Project } from "@ve/schema";
 import { applyCommands, buildRenderPlan, createEmptyProject, type RenderPlan } from "@ve/timeline-core";
 import { buildApp } from "./app.js";
+import { runFfmpeg } from "./ffmpegRun.js";
 import { loadConfig } from "./config.js";
-import { buildExportArgs, ExportPlanError, type ExportAsset } from "./exportArgs.js";
+import { buildExportArgs, buildExportCommand, ExportPlanError, type ExportAsset } from "./exportArgs.js";
 import { durationMatches, exportFileName, findOfflineAssets } from "./exporter.js";
 import type { DurationProbe, ExportFileRemover, ExportRunner } from "./exporter.js";
 
@@ -223,6 +224,23 @@ describe("buildExportArgs", () => {
   it("refuses timelines that would exceed the command-line limit", () => {
     const many = Array.from({ length: 400 }, (_, i) => ({ id: `c${i}`, a: "a", at: i * 2, i: 0, o: 1 }));
     expect(() => buildExportArgs(plan(withTrack(many)), assets, "o")).toThrow(/more than the prototype exporter/);
+    const longPaths = new Map([["a", { path: "a".repeat(120), hasAudio: true }]]);
+    expect(() => buildExportCommand(plan(withTrack(many)), longPaths, "o", undefined, undefined, "graph.ffgraph"))
+      .toThrow(/more than the prototype exporter/);
+  });
+
+  it.each([1, 2])("moves oversized graphs off the command line for %i visual layers", (layers) => {
+    const count = layers === 1 ? 43 : 23;
+    const project = withTrack(Array.from({ length: count }, (_, i) =>
+      ({ id: `c${i}`, a: "a", at: i * 30, i: i * 30, o: (i + 1) * 30 })));
+    const first = project.tracks[0]!;
+    if (layers === 2) project.tracks.push({ ...first, id: "t2", kind: "overlay", order: 1,
+      clips: first.clips.map((clip) => ({ ...clip, id: `overlay-${clip.id}` })) });
+    const { args, filterGraph } = buildExportCommand(plan(project), assets, "out.mp4.part", undefined, undefined, "graph.ffgraph");
+    expect(filterGraph).toContain(`concat=n=${count}:`);
+    expect(args[args.indexOf("-/filter_complex") + 1]).toBe("graph.ffgraph");
+    expect(args.join(" ").length).toBeLessThanOrEqual(28_000);
+    expect(args.filter((arg) => arg === "-i")).toHaveLength(count * layers);
   });
 });
 
@@ -316,12 +334,16 @@ describe("export routes (fake FFmpeg)", () => {
     expect(files[0]).toMatch(/\.ass$/);
   });
 
-  it.each((["captions", "text"] as const).flatMap((content) =>
+  it.each((["captions", "text", "large graph with captions"] as const).flatMap((content) =>
     (["done", "failed", "cancelled"] as const).map((outcome) => ({ content, outcome }))))(
     "cleans private render files for $content when export is $outcome", async ({ content, outcome }) => {
-    const burnCaptions = content === "captions";
+    const burnCaptions = content !== "text";
     if (burnCaptions) {
-      await setup();
+      if (content === "large graph with captions") {
+        const result = await commands([{ type: "AddAsset", asset: asset("a", source) }, trackCmd,
+          ...Array.from({ length: 45 }, (_, i) => clipCmd(`c${i}`, "a", i * 2, 0, 2))]);
+        expect(result.statusCode).toBe(200);
+      } else await setup();
       await commands([{ type: "AddCaptionCue", cue: { id: "tail", start: 90, end: 150, text: "Late caption" } }]);
     } else {
       const added = await commands([
@@ -335,12 +357,16 @@ describe("export routes (fake FFmpeg)", () => {
     const before = (await app.inject({ url: "/project", headers })).json();
     probed = 5;
     let captionPath = "";
+    let graph = "";
     runner = async (input) => {
       expect(input.durationSeconds).toBe(5);
       expect(input.cwd).toBe(path.join(folder, "exports"));
       const files = await readdir(input.cwd!);
       captionPath = path.join(input.cwd!, files.find((file) => file.endsWith(".ass"))!);
       expect(await readFile(captionPath, "utf8")).toContain("Late caption");
+      if (content === "large graph with captions") {
+        graph = await readFile(input.args[input.args.indexOf("-/filter_complex") + 1]!, "utf8");
+      }
       if (outcome === "failed") throw new Error("Synthetic render failure.");
       if (outcome === "cancelled") {
         await new Promise<void>((_resolve, reject) => {
@@ -355,6 +381,7 @@ describe("export routes (fake FFmpeg)", () => {
     if (outcome === "cancelled") await app.inject({ method: "POST", url: "/project/export/cancel", headers });
     expect(await settle()).toMatchObject({ state: outcome, settings: { burnCaptions } });
     expect(captionPath).not.toBe("");
+    if (content === "large graph with captions") expect(graph).toContain(`ass=filename=${path.basename(captionPath)}`);
     await expect(stat(captionPath)).rejects.toMatchObject({ code: "ENOENT" });
     const outputs = await readdir(path.join(folder, "exports"));
     expect(outputs).toHaveLength(outcome === "done" ? 1 : 0);
@@ -1144,6 +1171,36 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     for (const [x, y] of [[left + 4, midY], [right - 4, midY], [midX, top + 4], [midX, bottom - 4]] as const) expect(isBlue(x, y)).toBe(true);
     for (const [x, y] of [[left - 4, midY], [right + 4, midY], [midX, top - 4], [midX, bottom + 4]] as const) expect(isBlue(x, y)).toBe(false);
   }, 20_000);
+
+  it("renders a file-backed graph and removes it before publishing the MP4", async () => {
+    const folder = path.join(tmp, "large graph");
+    const source = path.join(tmp, "still.png");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=red:s=160x90", "-frames:v", "1", source], { stdio: "pipe" });
+    let graphSize = 0;
+    app = await buildApp(loadConfig({ ENGINE_TOKEN: "secret", ENGINE_DATA_DIR: path.join(tmp, "graph-data") }), undefined, {
+      exportRunner: async (input) => {
+        const graph = input.args[input.args.indexOf("-/filter_complex") + 1]!;
+        graphSize = (await stat(graph)).size;
+        await runFfmpeg(input);
+      },
+    });
+    await app.inject({ method: "POST", url: "/project/create", headers, payload: { folder, name: "Large", fps, width: 160, height: 90 } });
+    const commands: Command[] = [
+      { type: "AddAsset", asset: asset("a", source, { kind: "image", fps: null, hasAudio: false, width: 160, height: 90 }) },
+      trackCmd, ...Array.from({ length: 60 }, (_, i) => clipCmd(`still${i}`, "a", i * 2, 0, 2)),
+    ];
+    expect((await app.inject({ method: "POST", url: "/project/commands", headers, payload: { commands } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/project/export", headers })).statusCode).toBe(202);
+    const result = await vi.waitFor(async () => {
+      const status = (await app.inject({ url: "/project/export", headers })).json();
+      expect(status.state).not.toBe("running");
+      return status;
+    }, { timeout: 30_000 });
+    expect(graphSize).toBeGreaterThan(28_000);
+    expect(result).toMatchObject({ state: "done" });
+    expect(ffprobe(result.outputPath, "stream=nb_read_frames")).toBe("120");
+    expect(await readdir(path.join(folder, "exports"))).toEqual([path.basename(result.outputPath)]);
+  }, 40_000);
 
   it("renders split clips, a gap and a clip without audio to the exact frame count", async () => {
     const withAudio = path.join(tmp, "a.mp4");

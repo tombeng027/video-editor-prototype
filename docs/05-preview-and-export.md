@@ -822,7 +822,16 @@ unknown-error inbox tasks were not loaded or cleared in this bounded slice.
 - **Export-start recovery (K24 slice):** start has a 15-second deadline covering fetch and body parsing. The client supplies a fresh attempt UUID. Explicit start rejections allow retry/close; transport, malformed response or unexpected server failure keeps the native modal locked with Check export status. Only a non-idle result identifying that attempt resolves uncertainty; prior results, absent IDs and idle do not prove a delayed request cannot still arrive. Matching running adopts normal polling/cancel; matching terminal permits retry/close. Checks never repeat the start mutation. This is correlation, not idempotent POST retry, durable job history or multi-client ownership.
 - **Remaining uncertainty:** an unreachable/reset engine or a request that never arrived can leave this conservative modal locked; check again, or reload only after confirming the old engine has stopped. Older engines without attempt IDs cannot reconcile ambiguous starts. Deploy client/schema/engine together. Checks do not guarantee recoverability; show-in-folder and broader create/open/import recovery remain outside this slice.
 - **Refusals (422):** `EMPTY_TIMELINE`, `OFFLINE_MEDIA` (names the files), `TOO_MANY_CUTS`, `MISSING_ASSET`.
-- **Limits:** audio/video transition timing is not sample-accurate, and many cuts hit the Windows command-line limit (see L8 in the backlog).
+- **Large graphs:** commands up to 28,000 joined characters retain inline
+  `-filter_complex`. Above that budget the engine passes the same graph through
+  `-/filter_complex` using an exclusively created `.mp4.part.ffgraph` beside
+  the output. This requires FFmpeg with file-loaded option support (checked on
+  9.0.2). The engine waits for the writer to settle, then removes temporary
+  graph and ASS files before publication. Failure or cancellation also triggers
+  cleanup of owned files. Cleanup errors prevent a successful result.
+- **Limits:** repeated inputs and paths can still exceed the argument budget
+  even without the graph (`TOO_MANY_CUTS`, L8). Audio/video transition timing
+  is not sample-accurate.
 
 ## Candidate preview rendering
 

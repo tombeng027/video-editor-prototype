@@ -1422,9 +1422,15 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 - [ ] Drag an audio clip's right trim handle past the source duration; confirm the source loops to fill the extended clip. Trim either edge and confirm preview timing follows the new range.
 - [ ] Mute/unmute an audio row and reorder audio rows; confirm preview output reflects the mute state and remains synchronized with the shared playhead.
 - [ ] Export with audio continuing beyond the last visual clip; confirm the output duration includes the audio and the audio starts at its timeline position. Mute the row and confirm it no longer contributes sound.
-- [ ] Test an audio-only timeline: preview plays the audio and export contains a black video bed with the audio track.
+- [ ] Test an audio-only timeline: preview plays the audio. The editor currently disables Export without a visual clip or visible Text clip. The engine can render audio over black; that is not an end-to-end editor check.
 
 ### M2 Slice C: export
+
+- [ ] In a disposable project, export 60 consecutive short clips with linked
+  audio and short source paths. Check playback across cuts and the final duration.
+  Repeat with caption burn-in and cancel during rendering. After each attempt
+  settles, check that no new `.part`, `.ffgraph` or `.ass` files remain and
+  that cancelling did not replace the completed MP4.
 - [ ] Save, close, reopen: the timeline is identical.
 - [ ] Export an MP4 with progress; cancel works; the duration matches the timeline.
 - [ ] A missing source file blocks export with a clear list (K7): rename the source, refocus the window; the asset shows Offline, clips turn red, Export is disabled.

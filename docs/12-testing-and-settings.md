@@ -33,7 +33,7 @@ The following table includes planned settings as well as current behavior. Other
 | Ollama base URL | `http://127.0.0.1:11434` |
 | Ollama model | `qwen3:8b` (fallback `llama3.1:8b`) |
 | Default import mode | Reference (Settings > Media; Assets can override) |
-| FFmpeg / ffprobe path | Current: system PATH or environment overrides; bundling is deferred |
+| FFmpeg / ffprobe path | Unpackaged: PATH or environment overrides. Packaged Windows ZIP: bundled media tools. |
 | Proxy resolution | 540p |
 | Autosave | Current: every committed batch; gesture coalescing/save strategy planned for M3 |
 | Vision device | CPU (GPU is a future option) |
@@ -51,4 +51,6 @@ The following table includes planned settings as well as current behavior. Other
 
 ## Prototype distribution
 
-The prototype runs in development mode only. Packaging and installers are out of scope and listed in the future features.
+The desktop supports development, a production launch and an unsigned Windows
+x64 ZIP for local validation. The ZIP is not cleared for distribution; see the
+[third-party inventory](./22-third-party-inventory.md).

@@ -11,13 +11,13 @@ Found during foundation and later slices. Review their acceptance gates before e
 | # | Limitation | Plan |
 |---|---|---|
 | L1 | ~~Engine cleanup on a force-killed shell~~ | **Resolved in M2 Slice A:** stdin-close watchdog (`ENGINE_EXIT_WHEN_PARENT_GONE`), verified by force-killing the shell on Windows |
-| L2 | The desktop shell needs the Vite dev server running; no packaged build | Packaging when feedback requires installable builds; not an already scheduled milestone |
+| L2 | Source development uses Vite; production launch and the local Windows ZIP load built assets | Public distribution remains blocked by the [release gates](./22-third-party-inventory.md) |
 | L3 | No native file dialogs or drag-and-drop paths | Folder picker (Slice A) and media picker (Slice B) done; drag-and-drop paths still to do |
 | L4 | Engine falls back to the token `dev-token` if `ENGINE_TOKEN` is unset | Refuse the default outside dev mode |
 | L5 | `/health` spawns FFmpeg on every call | Cache the probe result for a short TTL |
 | L6 | React component coverage exists for editing/history, captions, canvas, properties, preview and recovery, but is not full native Electron end-to-end coverage | Preserve focused regressions; add native lifecycle/picker and accessibility acceptance for release claims |
 | L7 | No Host-header validation (DNS-rebinding hardening) | Optional; the token already blocks this |
-| L8 | Export uses repeated FFmpeg inputs/filter expressions, so sufficiently complex timelines exceed the Windows command-line limit (refused with TOO_MANY_CUTS). Layered compositing is implemented; command size still limits scalability | Separately scope a filter script or segment-by-segment render when representative projects require it |
+| L8 | Large filter graphs now use a temporary file. Repeated FFmpeg inputs and paths can still exceed the argument budget (`TOO_MANY_CUTS`). | Measure remaining input growth against representative projects before changing the render strategy. |
 
 ## Legal and publication readiness backlog
 

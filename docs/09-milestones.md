@@ -4,6 +4,35 @@
 
 Each milestone should leave the app in a working state.
 
+## Engineering checkpoint - 2026-12-15
+
+The [runtime summary](./ARCHITECTURE.md) and session workflow distinguish
+current behavior from intended behavior. The [no-contact dependency review](./22-third-party-inventory.md#no-contact-distribution-review---2026-12-15)
+does not clear the ZIP for distribution.
+
+Export baseline at `3eab6f4`: in-memory argument construction for 1280x720,
+30 fps, consecutive one-second clips from `C:\media\a.mp4` with linked audio,
+no effects, default output settings and `out.mp4.part`:
+
+| Aligned video layers | Last accepted segment count | Graph / joined argument characters | First `TOO_MANY_CUTS` |
+|---|---:|---:|---:|
+| 1 | 42 | 25,721 / 27,749 | 43 |
+| 2 | 22 | 25,065 / 27,171 | 23 |
+
+These are fixture-specific argument checks, not completed renders or general
+clip limits. The file-backed graph change now accepts the 43- and 23-segment
+command cases. A separate real FFmpeg test rendered 60 still clips into 120
+frames with only the MP4 remaining. All 100 focused export/lifecycle tests,
+engine typecheck and changed-file lint passed. Native long-project acceptance
+and broader FFmpeg version compatibility remain unverified.
+
+An isolated engine smoke exported 60 half-second cuts with linked audio.
+The 36,611-byte graph left 6,103 joined argument characters. Both streams
+lasted 30 seconds; decoded colors matched all 900 frames and tones matched
+the middle 300 ms of every clip. Cancelling a second export with caption
+burn-in at about 40% left only the original MP4 with its SHA-256 unchanged.
+This did not exercise desktop controls or establish sample-accurate audio at cuts.
+
 ## Current focus - 2026-12-01
 
 Owner chose to pause release/compliance work and return to feature development.

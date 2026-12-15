@@ -1,11 +1,11 @@
-import { link, rm, stat, writeFile } from "node:fs/promises";
+import { link, open as openFile, rm, stat } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ExportSettingsSchema, resolveExportSettings, type ExportSettings, type ResolvedExportSettings,
   type ExportState, type OfflineAsset, type Project } from "@ve/schema";
 import { assetDurationInProjectFrames, buildRenderPlan, framesToSeconds, planAssetIds } from "@ve/timeline-core";
 import type { EngineConfig } from "./config.js";
-import { buildExportArgs, ExportPlanError, type ExportAsset } from "./exportArgs.js";
+import { buildExportCommand, ExportPlanError, type ExportAsset } from "./exportArgs.js";
 import { runFfmpeg, type FfmpegRun } from "./ffmpegRun.js";
 import { resolveAssetPath } from "./importer.js";
 import { probeFile, type MediaInfo } from "./media.js";
@@ -99,6 +99,8 @@ export class Exporter {
     const outFile = path.join(open.folder, "exports", exportFileName(open.project.name, this.now()).replace(/\.mp4$/, `-${randomUUID()}.mp4`));
     const part = `${outFile}.part`;
     const captionFile = plan.captionCues?.length || plan.textClips?.length ? `${part}.ass` : undefined;
+    const graphFile = `${part}.ffgraph`;
+    const renderFiles: string[] = [];
     const controller = new AbortController();
     const epoch = this.epoch;
     const version = this.session.version;
@@ -109,6 +111,16 @@ export class Exporter {
         throw new ExportError("EXPORT_CANCELLED", "Export was cancelled before completion.");
       }
       this.session.assertVersion(version);
+    };
+    const writeRenderFile = async (file: string, content: string) => {
+      const handle = await openFile(file, "wx");
+      renderFiles.push(file);
+      try {
+        await handle.writeFile(content);
+      } finally {
+        await handle.close();
+      }
+      assertCurrent();
     };
     return new Promise<ExportState>((resolve, reject) => {
       this.done = (async () => {
@@ -130,14 +142,13 @@ export class Exporter {
               },
             ]),
           );
-          if (captionFile) {
-            await writeFile(captionFile, captionAss(plan.captionCues ?? [], plan.width, plan.height, plan.textClips), { flag: "wx" });
-            assertCurrent();
-          }
-          const args = buildExportArgs(plan, assets, part, settings, captionFile && path.basename(captionFile));
+          const { args, filterGraph } = buildExportCommand(plan, assets, part, settings,
+            captionFile && path.basename(captionFile), graphFile);
+          if (captionFile) await writeRenderFile(captionFile, captionAss(plan.captionCues ?? [], plan.width, plan.height, plan.textClips));
+          if (filterGraph) await writeRenderFile(graphFile, filterGraph);
           resolve(this.current);
           await this.execute({
-            args, part, outFile, controller, epoch, assertCurrent, attemptId, settings, captionFile,
+            args, part, outFile, controller, epoch, assertCurrent, attemptId, settings, renderFiles,
             expectedSeconds: framesToSeconds(plan.totalFrames, plan.fps),
             frameSeconds: settings.fps.den / settings.fps.num,
           });
@@ -145,11 +156,11 @@ export class Exporter {
           const failure = error instanceof ExportPlanError ? new ExportError(error.code, error.message) : error;
           let cleanupFailed = false;
           let cleanupDiagnosticId: string | undefined;
-          if (captionFile) {
-            try { await this.removeFile(captionFile, { force: true }); }
+          for (const file of renderFiles) {
+            try { await this.removeFile(file, { force: true }); }
             catch (cleanupError) {
               cleanupFailed = true;
-              cleanupDiagnosticId = reportDiagnostic("BACKGROUND_JOB_FAILED", cleanupError, { route: "export caption cleanup" });
+              cleanupDiagnosticId = reportDiagnostic("BACKGROUND_JOB_FAILED", cleanupError, { route: "export render file cleanup" });
             }
           }
           if (epoch === this.epoch) {
@@ -162,7 +173,7 @@ export class Exporter {
                 state: "failed",
                 percent: 0,
                 code: cleanupFailed ? "EXPORT_CLEANUP_FAILED" : "EXPORT_FAILED",
-                message: cleanupFailed ? "Caption rendering file cleanup failed. Check engine diagnostics."
+                message: cleanupFailed ? "Temporary rendering file cleanup failed. Check engine diagnostics."
                   : failure instanceof Error ? failure.message : "Export failed.",
                 ...(diagnosticId ? { diagnosticId } : {}),
               }, attemptId);
@@ -182,7 +193,7 @@ export class Exporter {
 
   private async execute(job: {
     settings: ResolvedExportSettings;
-    captionFile?: string;
+    renderFiles: string[];
     attemptId?: string;
     args: string[];
     part: string;
@@ -200,7 +211,7 @@ export class Exporter {
       await this.runner({
         ffmpegPath: this.config.ffmpegPath,
         args: job.args,
-        ...(job.captionFile ? { cwd: path.dirname(job.captionFile) } : {}),
+        ...(job.renderFiles.length ? { cwd: path.dirname(job.part) } : {}),
         durationSeconds: job.expectedSeconds,
         signal: job.controller.signal,
         onProgress: (fraction) => {
@@ -212,7 +223,10 @@ export class Exporter {
         },
       });
       job.assertCurrent();
-      if (job.captionFile) await this.removeFile(job.captionFile, { force: true });
+      while (job.renderFiles.length) {
+        await this.removeFile(job.renderFiles.at(-1)!, { force: true });
+        job.renderFiles.pop();
+      }
       job.assertCurrent();
       const actual = await this.probeDuration(job.part);
       job.assertCurrent();
@@ -235,7 +249,7 @@ export class Exporter {
       this.report({ state: "done", percent: 100, outputPath: job.outFile }, job.attemptId);
     } catch (e) {
       const cleanupErrors: unknown[] = [];
-      for (const file of [...(published ? [job.part, job.outFile] : [job.part]), ...(job.captionFile ? [job.captionFile] : [])]) {
+      for (const file of [...(published ? [job.part, job.outFile] : [job.part]), ...job.renderFiles]) {
         try { await this.removeFile(file, { force: true }); }
         catch (error) { cleanupErrors.push(error); }
       }

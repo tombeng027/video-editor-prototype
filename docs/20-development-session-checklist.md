@@ -7,6 +7,13 @@ Check every category, but update only material affected by the work. "Reviewed,
 no change needed" is valid; unnecessary rewrites and repeated full reviews are not.
 This is a human/assistant workflow, not an automated enforcement mechanism.
 
+Inspect -> Plan -> Implement -> Review diff -> Verify -> Handoff.
+Check the [runtime invariants](./ARCHITECTURE.md) against affected code before
+planning. Confirm changes to project formats, time math, playback coordination,
+export architecture, dependencies or agreed scope before implementation.
+Review the diff against those invariants before validation; update the summary
+when an invariant changes.
+
 ## 1. Start the session
 
 - [ ] Read this checklist and the relevant [milestone](./09-milestones.md).

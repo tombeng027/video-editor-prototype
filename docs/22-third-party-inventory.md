@@ -9,6 +9,27 @@ It records a bounded examination of the existing local ZIP, not a vulnerability
 audit, complete machine-readable SBOM or a license-by-license audit of Chromium.
 The owner's manual acceptance does not resolve source/notice obligations.
 
+### No-contact distribution review - 2026-12-15
+
+This bounded review supersedes the supplier-request next step below, not the
+release hold. Keep the local ZIP private. No supplier change, automatic download,
+source-hosting commitment or outreach is approved.
+
+- **abstract-logging 2.0.1:** the [pinned README](https://github.com/jsumners/abstract-logging/blob/80dfaef91ee87008f4ed2b6e78921d383bccd406/Readme.md#license)
+  links the author's MIT text. Retain the reviewed snapshot and provenance.
+  This is not independent confirmation of the exact notice; the reminder below stands.
+- **Alternative Windows CLI supplier:** [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/0b392d468c422feddf541738819e53fcc5a857c4)
+  publishes build scripts and [binary releases with checksums](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/latest).
+  The [x264 recipe](https://github.com/FFmpeg-Builds/FFmpeg-Builds/blob/0b392d468c422feddf541738819e53fcc5a857c4/scripts.d/50-x264.sh)
+  pins a source revision and excludes LGPL variants. Those variants lack the
+  `libx264` encoder required by our exporter. The latest URL moves and daily
+  retention is limited. Public recipes alone do not demonstrate complete,
+  durable corresponding source for a particular binary. No replacement verified.
+- **Fallback for review:** distributing no CLI executables and documenting
+  separate user installation avoids shipping those two binaries. This requires
+  changing packaged startup and validating tool compatibility. It does not
+  address Electron's media DLL, application notices or other release gates.
+
 ### Development priority update - 2026-12-01
 
 Owner decision: **pause release/compliance investigation and resume feature
@@ -395,7 +416,7 @@ checked, not a new demand for byte-identical reproducible binaries. An online
 GNU-text fetch failed in this pass; the already retained full GPLv3 text was used
 instead. The separate R3-D legal/patent/applicability questions are not resolved.
 
-#### Recommended next decision
+#### Historical supplier-request option (deferred)
 
 Keep the pinned build for local development while the release hold remains.
 The next bounded action is an owner-reviewed supplier request identifying
