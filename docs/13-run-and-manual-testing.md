@@ -4,6 +4,17 @@
 
 How to launch the prototype on a Windows PC and walk through the manual test checklist. Update the checklist as each slice lands.
 
+### Animation creator prototype
+
+- [ ] Open Animation creator from the editor. Choose whole, vertical halves, horizontal halves and four quarters; select each region and assign different entrance and exit effects.
+- [ ] Play the three-second sample and verify regions move independently across the frame. Pause, resume and restart. Changing layouts with assigned effects requires confirmation before resetting them; cancel preserves the current choices.
+- [ ] Select an image or video clip and position the playhead inside it before opening the creator. Confirm the still shows the clip's saved crop, placement, opacity, zoom and existing animation at that frame over black, without other tracks or audio. A playhead outside the clip uses its start and reports that fallback.
+- [ ] Try a portrait project, each division and the built-in sample. Confirm changing regions preserves the picture and effects move independently. For unavailable media, verify the error and retry/sample choices; a failed optimized video may also be retried using the original.
+- [ ] Enter a name, save a regional design, close and reopen the creator, and load it. Verify every region's choices; rename using Save changes and confirm deletion leaves the open draft intact. Closing or loading another design with unsaved edits opens a centered warning; Keep editing/Keep draft and Escape preserve the draft, while the red discard button proceeds. Check this while scrolled down as well.
+- [ ] Confirm saved designs are local to the engine data and remain after an app restart. They do not apply to a project. Closing the creator must not change the selected clip, project, undo history or export.
+- [ ] If a library update is unconfirmed, reload without closing the creator; the draft remains open. If the saved version changed elsewhere, compare both versions before explicitly replacing it, or save the draft under a new name.
+- [ ] Check small-window layout, region-button keyboard focus and modal close/focus restoration. Moving video, applying designs and export parity are not implemented.
+
 ### Timeline control descriptions
 
 - [ ] Hover and keyboard-focus Split, Delete, Copy and Paste in an isolated project. Descriptions should remain readable near window edges, be hoverable, and close with Escape without running an editor shortcut. Moving the pointer off a control and its description closes it immediately; keyboard focus keeps it visible.
@@ -973,8 +984,8 @@ all-format playback certification.
   position/scale/opacity with preview. Other layers starting/ending must not restart
   the animation. There may be small pixel differences from scaling/compression.
 - Help > Animation catalog lists all ten real presets with descriptions and
-  default/version details. Errors includes `INVALID_ANIMATION`; custom animation
-  editing and neighboring crossfades are clearly future features.
+  default/version details. Errors includes `INVALID_ANIMATION`; applying
+  custom animations and neighboring crossfades are clearly future features.
 - Owner desktop acceptance is pending. Automated synthetic checks are not broad
   hardware/codec, long-project performance or frame-perfect color certification.
 

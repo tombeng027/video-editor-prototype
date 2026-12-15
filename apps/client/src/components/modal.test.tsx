@@ -30,6 +30,7 @@ vi.mock("../projectApi.js", async (importOriginal) => ({
   closeProject: vi.fn(), importFiles: vi.fn(),
   updatePreviewJob: vi.fn(),
   getUnknownEditErrors: vi.fn(), recordUnknownEditError: vi.fn(),
+  getAnimationLibrary: vi.fn(), writeAnimationLibrary: vi.fn(),
 }));
 vi.mock("../useHealth.js", () => ({ useHealth: () => health }));
 vi.mock("../useProxyStatus.js", () => ({
@@ -97,6 +98,7 @@ beforeEach(() => {
   vi.mocked(api.getExport).mockResolvedValue({ ok: true, data: { state: "running", percent: 10 } });
   vi.mocked(api.getUnknownEditErrors).mockResolvedValue({ ok: true, data: { records: [], capacityReached: false } });
   vi.mocked(api.recordUnknownEditError).mockResolvedValue({ ok: true, data: { records: [], capacityReached: false } });
+  vi.mocked(api.getAnimationLibrary).mockResolvedValue({ ok: true, data: { version: 1, revision: 0, lastOperationId: null, designs: [] } });
   // jsdom has no native modal/top-layer implementation; browser smoke verifies inertness.
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value: vi.fn(function (this: HTMLDialogElement) {
@@ -115,6 +117,32 @@ afterEach(() => {
 });
 
 describe("shared modal input policy", () => {
+  it("opens and closes the animation creator without sending a project edit", () => {
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
+    expect(screen.getByRole("dialog", { name: "Animation creator" })).toBeDefined();
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close animation creator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes and close" }));
+    expect(screen.queryByRole("dialog", { name: "Animation creator" })).toBeNull();
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("passes the selected clip and playhead to the creator without editing the project", () => {
+    const view = render(<Editor config={config} project={clipboardProject()} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent(content, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 220 }));
+    fireEvent(content, new MouseEvent("pointerup", { bubbles: true, button: 0, clientX: 220 }));
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, clientX: 220, pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
+    const dialog = screen.getByRole("dialog", { name: "Animation creator" });
+    expect(within(dialog).getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "clip");
+    expect(within(dialog).getByText(/Still: still at/).textContent).toContain("00:00:01:00");
+    expect(dialog.querySelector("img")?.getAttribute("src")).toContain("/media/copy-media/source?");
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
   it("opens settings from both screens and applies the saved import default without preventing an override", async () => {
     const landing = render(<Landing config={config} health={health} onOpened={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));

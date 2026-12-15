@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import { isProcessAlive } from "./processState.js";
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const FILES_PER_RUN = 3;
@@ -23,15 +24,6 @@ const defaultPolicy: StorePolicy = {
 };
 
 type RunFile = { name: string; run: string; pid: number; startedAt: number; size: number };
-
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !(error instanceof Error && "code" in error && error.code === "ESRCH");
-  }
-}
 
 function runStartedAt(stamp: string): number {
   const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z$/.exec(stamp);

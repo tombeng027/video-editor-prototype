@@ -117,15 +117,38 @@ earlier stabilization publication records as current release approval.
 - Proxy management and storage cleanup
 - Project templates
 
-### Custom animation editor (concept only)
+### Custom animation editor
 
 Owner idea recorded 2026-11-05: eventually let users create and reuse their own
-entrance/exit animations in the growing animation catalog. This is not implemented
-or scheduled, and is not part of the approved ten built-in starter presets in the
+entrance/exit animations in the growing animation catalog. A preview-only prototype
+now divides a selected video or image still, or a built-in sample, into a whole,
+two halves or four quarters, with independent built-in entrance/exit choices per
+region. The selected clip is rendered alone with its saved edits over black at the
+playhead, or its start when the playhead is outside it; other layers and audio are
+excluded. Its three-second preview uses fixed half-second effects; regions can move
+across the viewport. Named designs can be saved, reopened, renamed and deleted in
+the local engine data, separate from project files; no clip media is saved. The
+development and production profiles can have different libraries, and clearing
+engine data removes the designs. It does not play source video, apply animations,
+add selectable clip catalog entries, or change export.
+Those capabilities remain unimplemented, and are not part of the approved ten built-in starter presets in the
 [animation plan](./09-milestones.md#animation-catalog---approved-starter-scope).
 
+The versioned `animation-library.json` contains at most 200 named designs and no
+media or project data. Writes use a revision check, atomic replacement and an
+OS-managed SQLite coordination lock when available. New-format abandoned locks are
+reclaimed only when their owner process is confirmed gone; old or unreadable locks
+cannot be safely identified and still require support. Node runtimes without
+`node:sqlite` can still save, but cannot reclaim locks automatically. The runtime
+may emit Node's experimental SQLite warning, and the library filesystem must support
+hard links; unsupported filesystems report an error rather than use an unsafe lock.
+If an update is unconfirmed, reload to
+reconcile it without discarding the draft. If another instance changed the same
+design, review both versions before replacing it or save a separate copy. Invalid
+or unreadable data is not replaced with an empty library.
+
 Before scheduling, design the editable properties/keyframe model, easing, duration
-rules, save/rename/delete behavior, local preset storage and portability, version
+rules, applied-preset behavior, portability and sharing, version
 compatibility, validation and preview/export parity. Decide whether sharing/import
 belongs in that release rather than assuming it. Prefer validated declarative
 animation data, not executable user scripts. Current planning only reserves stable

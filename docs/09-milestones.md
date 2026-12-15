@@ -986,10 +986,34 @@ Delivered scope and remaining boundary:
     per-attempt subtitle files before publication. No AI/style controls or
     project-format migration are included.
 
-A future custom animation editor is an exploratory idea, not approved build scope.
-Keep the catalog data-driven and behavior versioned so it can grow, but do not
-build a plugin framework, arbitrary scripting or a general keyframe editor now.
-See [future animation editor](./10-future-features.md#custom-animation-editor-concept-only).
+The Animation creator prototype previews preset layouts and per-region entrance/exit
+effects on a selected video or image still, or a built-in sample. The clip is shown
+alone over black at the playhead, or its start if the playhead is outside it; other
+layers and audio are excluded. Named layouts and regional choices can be saved,
+reopened, renamed and deleted in an engine-local library; no media is stored in it.
+It does not edit projects or export. Moving clip previews, catalog integration,
+applying designs and preview/export parity remain future work. Keep the catalog
+data-driven and behavior versioned; do not assume a plugin framework, arbitrary
+scripting or a general keyframe editor. Focused creator, modal, Help and Properties
+tests passed (148), as did schema, engine and client typechecks, affected-file lint and
+the client build (existing large-chunk advisory). Isolated synthetic browser checks
+covered still-frame rendering and saving, reopening, renaming and deleting a design,
+including an engine restart. The owner confirmed saving, reopening, renaming and
+deleting a design in the desktop app; the remaining desktop and accessibility checks are pending. See
+[custom animation editor](./10-future-features.md#custom-animation-editor).
+The subsequent safety pass confirms layout changes before clearing effects and
+reconciles unconfirmed saves while preserving the draft; externally changed designs
+require explicit comparison before replacement. New-format abandoned library locks
+can be recovered when SQLite coordination is available and the owner is confirmed
+gone. Older or unreadable locks still require support, and runtimes without SQLite
+cannot reclaim locks automatically. The latest 23 focused creator/library tests
+passed, including cross-process lock exclusion; the production build also passed
+(with the existing large-chunk advisory). The source desktop app was
+relaunched and its window and client verified responsive. The owner confirmed
+that saving and reopening a design, changing its layout and animations, saving
+the changes and reloading worked as expected. The owner also confirmed that
+keeping the current layout preserves its choices and confirming the layout
+change clears them. Desktop acceptance of conflict recovery remains pending.
 Unknown-error inbox review (2026-11-05): the desktop engine data directory has no
 inbox file, so no unknown error has ever been recorded (a missing file reads as an
 empty list; any record or resolution would create it). Nothing to investigate;

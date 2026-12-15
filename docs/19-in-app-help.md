@@ -16,7 +16,7 @@ changing selection, or intentionally pausing/resuming playback.
 - **Current features**: available features, limitations/experimental behavior,
   and planned features explicitly labelled as unavailable.
 - **Animation catalog**: live shared entrance/exit presets, descriptions, stable
-  IDs/versions, defaults, duration/split rules and explicit future-editor limits.
+  IDs/versions, defaults, duration/split rules and the preview-only creator limits.
 - **Errors & troubleshooting**: searchable live edit/save, import, preview and export catalog, including
   outcome/stage/operation applicability and safe next actions. Unknown-error
   fallback explains uncertainty, file-only failures, preview availability and

@@ -68,7 +68,7 @@ describe("offline Help", () => {
       expect(screen.getByRole("heading", { name: preset.name })).toBeDefined();
       expect(screen.getByText(preset.description)).toBeDefined();
     }
-    expect(screen.getByText(/Custom animation editing and neighboring crossfades are future/)).toBeDefined();
+    expect(screen.getByText(/Applying custom regional animations and neighboring crossfades are not available/)).toBeDefined();
   });
   it("shows truthful version and prototype information without requiring an engine or network", () => {
     const fetch = vi.fn();

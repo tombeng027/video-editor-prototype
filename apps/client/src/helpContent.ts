@@ -107,11 +107,13 @@ export const HELP_GUIDES = [
     "To free a slot, choose Delete selected report and Confirm deletion, or Keep report to cancel. Deletion affects only that local report, not any shared copies, projects or automatic follow-ups. A manual report ID is separate from an automatic follow-up or external issue ID.",
   ] },
   { title: "Animate a visual clip", steps: [
+    "For an isolated experiment, select a video or image clip and open Animation creator. It uses a still at the playhead, or the clip start if the playhead is outside it. Choose a layout, select a region and choose entrance and exit effects, then play the preview. You can also use the built-in sample.",
+    "To reuse the design in the creator, enter a name and choose Save as new. Select a saved design and choose Load design; edit its name or effects and choose Save changes. Changing layouts with assigned effects and deleting a design require confirmation. If a save is unconfirmed, reload the library to reconcile it while keeping the draft. Designs stay in local engine data, not in the project; clearing that data deletes the library.",
     "Select a video or image clip and expand Animations in Properties. Choose one of five entrance and five exit presets, or None, then set lengths on the shared bar: the entrance handle grows from the left, the exit handle from the right, and they cannot cross. Where they meet, drag left to move the entrance or right to move the exit. Arrow keys, − / + and boxes give exact values. Browse Help's Animation catalog for definitions.",
     "Apply animations saves the draft; Remove animations clears both ends. Animations support autosave and Undo/Redo, respect track locks and preserve static appearance, clip speed and audio.",
     "Length is a percentage of the clip, so it rescales when you trim or change speed. Entrance plus exit can use up to 100%; each slider stops where the other leaves off. The default is about 0.5 seconds. Properties shows the resulting seconds and frames; very short results are flagged and not shown. Zoom uses 80% to/from saved size; slides start/end fully outside the canvas.",
     "A split keeps the entrance on the left and the exit on the right at the same on-screen length, shortened only if a half is too short. Older projects with fixed-length animations still open; applying them again saves a percentage.",
-    "Preview scrubbing and original-source export use the same clip-local timing. Animations finish on the last included frame. Animations stay per clip: when one clip ends with an exit, the next simply plays its own entrance (or appears). Between-clip crossfades and a custom animation editor are not available yet.",
+    "Preview scrubbing and original-source export use the same clip-local timing. Animations finish on the last included frame. Animations stay per clip: when one clip ends with an exit, the next simply plays its own entrance (or appears). Animation creator previews the selected clip alone over black, without other layers or audio. Its saved regional designs cannot be applied or exported yet. Between-clip crossfades are not available yet.",
   ] },
   { title: "Adjust appearance", steps: [
     "Expand Appearance in Properties. Zoom, Center X/Y and Opacity each have a slider, − / + buttons that change by 1%, and a box for exact values.",
@@ -166,6 +168,7 @@ export const FEATURE_GROUPS = [
     "Canvas aspect ratio above Preview: 16:9, 9:16, 1:1 or 4:3 changes the saved project and export shape, with Undo/Redo. Playback pauses; clips keep their edits and refit. The long edge is retained where possible, rounding down to even exact-ratio dimensions.",
     "Crop: toggle handles beside Preview or from the picture's right-click menu. Drag an edge/corner to preview, release to save one Undo step, or press Escape to cancel. Properties > Crop has source-percent fields with Apply, Reset and Cancel draft. Free-form and Project aspect locked modes are shared with the right-click menu; aspect lock applies on the next crop edit and adjusts the other dimension around its center. Crop preserves effects, timing and sound.",
     "Five entrance and five exit animation presets for video/images, duration controls, Undo/Redo and a shared Help animation catalog.",
+    "Animation creator prototype: preview built-in effects on regions of a selected clip still or sample and save designs locally; applying or exporting them is not available.",
     "Multiple non-overlapping zoom ranges per visual clip, with four easing modes, source-relative Preview focus picking, live timeline editing and matching export.",
     "Split audio: move a video clip's sound onto an independent audio-track clip in one undoable step.",
     "Direct supported-original preview, optional optimized previews with prepare/cancel/retry, and original-source MP4 export.",
@@ -184,7 +187,7 @@ export const FEATURE_GROUPS = [
     "Undo/Redo is session-local and is cleared by uncertain-edit project review. Error catalog covers edit/save, imports, preview and export, but generic unexpected failures still require investigation.",
   ] },
   { title: "Planned - not available yet", items: [
-    "Between-clip transitions and a custom entrance/exit animation editor.",
+    "Between-clip transitions and saving or applying custom entrance/exit animations.",
     "Free (non-proportional) resize, rotation and animated crop.",
     "Conversational Ollama assistant, confirmed AI action proposals and AI jump-cut candidates.",
     "Reverse playback, speed ramps, automatic caption generation, caption styling controls and demand-driven preview segments.",

@@ -446,7 +446,10 @@ Preview and final rendering are separate systems with different goals: preview i
 choices and Help's Animation catalog tab, stable IDs, version 1 behavior and
 descriptions. Five presets per phase plus separate None:
 Fade in/out, Zoom in/out, Slide from/to left, Slide from/to right and Rise from
-below/Drop downward. A custom editor and neighboring crossfades remain deferred.
+below/Drop downward. A separate Animation creator previews per-region effects on a
+selected clip still or sample; it does not preview the full composition. Designs can
+be saved locally for reopening in the creator, but applying or exporting custom
+regional animations and neighboring crossfades remain deferred.
 
 Contract:
 

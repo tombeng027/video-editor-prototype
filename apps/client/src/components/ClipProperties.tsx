@@ -653,7 +653,7 @@ function PropertiesForm({ clip, track, asset, project, disabledReason, onTransfo
       </Section>
     </form>}
     {error && <p role="alert" className="error">{error}</p>}
-    <p className="muted">Between-clip transitions and a custom animation editor are not available yet.</p>
+    <p className="muted">Between-clip transitions and applying custom regional designs are not available yet. The Animation creator can preview and save designs without applying changes.</p>
   </>;
 }
 

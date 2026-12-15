@@ -28,6 +28,8 @@ import { StatusArea } from "./StatusArea.js";
 import { ClipProperties } from "./ClipProperties.js";
 import { HelpDialog } from "./HelpDialog.js";
 import { SettingsDialog } from "./SettingsDialog.js";
+import { AnimationCreator } from "./AnimationCreator.js";
+import type { CreatorClipSelection } from "./CreatorClipSnapshot.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { previewProblem, type PreviewProblem } from "../previewErrors.js";
 import { type CropMode } from "../cropEdit.js";
@@ -196,6 +198,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [animationCreatorOpen, setAnimationCreatorOpen] = useState(false);
+  const [creatorSelection, setCreatorSelection] = useState<CreatorClipSelection | undefined>();
   const [commandPhase, setCommandPhase] = useState<"idle" | "pending" | "checking" | "refreshing" | "unknown" | "reconciled">("idle");
   const commandAttempt = useRef<string | null>(null);
   const commandHistory = useRef(new CommandHistory());
@@ -738,6 +742,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           {assistantOpen ? "Hide assistant" : "Show assistant"}
         </button>
         <button onClick={() => setSizes({ ...DEFAULT_SIZES, assistantOpen })}>Reset layout</button>
+        <button onClick={() => {
+          const found = selectedClipId ? findClip(projectRef.current, selectedClipId) : undefined;
+          const asset = found && projectRef.current.assets.find((item) => item.id === found.clip.assetId);
+          setCreatorSelection(found && found.track.kind !== "audio" && asset && asset.kind !== "audio"
+            ? { config, project: projectRef.current, clip: found.clip, asset, frame: clock.frame, offline: offline.has(asset.id) }
+            : undefined);
+          setAnimationCreatorOpen(true);
+        }}>Animation creator</button>
         <button onClick={() => setSettingsOpen(true)}>Settings</button>
         <button onClick={() => setHelpOpen(true)}>Help</button>
       </header>
@@ -993,6 +1005,10 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       {exportOpen && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection} onClose={() => {
+        setAnimationCreatorOpen(false);
+        setCreatorSelection(undefined);
+      }} />}
       {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
         <h2>There is not enough room on the original track</h2>
         <p>The copied clip would overlap another clip at {formatTimecode(pasteConflict.frame, project.settings.fps)}.</p>

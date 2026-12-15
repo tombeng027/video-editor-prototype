@@ -15,6 +15,7 @@ import { RecentProjects } from "./recent.js";
 import { ProjectSession } from "./session.js";
 import { reportDiagnostic } from "./diagnostics.js";
 import { registerUnknownErrorRoutes } from "./unknownErrors.js";
+import { registerAnimationLibraryRoutes } from "./animationLibrary.js";
 import { SegmentRoutes } from "./segmentRoutes.js";
 import type { SegmentRunner } from "./segmentPreview.js";
 
@@ -83,6 +84,7 @@ export async function buildApp(
 
   const recent = new RecentProjects(path.join(config.dataDir, "recent.json"));
   registerUnknownErrorRoutes(app, config.dataDir, config.version);
+  registerAnimationLibraryRoutes(app, config.dataDir);
   const session = new ProjectSession(recent);
   const segments = (overrides.enableSegmentPreview ?? process.env.VE_EXPERIMENTAL_SEGMENTS === "1")
     ? new SegmentRoutes(session, config.ffmpegPath, overrides.segmentRunner) : null;

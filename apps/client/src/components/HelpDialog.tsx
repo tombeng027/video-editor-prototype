@@ -66,7 +66,7 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
               <p className="muted">{item.id}, version {item.version}; default about {item.defaultSeconds} seconds of the clip.</p>
             </article>)}
           </section>)}
-          <p>This shared built-in catalog can grow. Custom animation editing and neighboring crossfades are future features, not available controls.</p>
+          <p>The Animation creator previews region animations on a selected clip still or a sample and saves designs locally. Applying custom regional animations and neighboring crossfades are not available yet.</p>
         </>}
         {tab === "Errors & troubleshooting" && <>
           <h2>Developer tools</h2>
