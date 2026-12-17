@@ -1248,6 +1248,11 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Captions start collapsed below the timeline with a cue count/density strip.
   Expand captions; room is made in the resizable timeline area. Collapse again;
   saved cues remain visible in Preview.
+- [ ] Change a saved cue's text and end frame. Reselect it from the list and
+  timeline by click and Enter. Verify the playhead seeks to its saved start
+  and both fields survive. Other cues and New caption must be unavailable
+  with guidance until Apply or Cancel. Repeat for a new draft and confirm
+  Add or Cancel restores navigation. Try an invalid end before reselecting.
 - [ ] At an empty playhead position choose New caption at playhead. Enter Unicode
   and multiline plain text and whole-frame start/end values, then Add caption.
   Before Add/Apply no project change is saved; Cancel draft discards it.

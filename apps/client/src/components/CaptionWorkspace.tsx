@@ -50,6 +50,9 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const cues = [...project.captionCues].sort((a, b) => a.start - b.start);
   const fps = project.settings.fps;
   const locked = disabled || busy || reading;
+  const dirty = Boolean(newId || selected && (fields.start !== String(selected.start) ||
+    fields.end !== String(selected.end) || fields.text !== selected.text));
+  const selectionDisabled = (cue: CaptionCue) => locked || (dirty && cue.id !== selectedId);
   const savedStart = selected?.start;
   const savedEnd = selected?.end;
   const savedText = selected?.text;
@@ -80,6 +83,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const choose = (cue: CaptionCue) => {
     clock.pause();
     clock.seek(cue.start);
+    if (dirty) return; // Reselecting the current cue seeks without replacing its draft.
     setSelectedId(cue.id);
     setNewId(null);
     setFields(fieldsFor(cue));
@@ -142,8 +146,6 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
     return next;
   };
   const nextCue = selected && cues[cues.findIndex((cue) => cue.id === selected.id) + 1];
-  const dirty = Boolean(newId || selected && (fields.start !== String(selected.start) ||
-    fields.end !== String(selected.end) || fields.text !== selected.text));
   const replaceCaptions = (candidate: { project: Project; cues: CaptionCue[] }) => {
     setImportCandidate(null);
     if (candidate.project !== currentProject.current || disabled || dirty) {
@@ -223,7 +225,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
         setExpanded(!expanded);
       }}>{expanded ? "Collapse captions" : "Expand captions"}</button>
       <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>
-      {expanded && <button disabled={locked} onClick={newCue}>New caption at playhead</button>}
+      {expanded && <button disabled={locked || dirty} onClick={newCue}>New caption at playhead</button>}
       {expanded && <>
         <button disabled={locked || dirty} onClick={() => fileInput.current?.click()}>Import SRT</button>
         <input ref={fileInput} type="file" accept=".srt,application/x-subrip" hidden aria-label="Import SRT file"
@@ -233,7 +235,9 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
             if (file && !locked && !dirty) void importSrt(file);
           }} />
         <button disabled={locked || dirty || !cues.length} onClick={exportSrt}>Export SRT</button>
-        <span className="muted">Video export: enable Burn in captions to include saved cues.</span>
+        {dirty
+          ? <span role="status">{newId ? "Add caption" : "Apply caption"} or Cancel draft before switching or starting another caption.</span>
+          : <span className="muted">Video export: enable Burn in captions to include saved cues.</span>}
       </>}
     </div>
     <div className={`caption-axis${expanded ? "" : " density"}`} aria-label="Caption timeline"
@@ -270,7 +274,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
             }}
             onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
             {expanded && <>
-              <button className="caption-select" disabled={locked} onClick={() => choose(saved)} aria-label={`Select caption: ${saved.text}`}
+              <button className="caption-select" disabled={selectionDisabled(saved)} onClick={() => choose(saved)} aria-label={`Select caption: ${saved.text}`}
                 title="Select caption; drag the block to move it after applying text/timing drafts">{cue.text}</button>
               <button className="tl-trim-handle left" data-caption-edge="start" disabled={locked || dirty}
                 aria-label={`Retime caption start: ${saved.text}`} />
@@ -286,7 +290,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
     {expanded && <div id="caption-workspace-body" className="caption-body">
       <div className="caption-list" aria-label="Caption text list">
         {cues.length === 0 && <p className="muted">Move the playhead, then add a caption.</p>}
-        {cues.map((cue) => <button key={cue.id} disabled={locked} aria-pressed={selectedId === cue.id} onClick={() => choose(cue)}>
+        {cues.map((cue) => <button key={cue.id} disabled={selectionDisabled(cue)} aria-pressed={selectedId === cue.id} onClick={() => choose(cue)}>
           <span className="muted">{formatTimecode(cue.start, fps)} - {formatTimecode(cue.end, fps)}</span>
           <span>{cue.text}</span>
         </button>)}

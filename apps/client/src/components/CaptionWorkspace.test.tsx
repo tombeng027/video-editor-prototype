@@ -178,6 +178,50 @@ describe("caption workspace", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it("preserves invalid timing and text on reselection and blocks switching until Cancel", () => {
+    const { container, clock, sent, expand, select } = setup();
+    expand(); select();
+    fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Draft" } });
+    fireEvent.change(screen.getByLabelText("Caption end frame"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply caption" }));
+    const list = container.querySelectorAll(".caption-list button");
+    const secondBlock = screen.getByRole("button", { name: "Select caption: Second caption" });
+    for (const reselect of [select, () => fireEvent.click(list[0]!)]) {
+      act(() => clock.seek(200));
+      reselect();
+      expect(clock.frame).toBe(first.start);
+      expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Draft");
+      expect(screen.getByLabelText("Caption end frame")).toHaveProperty("value", "");
+      expect(screen.getByRole("alert")).toBeDefined();
+    }
+    expect(list[1]).toHaveProperty("disabled", true);
+    expect(secondBlock).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "New caption at playhead" })).toHaveProperty("disabled", true);
+    expect(screen.getByText(/Apply caption or Cancel draft/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel draft" }));
+    fireEvent.click(secondBlock);
+    expect(screen.getByLabelText("Caption text")).toHaveProperty("value", second.text);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("protects a new caption until Add and restores navigation afterwards", async () => {
+    const { expand, select, sent } = setup();
+    expand();
+    const create = screen.getByRole("button", { name: "New caption at playhead" });
+    fireEvent.click(create);
+    fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Keep me" } });
+    expect(create).toHaveProperty("disabled", true);
+    fireEvent.click(create); select();
+    expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Keep me");
+    expect(screen.getByText(/Add caption or Cancel draft/)).toBeDefined();
+    expect(sent).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add caption" }));
+    await waitFor(() => expect(create).toHaveProperty("disabled", false));
+    select();
+    expect(screen.getByLabelText("Caption text")).toHaveProperty("value", first.text);
+    expect(sent).toHaveBeenCalledOnce();
+  });
+
   it("does not add over an existing cue and keeps text drafts out of the saved lane until Apply", async () => {
     const { sent, expand, select } = setup();
     expand(); select();
@@ -289,6 +333,7 @@ describe("caption workspace", () => {
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Unsaved words" } });
     view.rerender(<CaptionWorkspace {...props} project={structuredClone(project)} />);
     expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Unsaved words");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel draft" }));
     act(() => clock.seek(200));
     fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Late caption" } });

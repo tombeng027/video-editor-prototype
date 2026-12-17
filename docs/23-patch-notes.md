@@ -6,6 +6,8 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Reselecting a caption keeps your text and timing edits. Save or cancel
+  the draft before switching captions or starting another one.
 - Text Properties now shows a blue outline when you tab into the editable text field.
 - Exported zooms now follow the current project frame. This corrects a
   one-frame lead in clip and regional scaling observed on FFmpeg 9.0.2.

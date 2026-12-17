@@ -5,9 +5,9 @@
 ## Resume here
 
 **2026-12-17 · Text and captions · UI-02 implemented on fix/text-properties-focus based on c3d1fb7.**
-Owner approved the scoped change. Desktop checks passed. Owner acceptance
-pending. Draft review at eb69d1e found two separate risks. Seek approval for
-CAP-01 first. Keep TEXT-01 separate and review before media management.
+Desktop checks passed. Owner acceptance pending. Draft review at eb69d1e
+found two separate risks. CAP-01 implemented on fix/caption-draft-safety
+based on 8dbc71f. Owner acceptance pending. Next, agree TEXT-01 scope.
 
 ### Draft safety in Text and captions
 
@@ -20,11 +20,14 @@ unapplied edits. No loss of previously saved content was observed.
   the timeline block also discarded edited wording. Pressing New caption at
   playhead twice with text entered between presses cleared the new text.
   CaptionWorkspace already restricts dragging and SRT actions while dirty.
-  Proposed check: reselecting the same cue preserves fields and still seeks.
+  Implemented behavior: reselecting the same cue preserves fields and still seeks.
   Switching cues or starting another draft while dirty keeps the draft and
-  explains how to apply or cancel. Cover list and timeline, keyboard and
-  pointer, invalid timing, and normal navigation after apply or cancellation.
-  Avoid implicit saves, prompts on clean selection or changes to cue timing.
+  explains how to apply or cancel. Both regression tests failed before the
+  fix. All 24 caption workspace tests passed afterwards, including invalid
+  timing, cancellation and navigation after Add. Isolated Electron preserved
+  the new draft and retained edited wording and end frame 44 through list
+  and timeline clicks and Enter on the list. Apply restored New caption.
+  No implicit saves, clean selection prompts or changes to cue timing.
 - **TEXT-01 — Text Properties draft loss. High impact, broader scope.**
   Type in Text Properties. Preview reflects the edit while the header reads
   Autosaved. Select another existing Text clip with Enter and return using
@@ -34,6 +37,12 @@ unapplied edits. No loss of previously saved content was observed.
   unsaved text from project save status, preserve recovery/error priority
   and require an explicit choice before dropping edits. Keep Apply as one
   undoable edit. Do not change canvas editing or persist drafts by default.
+  Scope review at 8dbc71f: track-only edits update local trackId, invalid
+  content clears the preview draft and the component key includes the
+  selected track. Track unapplied changes separately from preview validity.
+  Consider direct selection, Escape, command-driven selection and same-track
+  remounts before choosing where to guard. Do not block navigation after
+  reverting to the original values.
 
 ### UI-02 — keyboard focus
 

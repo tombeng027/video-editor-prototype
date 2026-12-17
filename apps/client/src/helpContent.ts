@@ -65,7 +65,8 @@ export const HELP_GUIDES = [
   { title: "Write manual captions", steps: [
     "Expand captions below the timeline. The thin collapsed strip shows cue density; the expanded lane shares the timeline zoom, horizontal scroll and playhead. Expanding makes room in the resizable timeline area.",
     "Move to an empty gap and choose New caption at playhead. Enter plain text and whole project-frame start/end values (end is exclusive), then Add caption. Selecting a cue in the lane or text list pauses and seeks to it without changing your media selection.",
-    "Edit text/timing, then Apply caption; Cancel draft discards unsaved changes. Cues cannot overlap; adjacent cues are allowed. Drag a saved block to move it or either edge to retime it; release saves one Undo step, and Escape/pointer cancellation discards the gesture. Apply or cancel text drafts before dragging.",
+    "Reselect the current cue to seek to its saved start without losing your edits. Choose Add caption or Apply caption to save, or Cancel draft to discard changes, before switching cues, starting another caption or dragging.",
+    "Cues cannot overlap. Adjacent cues are allowed. Drag a saved block to move it or either edge to retime it. Release saves one Undo step. Escape or pointer cancellation discards the gesture.",
     "Split caption uses the playhead inside the selected cue and keeps its text on both halves for editing. Merge with next joins the next chronological cue, including any gap, with a newline between texts. Each split/merge/delete is one confirmed Undo step.",
     "Saved cues draw in Preview as bottom-centered white multiline subtitles. Editor playback includes cues after the media ends. Enable Burn in captions in Export to render them into the video, including later cues over black. Styling controls and speech generation come later.",
   ] },
