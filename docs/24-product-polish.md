@@ -4,9 +4,25 @@
 
 ## Resume here
 
-**2026-12-17 · CROP-01 implemented on feat/direct-crop-properties based on 4f12631.**
-Owner review pending. Next, assess existing caption edits independently.
-Animation replacement remains a separate review.
+**2026-12-17 · CAP-02 proposed after source review at 1c8e635.**
+CaptionWorkspace currently blocks switching and SRT actions while dirty.
+Preview and video export use saved cues. The editor's navigation and Export
+checks cover Text and Crop, but cannot see a local caption draft. A blur-only
+save would miss disabled destinations and could interrupt timing edits.
+
+Proposed pending approval: treat text, start and end of one existing cue as
+one Undo step. Allow Tab between fields and Enter for line breaks. Finish on
+leaving the group, including a single click to switch cues. Validate and
+confirm before seeking, collapsing, leaving the project or exporting. On
+failure keep the draft and selection. Cancel draft must skip the save.
+Keep Add caption explicit, preserve CAP-01 protections and leave timing
+math, dragging, split, merge, delete and SRT replacement unchanged.
+Test a temporary invalid range corrected before leaving, same-cue seeking,
+rapid switches, failure/retry, Undo and both SRT and burned video output.
+Animation replacement remains separate.
+
+**CROP-01 implemented on feat/direct-crop-properties based on 4f12631.**
+Owner accepted the basic workflow at 1c8e635.
 
 Numeric Crop now previews from a stable baseline per field. Enter or leaving
 the group saves one command. Escape cancels. Selection and Export wait for
