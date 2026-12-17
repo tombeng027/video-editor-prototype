@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toStoredProject, type StoredProject } from "@ve/schema";
 import type { CaptionCue, Command, SingleLaneProject as Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
@@ -32,7 +33,7 @@ const srtFile = (text: string) => {
   return file;
 };
 
-function setup(initial = makeProject()) {
+function setup(initial: Project | StoredProject = makeProject(), rejectFirst = false) {
   const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
   clock.configure(initial.settings.fps, 600);
   const sent = vi.fn<(commands: Command[]) => void>();
@@ -42,6 +43,7 @@ function setup(initial = makeProject()) {
     return <CaptionWorkspace project={project} clock={clock} zoom={60} width={1560} labelWidth={160}
       scrollLeft={100} onScroll={onScroll} onExpand={onExpand} onCommands={async (commands) => {
         sent(commands);
+        if (rejectFirst && sent.mock.calls.length === 1) return false;
         const result = applyCommands(project, commands);
         if (!result.ok) throw new Error(result.error.message);
         setProject(result.project);
@@ -53,6 +55,50 @@ function setup(initial = makeProject()) {
   const select = () => fireEvent.click(screen.getByRole("button", { name: "Select caption: First caption" }));
   return { ...view, clock, sent, onExpand, onScroll, expand, select };
 }
+
+describe("Dialogue wording", () => {
+  const fixture = () => {
+    const project = toStoredProject(makeProject([]));
+    project.dialogueTracks = [true, false].map((locked, order) => ({
+      id: "row" + order, name: "Dialogue", order, locked, burn: true, srt: true,
+      cues: [{ id: "cue" + order, text: locked ? "Locked line" : "Editable line",
+        start: 30, end: 30, endOffset: 30 }],
+    }));
+    return project;
+  };
+  const begin = (reject = false) => {
+    const view = setup(fixture(), reject);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("Editable line"));
+    return { ...view, field: screen.getByLabelText("Dialogue text") as HTMLTextAreaElement };
+  };
+  it("seeks, saves only wording on the requested row and allows reading locked cues", async () => {
+    const { clock, sent, field } = begin();
+    expect(clock.frame).toBe(30);
+    expect(screen.queryByText("Import SRT")).toBeNull();
+    expect(screen.queryByLabelText("Caption start frame")).toBeNull();
+    fireEvent.change(field, { target: { value: "Revised" } });
+    fireEvent.click(screen.getByText("Locked line"));
+    await waitFor(() => expect(field.readOnly).toBe(true));
+    expect(field.value).toBe("Locked line");
+    expect(sent.mock.calls).toEqual([[[{ type: "SetDialogueText", trackId: "row1", cueId: "cue1", text: "Revised" }]]]);
+  });
+  it("keeps invalid and failed drafts attached and retries without moving selection", async () => {
+    const { sent, field } = begin(true);
+    fireEvent.change(field, { target: { value: " " } });
+    fireEvent.click(screen.getByText("Locked line"));
+    expect(sent).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "Try again" } });
+    fireEvent.click(screen.getByText("Locked line"));
+    const retry = await screen.findByText("Retry edit");
+    expect(field.value).toBe("Try again");
+    expect(field.readOnly).toBe(false);
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText("Retry edit")).toBeNull());
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(sent.mock.calls[1]).toEqual(sent.mock.calls[0]);
+  });
+});
 
 describe("caption workspace", () => {
   it("imports valid SRT directly into an empty lane without losing text to a read/draft race", async () => {

@@ -327,7 +327,9 @@ titles and other supported fields. Empty lanes create no rows.
 
 Only the lossless subset uses single-lane controls. Other valid snapshots keep
 native rows through live wording commands and history. The editor warns about
-missing Dialogue preview and disables caption controls and export for these files.
+missing Dialogue preview. Expand Dialogue lists cues by start frame and row.
+Select to seek and edit wording. Locked rows are read only. Switching cues or
+leaving the workspace saves valid edits. Timing, SRT and export stay disabled.
 [Compatibility fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
 old versions, current round trips, unsupported data and backup rotation.
 

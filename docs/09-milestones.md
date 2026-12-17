@@ -15,10 +15,12 @@ verified draft handoff and corrected media trim cancellation on Escape and
 lost capture on `test/edit-lifecycle`. 37 focused checks passed. Desktop
 acceptance is pending. [Dialogue integration](25-system-ownership.md#step-4-dialogue-integration)
 on `feat/dialogue-session` preserves complete rows through live edits, receipts,
-Undo/Redo, reopening and backup recovery. Advanced snapshots have no caption
-controls, Dialogue preview or export. Isolated Electron checks passed at `6c612cc`
-for rename, Undo/Redo, reopen and switching back to single-lane controls.
-Next connect Dialogue selection and wording edits through the existing command.
+Undo/Redo, reopening and backup recovery. Isolated Electron checks passed at
+`6c612cc` for rename, Undo/Redo, reopen and switching to single-lane controls.
+`feat/dialogue-wording` adds cue selection and direct wording edits for native
+rows. Desktop verification passed on disposable data. Owner UX review remains
+open. Timing edits, SRT actions, Dialogue preview and export remain gated for
+these projects. Next review the wording workflow before expanding controls.
 
 ## Paused - M3 product polish - 2026-12-17
 

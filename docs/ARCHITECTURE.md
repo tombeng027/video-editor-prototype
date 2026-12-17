@@ -22,7 +22,8 @@ The client receives confirmed state and inverses. Undo/Redo is session-local.
 The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
 and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
 It projects v9 to v8 only when lossless. Native snapshots preserve rows through
-session edits and recovery. Dialogue preview, caption controls and export are gated.
+session edits and recovery. CaptionWorkspace supports selection and wording for native
+rows. Dialogue preview, timing, SRT actions and export remain gated.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,

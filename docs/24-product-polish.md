@@ -26,7 +26,7 @@ and targeted lint. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
 on `feat/dialogue-storage` passed 128 focused tests, schema, engine and
 client type checks and targeted lint. Desktop acceptance pending. Wording edits
 now carry row and cue IDs through the API. Advanced snapshots preserve v9 rows
-with caption controls and export gated. Existing Import rejects overlapping cues
+with wording edits enabled and timing and export gated. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

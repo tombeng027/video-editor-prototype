@@ -157,7 +157,19 @@ matched the fixture except for the rename and update time. The rolling backup
 matched the original except for update time. Switching to a simple project
 cleared the warning and restored the expandable caption lane. The harness
 supplied folder choices. Native picker and visual layout remain unverified.
-Next connect row selection and wording edits. Keep rendering deferred.
+### Dialogue wording controls
+
+On `feat/dialogue-wording` from `f87474b`, CaptionWorkspace uses the Dialogue
+entries from buildTranscript, keyed by row and cue ID. The same direct-edit
+flow owns selection, draft validation, retry and history for both formats.
+Native rows validate text alone so overlapping or same-frame intervals survive.
+Locked rows allow seeking and reading. Timing and output stay gated.
+
+34 focused tests, client typecheck, targeted lint and build passed (bundle
+size warning). Isolated Electron verified switching to a locked row saves
+the edit, Undo/Redo, reopening and returning to ordinary captions. The saved
+file differed only in wording and update time. The backup matched the initial
+fixture apart from update time. Visual acceptance remains open.
 
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock

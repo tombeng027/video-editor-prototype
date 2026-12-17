@@ -1553,6 +1553,9 @@ Include: build hash, launch option (A or B), steps, expected and actual result, 
 
 Open a disposable copy of a v9 project with two overlapping Dialogue rows.
 Check the preview warning, absent single-lane controls and disabled Export.
-Rename a media track, undo, redo and reopen. Compare the saved rows, speakers,
+Expand Dialogue, edit an unlocked line and switch to a locked one. Confirm
+the first wording saves and the locked text is read only. Undo, redo and
+reopen. Try blank text and confirm switching is blocked until corrected or
+cancelled. Rename a media track, undo, redo and reopen. Compare the saved rows, speakers,
 styles and offsets against the untouched copy. Open a normal single-lane
 project and confirm caption controls return and the warning clears.
