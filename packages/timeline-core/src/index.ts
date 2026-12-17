@@ -3,3 +3,4 @@ export * from "./reducer.js";
 export * from "./project.js";
 export * from "./renderPlan.js";
 export * from "./srt.js";
+export * from "./speakerLabels.js";

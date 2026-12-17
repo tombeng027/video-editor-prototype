@@ -109,8 +109,12 @@ bulk command before raising limits or splitting one import across saves.
 
 ### Delivery order and acceptance
 
-1. Analyze speaker labels in memory. Test Unicode, ambiguous labels, mixed
-   dialogue and exact source preservation independently of the parser.
+1. **Complete internally**. The [speaker analyzer](../packages/timeline-core/src/speakerLabels.ts)
+   suggests labels recurring in at least two parsed cues, retaining spelling
+   variants. Single occurrences, mixed dialogue and possible inline replies
+   go to review. Unrecognized cues remain unassigned. Repeated headings can
+   look like names, so suggestions require human review. Tests cover Unicode,
+   ambiguity and preservation of source text and timing. Import UI is unchanged.
 2. Preview assignments and conflicts on disposable data. Every cue must be
    accounted for exactly once. Verify cancel and remapping change no project.
 3. Compare storage options and measure desktop timeline/Preview behavior at
