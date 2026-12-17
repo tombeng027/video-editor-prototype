@@ -44,10 +44,9 @@ An accepted import is one atomic Undo/Redo step, including newly created rows.
 For an occupied destination, show affected intervals and counts before import.
 Offer a separate row for conflicts or an explicit skip with a summary. Never
 silently overwrite, retime, truncate, ripple, duplicate or skip content. Respect
-locks. Adjacent intervals are valid. Different speakers may talk at once, but
-separate rows alone do not prevent visible collisions. Decide placement and
-combined SRT overlap policy before accepting overlapping input. Until then,
-retain existing rejection and guidance. Reimport that matches corrected lines
+locks. Adjacent intervals are valid. Concurrent dialogue in a fresh row is
+valid input under the [target timing contract](#timing-organization-and-placement).
+The current parser still rejects overlapping cues. Reimport that matches corrected lines
 to styled clips is a later design problem, especially after splits and merges.
 
 ### Speaker evidence and future generation
@@ -138,7 +137,7 @@ for both sizes and representations. This measures renderer scheduling only.
 No media decoding, engine, disk saves, migration, export or sustained playback
 was tested. Discarded a throttled hidden-window run.
 
-Recommendation pending owner approval. Unify selection and editing over
+Agreed direction. Unify selection and editing over
 existing IDs first. Keep compact dialogue cues and styled titles. Converting
 all cues to clips costs about 3.8× the JSON here and changes output behavior.
 The single lane cannot persist independent speaker rows. Next design compact
@@ -146,10 +145,9 @@ row membership, shared style defaults with overrides and explicit video/SRT
 inclusion. Compare against extending Text tracks. Require legacy output parity,
 atomic bulk history and payload checks before implementing persistence.
 
-### Proposed architecture for approval
+### Unified Text architecture
 
-Design baseline at 96ed7f8. No format or runtime change is authorized by this
-section. Start with a read-only chronological view over schema 8. Defer writes
+Start with a read-only chronological view over schema 8. Defer writes
 to the new model until the owner approves the migration and export scope.
 
 #### One workspace, two row presets
@@ -169,13 +167,39 @@ video inclusion and styling. Never silently change an existing row's role.
 | Output | Title defaults to video on and SRT off. Dialogue defaults to optional burn-in and SRT on. Show row participation separately from track locks. Keep the export dialog's Burn in captions switch as the final gate for eligible dialogue. Allow SRT-only dialogue. Preview identifies excluded rows. |
 | Duration and order | Preserve current title duration even for hidden titles. Only burned dialogue extends video duration. Keep dialogue above titles in the legacy composition order. Use half-open project frames and existing rational conversions throughout. |
 
-For the first release, keep source overlap rejection. Check each destination
-for occupied intervals after grouping. Independently check all included cues
-for each output. If two subtitle rows overlap in combined SRT or burned
-dialogue, show both rows and times and require a row choice or timing edit
-for that output. Allow separate SRT exports. A manual title can coexist with
-burned dialogue. Warn about simultaneous layers without assuming a visual
-collision. Do not block an unrelated output or silently flatten dialogue.
+#### Timing, organization and placement
+
+Default to one fresh Dialogue row. A valid file needs no speaker review.
+Keep names in the text. Create speaker records only on request. Show grouping,
+mapping, sample lines and any Unassigned row only when needed. A quick import
+must work with no labels, one-off names or multiple speakers in one cue.
+
+Preserve valid overlapping intervals, including identical starts and nested
+cues. Never trim, split, shift or merge words to fit. Display temporary lanes
+within a row where needed. Reuse a lane at its exclusive end. Compute layout
+on relevant edits, outside the playback loop. Renaming, regrouping and
+placement changes leave timing intact. A conflict with an existing title
+should offer a fresh row without moving the title.
+
+Resolve simultaneous visible dialogue across all rows in Preview and burn-in
+with consistent stacking. If text cannot fit, flag the interval and offer
+placement adjustments. This must not block SRT export. Preserve concurrent
+timestamps in combined SRT and explain that players may display them
+differently. Separate exports remain optional.
+
+**Precision decision before persistence.** Schema 8 rounds SRT milliseconds
+to frames on import. At 30 fps, 1,001 ms becomes frame 30 and exports as
+1,000 ms. Proposed next format retains each original millisecond boundary
+alongside its frame projection. Reuse untouched boundaries on SRT export,
+even after text edits. Recompute only deliberately edited endpoints. Preserve
+sub-frame cues in SRT and flag any with no representable video frame. Define
+frame-rate changes and mixed edited/source endpoint validation before writes.
+Never invent missing precision for legacy cues.
+
+Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
+fractional FPS. Check unchanged SRT timestamps after grouping, style changes,
+save/reopen and Undo/Redo. Test invalid intervals separately. The current
+parser, validator, preview mapper and exporter still enforce one lane.
 
 #### Save, recovery and compatibility
 
@@ -232,8 +256,13 @@ collision. Do not block an unrelated output or silently flatten dialogue.
    boundaries are valid. Discarding the result cancels the preview. The caller
    must rebuild from current project data before confirmation. There is no
    UI, project write, skip or replacement action in this step.
-3. Desktop and storage baseline complete. Review the
-   [proposed architecture](#proposed-architecture-for-approval) before persistence.
+3. Desktop and storage baseline complete. The read-only
+   [transcript projection](../packages/timeline-core/src/transcript.ts) combines
+   confirmed Text clips and captions without changing either collection.
+   Ties follow Text row order, then the legacy caption lane and stable IDs
+   within each row. Hidden and locked titles remain searchable by callers.
+   No transcript panel is wired yet. The projection accepts simultaneous
+   entries independently of the current SRT parser's restrictions.
    Confirm scope before schema, time math or export architecture changes.
 4. Integrate non-destructive import, shared Properties and transcript editing
    incrementally. Verify manual and imported coexistence, lock handling,

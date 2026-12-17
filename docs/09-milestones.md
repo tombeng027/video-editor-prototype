@@ -31,9 +31,10 @@ desktop exports passed. Owner reported the basic workflow working at e69caad.
 New captions still require Add. Continue with the [unified Text and subtitle
 plan](15-captions-concept.md#delivery-order-and-acceptance). Internal speaker
 analysis, disposable mapping previews and the 100/1,000-entry desktop
-comparison are complete. The [architecture proposal](15-captions-concept.md#proposed-architecture-for-approval)
-awaits owner approval. Next proposed slice is a read-only chronological view
-over schema 8. Migration and output changes remain gated. AI transcription
+comparison are complete. The [unified Text direction](15-captions-concept.md#unified-text-architecture)
+includes optional grouping and preserving simultaneous dialogue. The read-only
+schema 8 transcript is complete internally. Next check migration reporting
+and original timestamp retention. Migration and output changes remain gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.

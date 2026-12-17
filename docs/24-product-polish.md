@@ -10,8 +10,12 @@ Use the [workflow, feasibility evidence and delivery order](15-captions-concept.
 for the next development slices. Internal speaker analysis and disposable
 mapping previews passed 24 focused tests, type checking and targeted lint.
 The [desktop comparison](15-captions-concept.md#desktop-and-storage-comparison-at-987e93b)
-informs the [architecture proposal](15-captions-concept.md#proposed-architecture-for-approval).
-Start with a schema 8 projection after approval. Existing Import still requires confirmation
+informs the [unified Text architecture](15-captions-concept.md#unified-text-architecture).
+The internal schema 8 transcript on `feat/text-transcript` passed 31 focused
+tests across transcript, Text, SRT, mapping and speaker analysis, plus type
+checking and targeted lint. Next verify migration reporting and source precision
+before proposing persistence changes. Existing Import rejects overlapping cues
+and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 
 CAP-02 implemented on feat/direct-caption-edits based on 4919112.
