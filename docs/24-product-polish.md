@@ -17,8 +17,10 @@ checking and targeted lint. Migration reporting and SRT timing checks on
 `fix/subtitle-timing-checks` passed 33 focused tests, both package typechecks
 and targeted lint. The [timing experiment](15-captions-concept.md#disposable-timing-experiment)
 on `test/srt-timing-exceptions` passed 26 focused SRT tests, core type checking
-and targeted lint. Next decide the collapsed-cue and timing-edit policy
-before any format changes. Existing Import rejects overlapping cues
+and targeted lint. The [edit policy](15-captions-concept.md#timing-edits-and-history)
+on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
+and targeted lint. Next review serialized storage and compatibility fixtures
+before format changes. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

@@ -25,22 +25,115 @@ function projectTimes(source: readonly Interval[], fps: Rational = thirty) {
     if (start >= end) throw new Error("Invalid interval");
     return [boundary(start, true), boundary(end, false)] as const;
   });
-  let exceptions = 0;
-  function exportTime({ ms, rounded, group }: ReturnType<typeof boundary>) {
+  function preserve({ group, rounded }: ReturnType<typeof boundary>) {
     // Restore the entire group together so equal boundaries stay equal.
     const collision = group.starts && group.ends && group.min !== group.max;
     const outsideTolerance = Math.max(rounded - group.min, group.max - rounded) > 100;
-    if (!collision && !outsideTolerance) return rounded;
-    if (ms !== rounded) exceptions++;
-    return ms;
+    return collision || outsideTolerance;
   }
+  function editable(edge: ReturnType<typeof boundary>): Edge {
+    const offset = BigInt(edge.ms) * rate - edge.frame * frameMs;
+    return preserve(edge) && offset !== 0n ? { frame: edge.frame, offset } : { frame: edge.frame };
+  }
+  const rows = pairs.map(([a, b], id) => ({ id, start: editable(a), end: editable(b) }));
   return {
-    output: pairs.map(([a, b]): Interval => [exportTime(a), exportTime(b)]),
+    editable: rows,
+    output: times(rows, fps),
     frames: pairs.map(([a, b]) => [Number(a.frame), Number(b.frame)]),
     collapsed: pairs.filter(([a, b]) => a.frame === b.frame).length,
-    exceptions,
+    exceptions: rows.reduce((count, row) =>
+      count + Number(row.start.offset !== undefined) + Number(row.end.offset !== undefined), 0),
   };
 }
+
+// Exact residuals are in 1/fps.num milliseconds. Test arithmetic only, never JSON.
+type Edge = { frame: bigint; offset?: bigint };
+type Row = { id: number; start: Edge; end: Edge };
+
+function times(rows: Row[], fps: Rational = thirty): Interval[] {
+  const rate = BigInt(fps.num);
+  function ms(edge: Edge) {
+    const ticks = edge.frame * 1000n * BigInt(fps.den) + (edge.offset ?? 0n);
+    if (ticks < 0n) throw new Error("Before project start");
+    return Number((ticks + rate / 2n) / rate);
+  }
+  return rows.map(row => {
+    const start = ms(row.start), end = ms(row.end);
+    if (end <= start) throw new Error("Invalid SRT duration");
+    return [start, end];
+  });
+}
+
+function move(row: Row, delta: bigint): Row {
+  const shift = (edge: Edge) => ({ ...edge, frame: edge.frame + delta });
+  return { ...row, start: shift(row.start), end: shift(row.end) };
+}
+
+// Simulate a reversible batch of replacements/deletions by stable ID.
+type Patch = Map<number, Row | null>;
+function apply(rows: Row[], patch: Patch, fps: Rational = thirty) {
+  const next = new Map(rows.map(row => [row.id, row]));
+  const inverse: Patch = new Map();
+  for (const [id, replacement] of patch) {
+    inverse.set(id, next.get(id) ?? null);
+    if (replacement) next.set(id, replacement);
+    else next.delete(id);
+  }
+  const result = [...next.values()].sort((a, b) => a.id - b.id);
+  times(result, fps);
+  return { rows: result, inverse };
+}
+
+describe("disposable timing edits", () => {
+  it("keeps surviving endpoints after deletion and clears only a deliberately edited edge", () => {
+    const { editable } = projectTimes([[0, 1002], [1001, 2002], [2001, 3000]]);
+    const deleted = apply(editable, new Map([[0, null]]));
+    expect(times(deleted.rows)).toEqual([[1001, 2002], [2001, 3000]]);
+    const trimmed = apply(deleted.rows, new Map([[1, { ...deleted.rows[0]!, start: { frame: 33n } }]]));
+    expect(times(trimmed.rows)).toEqual([[1100, 2002], [2001, 3000]]);
+    const undo = apply(trimmed.rows, trimmed.inverse);
+    expect(undo.rows).toEqual(deleted.rows);
+    expect(apply(undo.rows, deleted.inverse).rows).toEqual(editable);
+    expect(apply(undo.rows, undo.inverse).rows).toEqual(trimmed.rows);
+  });
+
+  it("moves a group repeatedly at fractional FPS without rounding each step or moving neighbors", () => {
+    const fps = { num: 30000, den: 1001 };
+    const { editable } = projectTimes([[0, 1002], [1001, 2002], [2500, 3000]], fps);
+    const shift = (rows: Row[], delta: bigint) =>
+      apply(rows, new Map(rows.slice(0, 2).map(row => [row.id, move(row, delta)])), fps);
+    let rows = editable;
+    for (let i = 0; i < 30; i++) rows = shift(rows, 1n).rows;
+    const batch = shift(editable, 30n);
+    expect(rows).toEqual(batch.rows);
+    expect(times(rows, fps)).toEqual([[1001, 2003], [2002, 3003], times(editable, fps)[2]]);
+    expect(rows[2]).toBe(editable[2]);
+    const undo = apply(batch.rows, batch.inverse, fps);
+    expect(undo.rows).toEqual(editable);
+    expect(apply(undo.rows, undo.inverse, fps).rows).toEqual(batch.rows);
+  });
+
+  it("rejects the whole move on a negative residual at frame zero or an inverted trim", () => {
+    const { editable } = projectTimes([[999, 2000], [500, 1001]]);
+    const before = editable.map(row => ({ ...row, start: { ...row.start }, end: { ...row.end } }));
+    expect(() => apply(editable, new Map([[1, move(editable[1]!, 1n)], [0, move(editable[0]!, -30n)]])))
+      .toThrow("Before project start");
+    expect(() => apply(editable, new Map([[0, { ...editable[0]!, end: { frame: 29n } }]])))
+      .toThrow("Invalid SRT duration");
+    expect(editable).toEqual(before);
+  });
+
+  it("retains SRT-only cues on move and reprojects effective times when FPS changes", () => {
+    const { editable } = projectTimes([[1001, 1002]]);
+    const moved = move(editable[0]!, 30n);
+    expect(moved.start.frame).toBe(moved.end.frame);
+    expect(times([moved])).toEqual([[2001, 2002]]);
+    const fps = { num: 24000, den: 1001 };
+    const converted = projectTimes(times([moved]), fps);
+    expect(times(converted.editable, fps)).toEqual([[2001, 2002]]);
+    expect(times([{ ...moved, end: { frame: 63n } }])).toEqual([[2001, 2100]]);
+  });
+});
 
 describe("SRT timing exception prototype", () => {
   it("matches live conversion on 1,000 ordinary adjacent cues with no extra endpoints", () => {
@@ -61,7 +154,7 @@ describe("SRT timing exception prototype", () => {
 
   it("retains a collapsed cue for SRT without assigning it a fake video frame", () => {
     const result = projectTimes([[1001, 1002]]);
-    expect(result).toEqual({ output: [[1001, 1002]], frames: [[30, 30]], collapsed: 1, exceptions: 2 });
+    expect(result).toMatchObject({ output: [[1001, 1002]], frames: [[30, 30]], collapsed: 1, exceptions: 2 });
     expect(() => projectTimes([[1001, 1001]])).toThrow("Invalid interval");
   });
 

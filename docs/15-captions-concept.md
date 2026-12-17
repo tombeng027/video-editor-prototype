@@ -214,7 +214,7 @@ The [test-only prototype](../packages/timeline-core/src/srtTimingPrototype.test.
 groups validated millisecond endpoints by nearest frame. For groups containing
 both starts and ends at different source times, or any exported endpoint over
 100 ms from its source, restore original times for the group. Only values
-different from ordinary frame export need an exception. This keeps equal
+off the exact frame grid need an offset in a preserved group. This keeps equal
 boundaries together. It does not promise exact ordering among near-simultaneous
 starts alone or ends alone. No production code reads or writes exceptions.
 
@@ -230,13 +230,31 @@ was stable on a second pass at 30, 30000/1001 and 2 fps. These counts
 measure values, not serialized bytes or prevalence in user projects.
 Exceptional output is simulated. The production validator still rejects it.
 
-Recommendation pending approval. Keep frames for normal entries. Evaluate
-optional millisecond overrides keyed to the affected endpoints. A collapsed
-cue needs a valid SRT-only representation, since schema 8 requires a positive
-frame duration. Warn about video limitations without silently shifting speech.
-Before persistence, test deleting a neighbor, retiming one edge, moving a
-group, changing FPS and Undo/Redo. Define when to invalidate overrides and
-how newly colliding entries are handled. Never infer lost legacy precision.
+#### Timing edits and history
+
+Keep ordinary entries frame-based. Attach exceptional timing to each affected
+endpoint by stable cue identity. The test prototype uses exact offsets in
+units of 1/fps.num milliseconds. Even an offset that currently rounds to zero
+milliseconds can matter after a fractional-rate move. BigInt is confined to
+test arithmetic. The serialized representation still needs approval.
+
+| Action | Timing policy |
+| --- | --- |
+| Edit words, style, speaker or row | Preserve both endpoints. Deleting a neighbor never recomputes surviving offsets. |
+| Trim | Clear only the deliberately changed edge's offset. A no-op leaves both intact. Require positive exported duration. |
+| Move | Add the same frame delta to all selected entries and retain offsets. Recheck locks and placement. A new overlap triggers stacking. Leave neighbors unchanged. |
+| Before project start | Check effective time as well as frame index. Reject an invalid batch together and offer the earliest valid position. Never silently truncate. |
+| No positive frame span | Keep a positive millisecond interval in the transcript and SRT. Flag video exclusion. A deliberate extension to a positive frame span restores eligibility under the row's output settings. |
+| Change frame rate | Reproject effective times together at the new rate. Never reuse offsets in the old rate's units. Recheck duration, overlaps and video eligibility. Keep original records for Undo. |
+| Undo and Redo | Restore exact affected records including offsets and IDs in one confirmed history action. Do not reconstruct them from rounded export times. |
+
+At 30000/1001 fps, thirty single-frame moves matched one 30-frame move,
+including a 1 ms overlap. Deletion, trimming, new overlap with a stationary
+neighbor, negative start rejection, inverse batches and a collapsed cue
+reprojected at 24000/1001 fps passed in memory. No client history, renderer,
+disk format or migration was exercised. Never infer lost legacy precision.
+Next review a bounded JSON representation and compatibility fixtures before
+authorizing changes to schema 8, frame handling or output.
 
 Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
 fractional FPS. Check stable post-import timestamps after grouping, style changes,
