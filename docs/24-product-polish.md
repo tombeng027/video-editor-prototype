@@ -4,9 +4,12 @@
 
 ## Resume here
 
-**2026-12-17 · CAP-02 implemented on feat/direct-caption-edits based on 4919112.**
-Owner acceptance pending. Review switching, grouped Undo and Cancel draft.
-Animation replacement remains a separate assessment.
+**2026-12-17 · Unified Text and captions.** The owner reported CAP-02 working
+at e69caad and prioritized easier organization of manual and imported text.
+Use the [workflow, feasibility evidence and delivery order](15-captions-concept.md#delivery-order-and-acceptance)
+for the next development slices. Animation replacement remains a separate assessment.
+
+CAP-02 implemented on feat/direct-caption-edits based on 4919112.
 
 Existing cues preview valid wording and timing. Tab between fields and use
 Enter for line breaks. Switching, collapsing or leaving Captions saves one

@@ -1,6 +1,128 @@
-# 15. Captions
+# 15. Text, captions and subtitle import
 
 [Back to index](./README.md)
+
+## Owner direction — 2026-12-17
+
+Organize manually typed and imported content in one Text workspace. The
+source of the words should not determine which editing tools are available.
+This is the agreed direction. The current editor still has separate Text
+tracks and one subtitle lane. No storage model or migration has been chosen.
+
+### Target workflow
+
+1. Offer Add text at playhead, Add text track and Import SRT together. Show
+   text and speaker rows on the shared timeline. Selecting an entry opens
+   common content, timing and appearance controls in Properties.
+2. Offer a chronological Transcript view over the same entries. Filter by
+   track or speaker, or proofread the whole conversation in time order.
+   Changes in either view use the same IDs and history. Do not maintain
+   parallel copies. Preserve multiline editing, direct saves and grouped Undo.
+3. Set typography, appearance and placement once per track. Individual
+   overrides survive changes to other defaults. Reset to track style removes
+   only the selected override. Keep existing manual formatting intact.
+4. Distinguish video inclusion from subtitle export. A title can be in the
+   picture only, dialogue can be in both, and translations can be SRT only.
+   Preserve existing projects' output, layer order and duration by default.
+   Explain that SRT carries words and time intervals, not layered styling.
+
+### Import contract
+
+Analyze the file locally before mutating the project. Preview entry count,
+time span, proposed rows, speaker evidence, unresolved entries and conflicts.
+Keep the existing project unchanged on cancellation, stale preview, validation
+failure or rejected save. Recheck the project and frame rate at confirmation.
+An accepted import is one atomic Undo/Redo step, including newly created rows.
+
+| Import choice | Expected behavior |
+| --- | --- |
+| Single track (default) | Create a fresh row named from the file. A name match never authorizes replacement. Keep all manual text, subtitle cues and media unchanged. |
+| By speaker (optional) | Suggest one new row per confirmed label and an Unassigned row. Show counts and samples before creating rows. Allow grouping minor speakers. |
+| Custom mapping | Rename, combine or redirect labels to new or unlocked existing rows. Validate again after combining. Never infer that Speaker 1 and John are the same person. |
+| Replace selected contents (secondary) | Require explicit confirmation showing the destination and affected count. Preserve compatible track settings. Keep other tracks untouched. |
+
+For an occupied destination, show affected intervals and counts before import.
+Offer a separate row for conflicts or an explicit skip with a summary. Never
+silently overwrite, retime, truncate, ripple, duplicate or skip content. Respect
+locks. Adjacent intervals are valid. Different speakers may talk at once, but
+separate rows alone do not prevent visible collisions. Decide placement and
+combined SRT overlap policy before accepting overlapping input. Until then,
+retain existing rejection and guidance. Reimport that matches corrected lines
+to styled clips is a later design problem, especially after splits and merges.
+
+### Speaker evidence and future generation
+
+Start with deterministic suggestions from written labels such as `John:`,
+`Speaker 1:`, `[Sarah]` or `(Narrator)`. Preserve the source spelling, full
+wording and timing. Prefer repeated patterns. Let the editor review aliases
+and false positives. Unlabelled dialogue, dashes, timestamps, metadata and
+sound descriptions such as `[Music]` must not cause automatic assignments.
+Keep a cue containing multiple speakers intact and mark it for review. A
+single interval cannot tell us when the second person started speaking.
+Show labels by default. Hiding them requires reversible speaker metadata and
+an explicit choice about including them in SRT.
+
+Future auto-captions can supply words and timing through speech recognition.
+Speaker diarization can suggest anonymous voice groups. It does not establish
+people's names. Let users rename, merge and correct groups before insertion.
+Use the same review, mapping, conflict and Undo path as file import. Audio
+analysis, transcription, model downloads and dependencies are deferred.
+
+### Feasibility at e69caad
+
+The [current schema](./03-data-model.md) supports multiple styled Text rows
+and a single independent cue array. A unified interface can start with those
+representations. Do not convert every cue to a Text clip by default.
+
+- [SRT parsing](../packages/timeline-core/src/srt.ts) preserves literal text.
+  Two overlapping labelled cues at 0–2 s and 1–3 s failed before grouping.
+  Preserve raw and rounded interval checks if parsing and destination
+  validation are eventually separated.
+- [Text commands](../packages/timeline-core/src/text.ts) add empty tracks
+  then clips. Each insertion validates the growing track collection. Text
+  overlap is checked per row. [Caption commands](../packages/timeline-core/src/reducer.ts)
+  validate one lane. Both support inverse batches.
+- [Render planning](../packages/timeline-core/src/renderPlan.ts) includes
+  visible Text by default. Even hidden Text contributes to textEnd today.
+  Optional subtitle burn-in has different duration and inclusion rules.
+  Simply hiding imported text cannot reproduce subtitle behavior.
+
+Focused in-memory probe, one local run per case after 10 entries of warm-up.
+Use 640×360, 30 fps, one manual title and one existing cue. Generate adjacent
+two-second entries alternating John and Sarah with numbered lines. Serialize
+and parse SRT, then time only applyCommands and its returned inverse. Text
+cases use default newTextClip styles and short deterministic IDs.
+
+| Destination | 100 entries, apply / undo (ms) | 1,000 entries, apply / undo (ms) | Existing title and cue preserved on import |
+| --- | ---: | ---: | --- |
+| Replace caption lane | 4 / 1 | 235 / 10 | Title only |
+| One new Text row | 15 / 8 | 684 / 685 | Both |
+| Two new speaker rows | 10 / 7 | 698 / 661 | Both |
+
+Undo restored the original serialized project in all six cases. These are
+directional reducer measurements, excluding transport, disk, rendering and
+desktop interaction. A separate size-only check with 30,000 entries produced
+1,732,782 SRT bytes and 9,304,273 JSON bytes for AddTextClip commands alone.
+The file fits 2 MiB, but the [command endpoint](../apps/engine/src/projectRoutes.ts)
+allows 8 MiB. Preflight expanded payloads and inverse operations. Evaluate a
+bulk command before raising limits or splitting one import across saves.
+
+### Delivery order and acceptance
+
+1. Analyze speaker labels in memory. Test Unicode, ambiguous labels, mixed
+   dialogue and exact source preservation independently of the parser.
+2. Preview assignments and conflicts on disposable data. Every cue must be
+   accounted for exactly once. Verify cancel and remapping change no project.
+3. Compare storage options and measure desktop timeline/Preview behavior at
+   100 and 1,000 cues. Decide speaker metadata, track styling, output roles,
+   overlaps and large-batch handling before committing to persistence.
+   Confirm scope before schema, time math or export architecture changes.
+4. Integrate non-destructive import, shared Properties and transcript editing
+   incrementally. Verify manual and imported coexistence, lock handling,
+   save/reopen, one-step Undo/Redo and unchanged legacy MP4/SRT output.
+5. Evaluate reimport and AI generation separately after the manual path works.
+
+## Current implementation
 
 Status: **foundation, manual workspace, SRT interchange and optional burned-in export implemented locally; desktop
 acceptance pending.** One plain-text, timeline-fixed cue lane, saved-project
@@ -14,13 +136,7 @@ default and are not SRT cues; SRT cannot preserve layered typography/placement.
 This document's deferred subtitle styling/generation statements refer only to
 the independent SRT lane, not Text properties.
 
-## Idea
-
-Planned speech transcription would create timed caption cues. Captions would have a separate workspace rather than living in the main timeline.
-
-**Principle: separation of concerns.** The main timeline is for video editing (trim, split, move, layer). Captions are a different task (wording, timing, style), so they get their own focused workspace instead of adding more things to the main screen.
-
-## UI
+### Current UI
 
 - A **caption panel** docked directly under the main timeline, **collapsed by default**.
   - Collapsed: a thin strip showing the cue count, a density marker for where captions exist, and an Expand button. Nothing else competes with the main timeline.
@@ -44,7 +160,7 @@ Planned speech transcription would create timed caption cues. Captions would hav
 
 ## How it would work
 
-### Generation (AI quick action)
+### Future generation option (deferred, no model selected)
 
 - Fits the existing quick-action pattern: the assistant proposes "Generate captions", the user confirms, the result is a **reviewable candidate**, and only inserting it changes the project (one undo step).
 - Speech-to-text runs as a new module of the local Python service (the same modular idea as the vision service), using an offline model such as `faster-whisper` on CPU, with word-level timestamps and a language setting. Model choice and licence need a check before we commit.
@@ -63,7 +179,7 @@ type CaptionCue = {
   text: string;
 };
 
-// Version-3 projects have captionCues: CaptionCue[] and separate textTracks.
+// Schema 8 retains captionCues: CaptionCue[] and separate textTracks.
 // Version-1/2 loading migrates explicitly; v1 receives an empty caption lane.
 ```
 
@@ -72,7 +188,7 @@ interpretation). Timing uses safe integer project frames. The lane cannot overla
 itself, but adjacent cues are allowed. Manual cues remain fixed in timeline time
 through media edits; source-following generated cues and stale warnings come later.
 Frame-rate changes/first-import FPS adoption are blocked once cues exist.
-Schema v3, explicit v1/v2 migration, unsupported-version guards and exact save/open
+Schema v8, explicit v1–7 migration, unsupported-version guards and exact save/open
 round-trips are implemented; see [Versioning](./03-data-model.md#versioning).
 The cue array extends editor playback duration and draws subtitles in Preview.
 Default video export includes media and visible Text, without SRT subtitles. Optional burn-in renders saved cues and
@@ -119,17 +235,17 @@ anchoring and generated-candidate insertion remain future slices.
 2. **Stale-caption warning** (needed for either option): flag cues whose underlying clip changed.
 3. **Styling depth** for the first version: one track style versus per-cue styling, and whether to offer animated or word-highlight captions (popular on short-form video, and word timestamps make it possible later).
 4. **Languages and accuracy:** target languages, a model-size versus speed setting, and how to show low-confidence words for review.
-5. **Multiple caption tracks** (for example translations): the data model allows it; the UI can start with one.
+5. **Multiple caption tracks:** decide how multiple subtitle destinations map to storage. Today only Text supports multiple rows.
 
 ## What to keep in mind now
 
 - Keep time in integer frames, which the cue model already assumes.
 - Keep the shared playhead clock and zoom independent of one specific timeline component, so a second lane can reuse them (the current `PlayheadClock` and `timelineMath` already are).
-- Maintain the schema version check and explicit migration hook (v1/v2 to v3 implemented).
+- Maintain the schema version check and explicit migration hook.
 - Keep the Python service modular so a speech module can sit next to vision.
 - Plan the layout so a collapsible panel under the timeline fits (the layout is already configuration driven).
 
-## Owner direction (2026-11-10)
+## Historical direction (2026-11-10, superseded by the delivery order above)
 
 Auto-captions are on the plan, after crop. Recommended phasing, awaiting final owner answers:
 
@@ -137,7 +253,7 @@ Auto-captions are on the plan, after crop. Recommended phasing, awaiting final o
 - **Phase 2, auto-generate:** speech to text added as a candidate producer for the same cues. Recommendation: local Whisper (private, offline, no cost) with a model-size choice and progress display; a cloud option could come later as a clearly labelled setting.
 - **Questions still open:** local-only for the first version; model download on first use versus bundled; English only versus multilingual first; plain subtitles first versus word-highlight styling.
 
-## Suggested build order (when we get there)
+### Original suggested build order
 
 1. Schema, migration and cue commands with tests (no UI): implemented locally.
 2. Caption panel: text view and timeline view on the shared axis, manual cues only, with preview overlay: implemented locally; desktop acceptance pending.

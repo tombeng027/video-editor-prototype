@@ -37,7 +37,7 @@ The prototype targets **PC first**. Mobile and standalone on-device editing are 
 | 12 | [Testing and Settings](./12-testing-and-settings.md) | Test strategy, app settings, logging |
 | 13 | [Running and Manual Testing](./13-run-and-manual-testing.md) | Launch steps, test media, manual test checklist |
 | 14 | [Public Participation and Demo Guidance](./14-content-and-marketing.md) | Public purpose, participation, verified demo limits and disclosure checklist |
-| 15 | [Captions](./15-captions-concept.md) | Manual caption workspace, SRT interchange and optional burned-in export; generation remains planned |
+| 15 | [Text and captions](./15-captions-concept.md) | Current editing and export, unified workspace plan, speaker-aware import feasibility and deferred generation |
 | 16 | [Review Plan and System Status](./16-review-plan-and-system-status.md) | Subsystem matrix, specialist review perspectives, evidence, findings and acceptance gates |
 | 17 | [QA and Fix Readiness](./17-qa-and-fix-readiness.md) | QA issue assessment, engineering pre-fix review, reconciliation and post-fix acceptance |
 | 18 | [Error Catalog and Recovery](./18-error-catalog-and-recovery.md) | User-facing error definitions, safe recovery and temporary unknown-error development inbox |

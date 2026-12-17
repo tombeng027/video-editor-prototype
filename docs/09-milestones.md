@@ -27,7 +27,11 @@ checks passed. Owner acceptance pending. TEXT-01 now saves directly on
 based on 4f12631. Focused desktop checks passed. Owner accepted the basic
 workflow at 1c8e635. [CAP-02](24-product-polish.md#resume-here) implemented
 on `feat/direct-caption-edits` based on 4919112. Focused checks and isolated
-desktop exports passed. Owner review pending. New captions still require Add.
+desktop exports passed. Owner reported the basic workflow working at e69caad.
+New captions still require Add. Continue with the [unified Text and subtitle
+plan](15-captions-concept.md#delivery-order-and-acceptance). Start with
+deterministic label analysis. Storage, output roles and overlapping import
+remain undecided. AI transcription and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 

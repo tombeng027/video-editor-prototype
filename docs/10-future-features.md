@@ -115,7 +115,7 @@ earlier stabilization publication records as current release approval.
 - Collaboration.
 
 ## Editing
-- **Auto-captions with a separate, collapsible caption timeline** (concept note: [Captions Concept](./15-captions-concept.md)); to be built once the prototype is solid
+- [Unified Text and subtitle organization](./15-captions-concept.md) starts with local SRT label analysis and non-destructive import planning. Future speech recognition and speaker diarization should use the same review and mapping workflow.
 - Text and titles
 - Transitions, effects and filters
 - Keyframes, speed changes, reverse
