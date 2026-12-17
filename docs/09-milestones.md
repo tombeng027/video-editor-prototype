@@ -9,9 +9,9 @@ Each milestone should leave the app in a working state.
 The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)
 after PR #7. Zoom-only trimming and selected-track paste are implemented locally on `fix/short-clip-targets`.
 Focused checks passed. The owner accepted both desktop changes on December 17.
-Phase 1B fixed ZOOM-01 and added ZOOM-03 draft feedback on
-`fix/property-draft-feedback`, based on `fix/zoom-boundary-precision`.
-Automated desktop checks passed. Owner acceptance and ZOOM-02 design remain open.
+Phase 1B fixed ZOOM-01, added ZOOM-03 draft feedback and clarified split zoom
+timing (ZOOM-02) on `fix/clip-local-zoom-labels`, based on `fix/property-draft-feedback`.
+Automated desktop checks passed. Owner acceptance and rendered comparison remain open.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 

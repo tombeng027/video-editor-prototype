@@ -1373,6 +1373,18 @@ Moving the first end into the second range must still be rejected.
   Correct volume, then check Appearance opacity above 100%. Deselect the clip
   to discard the rejected draft. Verify the warning clears.
 
+#### Split zoom labels and independence (ZOOM-02)
+
+- [ ] Use the adjacent ranges above. Split at frame 45. On the right, both
+  ranges should say Completed. Open Show transition timing for the first.
+  Verify -260% and -100% without modifying the saved project.
+- [ ] Undo the split, then split at frame 24. The first range crosses the cut
+  and shows Partially visible on both halves. The second says After clip on
+  the left and shows ordinary percentages on the right.
+- [ ] Delete the left half, move the right, copy it to an overlay and edit
+  only the copy's first end scale to 175%. Reopen and confirm the original
+  remains at 150%. Check that the copy retains its own edit.
+
 #### General zoom checks
 
 - [ ] Multi-zoom ranges: add a range at the playhead and verify it uses an available gap without overlapping existing ranges. With Zoom open, the summary, timing and scale controls are visible while Advanced options is collapsed; expand it to reach easing and focus. Confirm the transition start/end handles change the range timing, while later ranges inherit the previous ending scale. Set transition start/end at the playhead, drag both markers and adjust scales; Preview follows drafts and one commit saves one Undo step. Selecting a timeline range opens that range's properties. Invalid/out-of-clip points and overlaps explain the problem without saving.

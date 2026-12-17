@@ -110,6 +110,17 @@ const APPEARANCE = [
 type AppearanceValues = Record<(typeof APPEARANCE)[number]["key"], string>;
 type ZoomValues = { start: string; end: string; startScale: string; endScale: string; easing: string; focusX: string; focusY: string };
 const ZOOM_ERROR = "Keep zoom ranges ordered and non-overlapping, with continuous scales from 25% to 400%.";
+// Only describe the saved interval. Drafts must not hide their own controls mid-edit.
+function zoomContext({ startPercent, endPercent }: ClipZoom) {
+  if (endPercent <= 0) return { label: "Completed", description: "This zoom finished before or at the start of this clip." };
+  if (startPercent >= 100) return { label: "After clip", description: "This zoom starts at or after the end of this clip." };
+  if (startPercent >= 0 && endPercent <= 100) return null;
+  const description = startPercent < 0
+    ? endPercent > 100 ? "This zoom spans the entire clip." : "This zoom is already in progress at the start of this clip."
+    : "This zoom is still in progress at the end of this clip.";
+  return { label: "Partially visible", description };
+}
+
 type SectionState = { open: ReadonlySet<string>; onToggle: (name: string, open: boolean) => void };
 
 /** A collapsible section whose open state survives saves; only a new selection collapses it. */
@@ -411,6 +422,21 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
     if (next.length) onSelectZoomRange?.(next[Math.min(removedIndex, next.length - 1)]!.id);
   };
 
+  const context = selectedZoom && zoomContext(selectedZoom);
+  const timingControls = selectedZoom && zoom && <>
+    <RangeBar min={0} max={100} disabled={disabled} start={zoomHandle("start")} end={zoomHandle("end")}
+      fills={[[clamp(zoomPoint("start"), 0, 100), clamp(zoomPoint("end"), 0, 100)]]} onSettle={zoomStep.flush} />
+    <p className="muted range-bar-caption"><span>Transition starts</span><span>Transition ends</span></p>
+    <div className="row">
+      <button type="button" onClick={() => setPointAtPlayhead("start")}>Set transition start at playhead</button>
+      <button type="button" onClick={() => setPointAtPlayhead("end")}>Set transition end at playhead</button>
+    </div>
+    {(["start", "end"] as const).map((side) => <SliderField key={side} label={`Transition ${side} time (% of clip)`}
+      value={zoom[side]} min={Math.min(0, Number(clean(selectedZoom.startPercent)))}
+      max={Math.max(100, Number(clean(selectedZoom.endPercent)))} slider={false}
+      onValue={(value, kind) => changeZoom(side, value, kind)} onSettle={zoomStep.flush} />)}
+  </>;
+
   return <>
     <strong>{asset.name}</strong>
     <dl className="clip-info">
@@ -628,24 +654,26 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
           {selectedZoom && zoom && <>
             <label>Selected range
               <select aria-label="Zoom range" value={selectedZoom.id} onChange={(event) => onSelectZoomRange?.(event.target.value)}>
-                {zoomRanges.map((range, index) => <option key={range.id} value={range.id}>
-                  Range {index + 1} ({Math.round(range.startPercent)}%–{Math.round(range.endPercent)}%)
-                </option>)}
+                {zoomRanges.map((range, index) => {
+                  const info = zoomContext(range);
+                  const label = info?.label ?? `${Math.round(range.startPercent)}%–${Math.round(range.endPercent)}%`;
+                  return <option key={range.id} value={range.id}>Range {index + 1} ({label})</option>;
+                })}
               </select>
             </label>
             <p className="zoom-range-summary">
-              Range {selectedZoomIndex + 1} · {zoom.start || "—"}%–{zoom.end || "—"}% · {zoom.startScale || "—"}% → {zoom.endScale || "—"}%
+              Range {selectedZoomIndex + 1} · {context?.label ?? `${zoom.start || "—"}%–${zoom.end || "—"}%`} · {zoom.startScale || "—"}% → {zoom.endScale || "—"}%
             </p>
-            <RangeBar min={0} max={100} disabled={disabled} start={zoomHandle("start")} end={zoomHandle("end")}
-              fills={[[clamp(zoomPoint("start"), 0, 100), clamp(zoomPoint("end"), 0, 100)]]} onSettle={zoomStep.flush} />
-            <p className="muted range-bar-caption"><span>Transition starts</span><span>Transition ends</span></p>
-            <div className="row">
-              <button type="button" onClick={() => setPointAtPlayhead("start")}>Set transition start at playhead</button>
-              <button type="button" onClick={() => setPointAtPlayhead("end")}>Set transition end at playhead</button>
-            </div>
-            {(["start", "end"] as const).map((side) => <SliderField key={side} label={`Transition ${side} time (% of clip)`}
-              value={zoom[side]} min={0} max={100} slider={false}
-              onValue={(value, kind) => changeZoom(side, value, kind)} onSettle={zoomStep.flush} />)}
+            {context ? <>
+              <p className="muted">{context.description} This clip keeps its own zoom settings.</p>
+              <details className="zoom-advanced" key={selectedZoom.id}>
+                <summary>Show transition timing</summary>
+                <div className="zoom-advanced-content">
+                  <p className="muted">0% is the clip start and 100% is the end. Values outside this interval preserve the original motion after a split.</p>
+                  {timingControls}
+                </div>
+              </details>
+            </> : timingControls}
             {zoomRanges.findIndex((range) => range.id === selectedZoom.id) === 0
               ? <SliderField label="Start scale (%)" value={zoom.startScale} min={ZOOM_SCALE_MIN * 100} max={ZOOM_SCALE_MAX * 100}
                 onValue={(value, kind) => changeZoom("startScale", value, kind)} onSettle={zoomStep.flush} />

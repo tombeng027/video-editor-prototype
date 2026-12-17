@@ -4,9 +4,10 @@
 
 ## Resume here
 
-**2026-12-17 · Phase 1B · fix/property-draft-feedback based on cd7b3ce.**
-ZOOM-01 and ZOOM-03 verified in isolated Electron. Owner acceptance pending.
-Next proposed discussion: ZOOM-02 inherited range presentation.
+**2026-12-17 · Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
+ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance
+pending. Next proposed check: compare visible motion and timing in Preview
+and a short rendered export around a split.
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
 Owner approved zoom-only trimming and destination-aware paste. PR #7 audio-only export remains accepted. Local
@@ -90,9 +91,18 @@ the project file recorded 175%, 150%, then 175% on both sides of the join.
 No false alert. Saved boundaries matched exactly at 66.66666666666666% and
 60% respectively. This does not cover rendered export or owner acceptance.
 
-- **ZOOM-02 — design pending.** At frame 45 the right half displayed inherited
-  ranges of -260% to -100% and -100% to -20%. Consider labeling completed or
-  continuing motion while retaining the underlying values.
+- **ZOOM-02 — contextual labels implemented.** The owner chose clarification
+  over linked animations or a redesigned panel. Frequency is unknown. Keep
+  every clip independent and retain the existing timing controls on demand.
+  At frame 45 both right ranges displayed Completed. At frame 24 both halves
+  showed Partially visible and the left also showed After clip. Opening timing
+  left both saved files byte-identical. On the frame-24 fixture the engine
+  removed the left half and moved the right to frame 80. After reopening,
+  desktop copy/paste to an overlay and editing the copy to 175% left the
+  source at 150% with its complete zoom data unchanged after another reopen.
+  20 focused tests passed, 67 filtered. Typecheck, lint and client build passed
+  with the existing bundle advisory. Help updated. No new diagnostic category,
+  playback dependency, saved-format change or export calculation change.
 - **ZOOM-03 — implemented locally.** Speed, Volume, Appearance and Zoom show
   draft status in place of Autosaved. Rejections persist by group in a separate
   Properties footer. Saving, failure, uncertainty and backup status take priority.

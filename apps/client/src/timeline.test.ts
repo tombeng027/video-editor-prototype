@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Asset, Clip, Project } from "@ve/schema";
+import { ProjectSchema, type Asset, type Clip, type Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock, type Scheduler } from "./clock.js";
 import { activeAudioClipsAt, activeClipAt, audioSourceSeconds, clampToProxy, needsSeek, proxyUrl, sourceSeconds, timelineDuration } from "./playback.js";
@@ -88,6 +88,26 @@ describe("single-clip clipboard", () => {
     if (!result.ok) throw new Error(result.message);
     return result.copied;
   };
+
+  it("preserves independent zoom after split, delete, move, paste, edit and reload", () => {
+    const split = apply(fixture(), [{ type: "SplitClip", clipId: "original", newClipId: "right", frame: 12 }]);
+    const ranges = structuredClone(split.tracks[0]!.clips[1]!.zoomRanges!);
+    const moved = apply(split, [
+      { type: "RemoveClip", clipId: "original" },
+      { type: "MoveClip", clipId: "right", timelineStart: 40 },
+      { type: "AddTrack", track: { id: "overlay", kind: "overlay", order: 1, muted: false, locked: false, clips: [] } },
+    ]);
+    const copied = copyTimelineClip(moved, "right");
+    if (!copied.ok) throw new Error(copied.message);
+    const plan = planPasteClip(moved, copied.copied, 20, false, ids(), "overlay");
+    if (!plan.ok) throw new Error(plan.message);
+    const pasted = apply(moved, plan.commands);
+    const edited = [{ ...ranges[0]!, endScale: 2.5 }];
+    const result = apply(pasted, [{ type: "SetClipZoomRanges", clipId: plan.selectClipId!, zoomRanges: edited }]);
+    const reopened = ProjectSchema.parse(JSON.parse(JSON.stringify(result)));
+    expect(reopened.tracks[0]!.clips).toMatchObject([{ id: "right", timelineStart: 40, zoomRanges: ranges }]);
+    expect(reopened.tracks[1]!.clips).toMatchObject([{ timelineStart: 20, zoomRanges: edited }]);
+  });
 
   it("snapshots saved settings and pastes independent IDs at the exact frame without ripple", () => {
     const project = fixture();

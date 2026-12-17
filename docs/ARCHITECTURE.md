@@ -45,6 +45,10 @@ over black when at least one unmuted audio track contains a clip.
   and normalize placement to the project canvas.
 - Preserve clip-local animation offsets across segment cuts. Applied regional
   designs are snapshots, not live library links.
+- Each clip owns its zoom ranges. A split rebases independent snapshots to
+  preserve motion. Moving, copying, deleting or editing one clip must not
+  rewrite another clip's zoom settings. Timing outside 0–100% is valid after
+  a split. Derive display labels without clamping the saved range.
 - Keep buffering holds and startup barriers as separate participant-owned sets,
   never a shared Boolean. Balance every hold/start and segment blob reference.
 - Preserve job generation checks. Abort is not settlement; wait for writers
