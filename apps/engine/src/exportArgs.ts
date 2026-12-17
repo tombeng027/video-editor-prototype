@@ -39,6 +39,9 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
   const width = even(plan.width);
   const height = even(plan.height);
   const rate = `${plan.fps.num}/${plan.fps.den}`;
+  // Scale's n starts at 1 on FFmpeg 9.0.2. After fps and PTS reset, t is
+  // segment-local. Recover the project frame before adding the clip offset.
+  const scaleFrame = `round(t*${rate})`;
   const inputs: string[] = [];
   const chains: string[] = [];
   const labels: string[] = [];
@@ -88,7 +91,7 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
         const transform = layer.transform;
         const animated = layer.clipDurationFrames !== undefined
           ? {
-            size: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "n", transform, layer.zoomRanges, layer.focusGeometry),
+            size: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, scaleFrame, transform, layer.zoomRanges, layer.focusGeometry),
             alpha: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "N", transform, layer.zoomRanges, layer.focusGeometry),
             position: animationExpressions(layer.animations, layer.clipDurationFrames, layer.clipOffsetFrames, "n-1", transform, layer.zoomRanges, layer.focusGeometry),
           } : undefined;
@@ -128,7 +131,7 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
             const regionHeight = Math.round((region.y + region.height) * height) - top;
             const base = { x: region.x + region.width / 2, y: region.y + region.height / 2, scale: 1, opacity: 1 };
             const effects = layer.regionalAnimation!.regions[regionIndex];
-            const size = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "n", base);
+            const size = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, scaleFrame, base);
             const alpha = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "N", base);
             const pos = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "n-1", base);
             const source = regions.length > 1 ? `${prefix}Source${regionIndex}` : `${prefix}Canvas`;

@@ -1373,6 +1373,15 @@ Moving the first end into the second range must still be rejected.
   Correct volume, then check Appearance opacity above 100%. Deselect the clip
   to discard the rejected draft. Verify the warning clears.
 
+#### Export zoom timing (ZOOM-04)
+
+- [ ] With a rebuilt engine, place a high-contrast centered marker in a
+  60-frame project at 30 fps. Zoom linearly from 1× to 1.5× over frames
+  6–30 and use smoothstep to 2× over frames 30–42. Export at project FPS.
+  A 128 px marker should measure about 128, 192, 224 and 256 px on frames
+  6, 30, 36 and 42 respectively (allow 2 px). Split at 24 and re-export.
+  Check for identical framing around the cut and no jump in scale.
+
 #### Split zoom labels and independence (ZOOM-02)
 
 - [ ] Use the adjacent ranges above. Split at frame 45. On the right, both

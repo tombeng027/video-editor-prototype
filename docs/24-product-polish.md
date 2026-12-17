@@ -7,8 +7,9 @@
 **2026-12-17 · Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
 ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance
 pending. Preview/export comparison at 5516ad9 found no added split discontinuity
-in the fixture, but exact parity failed. ZOOM-04 confirmed on FFmpeg 9.0.2.
-Seek approval for a focused export scale timing fix. Keep paused frame
+in the fixture, but exact parity failed. ZOOM-04 fixed locally on
+`fix/export-scale-timing` based on 10bdb7f. Next, check desktop export
+framing with the rebuilt engine. Keep paused frame
 accuracy separately deferred (PREVIEW-01).
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
@@ -144,11 +145,17 @@ IDs. Preview samples at 0, 5, 6, 12, 20, 22–26, 29–31, 36, 41–43 and 59 af
   Changing only scale expressions in disposable graphs to n-1 or round(t*30)
   reduced current-frame error to 0.32 px (max 1.60) and restored frame 36
   to 224 px in both layouts. No shipping code changed.
-  Prefer testing segment-local timestamps at project FPS plus the existing
-  clip offset to avoid assuming every build counts from one. Require width
-  within 2 px through the ramp, identical segment-boundary results and a
-  fractional-rate check. Check shared animation sizing before widening scope.
-  Leave position, opacity, split semantics and paused playback unchanged.
+  **Implemented after the control.** Clip and regional animated scale now use
+  segment timestamps at project FPS plus the existing clip offset. Position,
+  opacity, split semantics and paused playback are unchanged. New marker tests
+  failed by 5 px on frame zero before the change and passed within 2 px on
+  all 12 frames at 30 and 30000/1001 fps with and without a cut at frame 5.
+  Nine targeted export checks passed on FFmpeg 9.0.2. In the 60-frame video
+  rerun, fixed and moving focus each produced identical decoded grayscale
+  frames across the unsplit, segmented and independently rebased split
+  variants at frame 24. Mean width error was 0.32 px, peak 1.60 px,
+  frame 36 width 224 px. Other FFmpeg builds and desktop acceptance remain
+  unverified. This measures export against schema math, not paused source identity.
 - **PREVIEW-01 — paused source identity.** Both passes showed one frame early at
   5, 20, 23, 26, 29, 41 and 59. An unsplit one-second wait repeated the mismatch
   at 5, 23, 26 and 59, with 24, 25 and 36 correct. Electron video frame callbacks

@@ -6,6 +6,9 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Exported zooms now follow the current project frame. This corrects a
+  one-frame lead in clip and regional scaling observed on FFmpeg 9.0.2.
+  Existing projects can render slightly differently during zooms.
 - Split zoom ranges now show Completed, Partially visible or After clip when
   timing extends outside the clip. Expand Show transition timing to inspect or
   edit the percentages. Each clip keeps its own settings.

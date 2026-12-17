@@ -718,6 +718,7 @@ Export with Unmute guidance. Offline media used by the render still blocks expor
 
 - **Engine-side FFmpeg** builds the output from the project timeline using original media, not proxies.
 - **Pipeline:** timeline to a render plan (segments per track, in frames converted to exact timestamps), then to an FFmpeg command or filter graph.
+- **Animated sizing:** after project-rate conversion and timestamp reset, clip and regional scale use the rounded segment timestamp in project frames plus the clip offset. This avoids depending on the scale filter's starting counter. Output FPS conversion happens after composition.
 - **Default:** H.264 + AAC MP4 at the project resolution and frame rate, with selectable output presets below.
 - **Job behaviour:** progress reporting from FFmpeg output, cancellation, and a typed failure reason.
 - **Output:** written to the project's `exports/` folder.
