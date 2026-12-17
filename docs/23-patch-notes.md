@@ -6,6 +6,8 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Fixed a false overlap error when adjusting zoom after a split. Editing
+  scale, focus or easing preserves the exact timing of untouched boundaries.
 - Narrow media clips leave space to drag. Zoom in to expose trim handles,
   including reduced handles on very short clips at maximum zoom.
 - Paste now uses the selected compatible track, falling back to the original

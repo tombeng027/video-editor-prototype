@@ -4,7 +4,12 @@
 
 ## Resume here
 
-**2026-12-17 · Phase 1A accepted at dca78a8 on fix/short-clip-targets.**
+**2026-12-17 · Phase 1B · fix/zoom-boundary-precision based on 3f9af7a.**
+ZOOM-01 fixed locally and verified in isolated Electron. Owner acceptance
+pending. Next proposed discussion: ZOOM-03 invalid draft feedback, then ZOOM-02
+inherited range presentation. No further UI changes approved.
+
+Phase 1A accepted at dca78a8 on fix/short-clip-targets.
 Owner approved zoom-only trimming and destination-aware paste. PR #7 audio-only export remains accepted. Local
 diagnostics inbox not loaded. Preserve the earlier deferral.
 
@@ -48,7 +53,7 @@ Latest focused Vitest run on December 17: 46 passed, 146 filtered out. Client ty
 
 ### Phase 1B — zoom continuity assessment, 2026-12-17
 
-**Next approved work: focused Properties fix for ZOOM-01.** Eleven focused
+**Pre-fix assessment.** Eleven focused
 zoom tests passed (52 filtered). A temporary in-memory
 probe compared scale and both focus coordinates across 52,200 frames on 744
 valid splits of a 60-source-frame fixture at 0.5x, 1x, 1.5x and 2x with four
@@ -72,6 +77,19 @@ video, same two ranges. After moving the slider to 175%, the frame-45 case saved
 150% on both sides of the shared boundary. Frame 50 saved 175% on both sides.
 Use matching client, engine and shell builds. A stale schema-7 engine paired
 with the current client prevented the first test project from opening.
+
+**ZOOM-01 post-fix evidence.** Properties preserves original timing, scale
+and focus when their displayed values are unchanged. Split math, data format
+and overlap validation are unchanged. Three regression cases cover cuts at
+15, 45 and 50, exact Undo and actual overlap rejection. Fourteen focused
+tests passed, 52 filtered. Client typecheck, changed-file lint and temporary
+build passed with the existing chunk-size advisory.
+
+In a fresh profile, seeded the two ranges via the engine and drove the editor's
+split, slider, Undo and Redo controls. For [both desktop cases](13-run-and-manual-testing.md#adjacent-ranges-after-splitting-zoom-01)
+the project file recorded 175%, 150%, then 175% on both sides of the join.
+No false alert. Saved boundaries matched exactly at 66.66666666666666% and
+60% respectively. This does not cover rendered export or owner acceptance.
 
 - **ZOOM-02 — design pending.** At frame 45 the right half displayed inherited
   ranges of -260% to -100% and -100% to -20%. Consider labeling completed or

@@ -1352,6 +1352,17 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Entrance/exit animations and between-clip transitions remain labeled planned. The timeline transport's playback speed remains a preview-only control and does not change saved clip speed/export.
 ### Zoom range acceptance
 
+#### Adjacent ranges after splitting (ZOOM-01)
+
+On a disposable 60-frame clip at 30 fps, set adjacent linear zooms from
+10–50% (100–150% scale) and 50–70% (150–200% scale). Split at frame 45.
+On the left clip change only the first end scale to 175%. Expect both adjacent
+scale values to become 175% with no alert. Check saved values after autosave,
+Undo (150%) and Redo (175%). Repeat from the original at frame 50 as a control.
+Moving the first end into the second range must still be rejected.
+
+#### General zoom checks
+
 - [ ] Multi-zoom ranges: add a range at the playhead and verify it uses an available gap without overlapping existing ranges. With Zoom open, the summary, timing and scale controls are visible while Advanced options is collapsed; expand it to reach easing and focus. Confirm the transition start/end handles change the range timing, while later ranges inherit the previous ending scale. Set transition start/end at the playhead, drag both markers and adjust scales; Preview follows drafts and one commit saves one Undo step. Selecting a timeline range opens that range's properties. Invalid/out-of-clip points and overlaps explain the problem without saving.
 - [ ] Add adjacent ranges and verify scale continuity; test Linear, Ease In, Ease Out and Smoothstep. Before the first range, the clip holds that range's start scale with centered focus; between ranges it holds the prior end state; after the last range it holds that range's end state.
 - [ ] Pick a focus point in Preview for each range. Confirm the selected range's source-relative target and pan update correctly, preserve the clip's saved Appearance position as anchor, and remain defined when the target lies outside an asymmetric crop. Combine with Appearance scale/position, crop and entrance/exit animation.

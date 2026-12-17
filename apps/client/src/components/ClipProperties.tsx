@@ -281,9 +281,16 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
   } : null);
   const parseZoom = (values: ZoomValues) => {
     if (!selectedZoom || Object.values(values).some((value) => value.trim() === "")) return null;
-    const parsed = ClipZoomSchema.safeParse({ ...selectedZoom, startPercent: Number(values.start), endPercent: Number(values.end),
-      startScale: Number(values.startScale) / 100, endScale: Number(values.endScale) / 100, easing: values.easing,
-      focus: { x: Number(values.focusX) / 100, y: Number(values.focusY) / 100 } });
+    // Split ranges can share an exact boundary that the displayed decimal rounds.
+    // Keep untouched values at full precision so real overlaps still fail validation.
+    const timing = (value: string, saved: number) => value === clean(saved) ? saved : Number(value);
+    const ratio = (value: string, saved: number) => value === percent(saved) ? saved : Number(value) / 100;
+    const parsed = ClipZoomSchema.safeParse({ ...selectedZoom,
+      startPercent: timing(values.start, selectedZoom.startPercent),
+      endPercent: timing(values.end, selectedZoom.endPercent),
+      startScale: ratio(values.startScale, selectedZoom.startScale),
+      endScale: ratio(values.endScale, selectedZoom.endScale), easing: values.easing,
+      focus: { x: ratio(values.focusX, selectedZoom.focus.x), y: ratio(values.focusY, selectedZoom.focus.y) } });
     return parsed.success ? parsed.data : null;
   };
   const updateZoomRanges = (range: ClipZoom) => {

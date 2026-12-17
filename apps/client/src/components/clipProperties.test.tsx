@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@ve/schema";
-import { createEmptyProject } from "@ve/timeline-core";
+import { applyCommands, createEmptyProject } from "@ve/timeline-core";
+import { splitZooms } from "@ve/schema";
 import { ClipProperties, pickBarHandle } from "./ClipProperties.js";
 import * as api from "../projectApi.js";
 
@@ -308,6 +309,37 @@ describe("Clip properties", () => {
       expect(p.onSpeed).toHaveBeenCalledExactlyOnceWith("c", 2.6);
     } finally { vi.useRealTimers(); }
   });
+  it.each([45, 15, 50])("preserves adjacent zoom boundaries when editing scale after a split at %i", (frame) => {
+    const saved = structuredClone(project);
+    const clip = saved.tracks[0]!.clips[0]!;
+    const first = { id: "first", version: 1, startPercent: 10, endPercent: 50, startScale: 1,
+      endScale: 1.5, easing: "linear", focus: { x: 1 / 3, y: 0.5 } } as const;
+    const side = frame === 15 ? 1 : 0;
+    clip.sourceIn = side ? frame : 0;
+    clip.sourceOut = side ? 60 : frame;
+    clip.zoomRanges = splitZooms([first, { ...first, id: "second", startPercent: 50, endPercent: 70,
+      startScale: 1.5, endScale: 2 }], 60, frame)[side];
+    const onZoom = vi.fn();
+    render(<ClipProperties {...props()} project={saved} selectedZoomRangeId={clip.zoomRanges[side]!.id} onZoom={onZoom} />);
+    fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
+    const slider = screen.getByRole("slider", { name: "End scale (%) slider" });
+    fireEvent.change(slider, { target: { value: "175" } });
+    fireEvent.pointerUp(slider);
+    expect(onZoom).toHaveBeenCalledTimes(1);
+    const expected = structuredClone(clip.zoomRanges);
+    expected[side]!.endScale = 1.75;
+    if (!side) expected[1]!.startScale = 1.75;
+    expect(onZoom).toHaveBeenCalledWith("c", expected);
+    const result = applyCommands(saved, [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: expected }]);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(applyCommands(result.project, result.inverse)).toMatchObject({ ok: true, project: saved });
+    const time = screen.getByRole("spinbutton", { name: side ? "Transition start time (% of clip)" : "Transition end time (% of clip)" });
+    fireEvent.change(time, { target: { value: side ? "20" : "80" } });
+    fireEvent.blur(time);
+    expect(screen.getByRole("alert").textContent).toContain("non-overlapping");
+    expect(onZoom).toHaveBeenCalledTimes(1);
+  });
+
   it("adds ranges, previews edits, saves on release and adjusts points at the playhead", async () => {
     const onZoom = vi.fn(), onZoomPreview = vi.fn();
     let playhead = 80;
