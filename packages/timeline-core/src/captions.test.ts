@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Command, Project } from "@ve/schema";
+import type { Command, SingleLaneProject as Project } from "@ve/schema";
 import { createEmptyProject } from "./project.js";
 import { applyCommand, applyCommands, validateProject } from "./reducer.js";
 

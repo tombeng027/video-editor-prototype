@@ -875,7 +875,8 @@ export function Timeline({
           )}
         </div>
       </div>
-      {onCaptionCommands && <CaptionWorkspace ref={captionEditor} onDraft={onCaptionDraft} project={project} clock={clock} zoom={zoom} width={width}
+      {"dialogueTracks" in project && <p role="status">Advanced text and Dialogue data is preserved. Preview omits Dialogue and may omit styling. Caption editing and export are unavailable.</p>}
+      {onCaptionCommands && "captionCues" in project && <CaptionWorkspace ref={captionEditor} onDraft={onCaptionDraft} project={project} clock={clock} zoom={zoom} width={width}
         labelWidth={TRACK_LABEL_WIDTH} scrollLeft={captionScrollLeft}
         onScroll={(delta) => { suspendFollow(); scrollTo(scrollLeft.current + delta); }}
         onCommands={onCaptionCommands} disabled={mutationsDisabled} onExpand={onCaptionExpand} />}

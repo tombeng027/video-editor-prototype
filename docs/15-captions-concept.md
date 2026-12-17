@@ -8,7 +8,7 @@ Organize manually typed and imported content in one Text workspace. The
 source of the words should not determine which editing tools are available.
 This is the agreed direction. The current editor still has separate Text
 tracks and one subtitle lane. [Schema 9](#schema-9-storage) is active on disk.
-The editor and API use version 8 until dialogue row integration.
+The live API keeps v9 snapshots when a single lane would lose information.
 
 ### Target workflow
 
@@ -148,7 +148,7 @@ atomic bulk history and payload checks before implementing persistence.
 
 ### Unified Text architecture
 
-The read-only transcript uses the version 8 editor snapshot. The following
+The read-only transcript reads v8 and v9 snapshots. The following
 workspace and output behavior remains the target for editor integration.
 
 #### One workspace, two row presets
@@ -325,9 +325,9 @@ lane into one unlocked Dialogue row with ID `legacy-dialogue`, order 0, both
 output flags true and no inferred speakers. Preserve cue order, IDs, timing,
 titles and other supported fields. Empty lanes create no rows.
 
-The current single-lane editor accepts only that lossless v9 subset. Other
-valid rows, locks, speaker data, offsets, overlap or styling require later
-editor integration. Refuse unsupported data before fallback or overwrite.
+Only the lossless subset uses single-lane controls. Other valid snapshots keep
+native rows through live wording commands and history. The editor warns about
+missing Dialogue preview and disables caption controls and export for these files.
 [Compatibility fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
 old versions, current round trips, unsupported data and backup rotation.
 
@@ -460,7 +460,7 @@ through media edits; source-following generated cues and stale warnings come lat
 Frame-rate changes/first-import FPS adoption are blocked once cues exist.
 Disk schema v9, legacy migration, unsupported-version guards and single-lane
 round trips are implemented. See [Versioning](./03-data-model.md#versioning).
-The cue array extends editor playback duration and draws subtitles in Preview.
+For single-lane projects the cue array extends editor playback duration and draws subtitles in Preview.
 Default video export includes media and visible Text, without SRT subtitles. Optional burn-in renders saved cues and
 extends through trailing cues over black/silence; SRT can be exported separately.
 

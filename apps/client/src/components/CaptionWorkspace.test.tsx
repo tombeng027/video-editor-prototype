@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CaptionCue, Command, Project } from "@ve/schema";
+import type { CaptionCue, Command, SingleLaneProject as Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
 import { CaptionWorkspace } from "./CaptionWorkspace.js";

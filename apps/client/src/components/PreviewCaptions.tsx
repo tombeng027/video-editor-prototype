@@ -5,12 +5,13 @@ import { useClockTick } from "../useClock.js";
 
 export function PreviewCaptions({ project, clock }: { project: Project; clock: PlayheadClock }) {
   const text = useRef<HTMLDivElement>(null);
+  const cues = "captionCues" in project ? project.captionCues : undefined;
   const sync = useCallback(() => {
     const element = text.current;
     if (!element) return;
-    const cue = project.captionCues.find((item) => clock.frame >= item.start && clock.frame < item.end);
+    const cue = cues?.find((item) => clock.frame >= item.start && clock.frame < item.end);
     if (element.textContent !== (cue?.text ?? "")) element.textContent = cue?.text ?? "";
-  }, [project.captionCues, clock]);
+  }, [cues, clock]);
   useClockTick(clock, sync);
   const { width, height } = project.settings;
   return <svg className="preview-captions" viewBox={`0 0 ${width} ${height}`} aria-label="Preview captions">

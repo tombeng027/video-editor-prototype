@@ -26,7 +26,7 @@ AI, release work and a general visual redesign are outside this review.
 | Paste | Editor holds clipboard and conflict state. [Destination policy](../apps/client/src/pasteDestination.ts) resolves selection and locks for [media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts). | Planners own compatibility, messages, asset lookup, duration, collision checks and row creation. |
 | Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. | Compare cancellation and commit paths. Media snapping and neighbor-constrained caption timing have different semantics. |
 | Properties | [ClipProperties](../apps/client/src/components/ClipProperties.tsx) settles grouped inputs. [TextProperties](../apps/client/src/components/TextProperties.tsx) holds formatting drafts. CaptionWorkspace distinguishes new and existing cues. | Share a finish/cancel contract where useful. Keep control-specific validation, explicit Add and grouped Undo. |
-| Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. The live editor uses v8. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Transitional. Keep the refusal guard until a full row can survive load, edits and save. Never persist a second transcript. |
+| Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. Live snapshots use v8 for lossless single-lane data and v9 otherwise. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Block legacy replacements of advanced rows. Never persist a second transcript. |
 | Playback and output | [Clock](../apps/client/src/clock.ts) drives preview. [Playback](../apps/client/src/playback.ts) computes editor duration. [Render plan](../packages/timeline-core/src/renderPlan.ts) chooses exported layers and duration. | Intentional differences. The editor includes trailing captions. Video duration includes them only with burn-in. Preserve these rules during consolidation. |
 | Feedback and background work | [Error catalog](../packages/schema/src/errorCatalog.ts) maps edit context to recovery. [Exporter](../apps/engine/src/exporter.ts) owns output work. | Reuse current definitions and lifecycle rules. No evidence here justifies a global notification or job manager. |
 
@@ -140,17 +140,15 @@ boundaries keep a single owner for each part of a dialogue edit.
 | Validation and mutation | The [strict command](../packages/schema/src/commands.ts) accepts only the target IDs and wording. The [row reducer](../packages/timeline-core/src/dialogue.ts) checks membership, locking and text. Combined timing edits keep the existing caption path. |
 | History and save | Existing command batches, ProjectSession, confirmed inverses and CommandHistory handle wording edits. A stale row rejects the batch. Do not create a transcript history stack. |
 
-75 focused checks passed across seven files plus schema, timeline-core,
-engine and client type checks and targeted lint. The engine API and on-disk
-checks cover the single live lane. A separate [multi-row fixture](../apps/engine/src/dialogueStorage.test.ts)
-checks the same row operation, inverse, redo and JSON reload with speaker,
-style, locks, overlapping and SRT-only timing. It bypasses ProjectSession
-and the live response schema. No desktop acceptance or export change.
-
-**Still open.** The API returns v8 snapshots. Keep the v9 refusal guard.
-Next test complete rows through open, command responses, recovery receipts
-and save/reopen. Require safe handling of legacy whole-cue mutations before
-enabling advanced files. Keep Transcript controls and export changes deferred.
+**Session integration** on `feat/dialogue-session` from `374284c`. The
+[multi-row test](../apps/engine/src/dialogueStorage.test.ts) exercises live open,
+command receipts, failed batches, confirmed inverse and redo, reopen and backup
+recovery. A v8 write cannot replace an advanced main file. Legacy cue commands
+and removal of title rows with extended metadata are blocked for v9 snapshots.
+The timeline explains the preview and export limits. 73 focused tests passed,
+along with all four affected type checks, targeted lint and the client build
+(bundle size warning). Next check desktop behavior
+before connecting row selection and wording edits. Keep rendering deferred.
 
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock

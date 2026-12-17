@@ -1,4 +1,4 @@
-import { dialogueRows, type Project, type StoredProject } from "@ve/schema";
+import { dialogueRows, type SingleLaneProject, type StoredProject } from "@ve/schema";
 
 /** Use kind, trackId and id together for navigation. */
 export type TranscriptEntry = Readonly<{
@@ -12,7 +12,7 @@ export type TranscriptEntry = Readonly<{
 )>;
 
 /** Project confirmed entries only. Filter or style the result in the caller. */
-export function buildTranscript(project: Pick<Project, "textTracks" | "captionCues"> |
+export function buildTranscript(project: Pick<SingleLaneProject, "textTracks" | "captionCues"> |
   Pick<StoredProject, "textTracks" | "dialogueTracks">): readonly TranscriptEntry[] {
   const rows = dialogueRows(project);
   const order = {

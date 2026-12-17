@@ -1548,3 +1548,11 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 ## Recording a bug
 
 Include: build hash, launch option (A or B), steps, expected and actual result, and the engine log. Engine logs print to the terminal in browser mode; in Electron start it from a terminal to see them.
+
+### Dialogue session check
+
+Open a disposable copy of a v9 project with two overlapping Dialogue rows.
+Check the preview warning, absent single-lane controls and disabled Export.
+Rename a media track, undo, redo and reopen. Compare the saved rows, speakers,
+styles and offsets against the untouched copy. Open a normal single-lane
+project and confirm caption controls return and the warning clears.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { CaptionCueSchema, captionCuesError, LEGACY_DIALOGUE_ID, type CaptionCue, type Command, type Project } from "@ve/schema";
+import { CaptionCueSchema, captionCuesError, LEGACY_DIALOGUE_ID, type CaptionCue, type Command, type SingleLaneProject as Project } from "@ve/schema";
 import { formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";

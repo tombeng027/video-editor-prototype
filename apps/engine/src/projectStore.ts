@@ -52,9 +52,7 @@ function parseProject(text: string): { project: Project | null; problem: string;
     if ("captionCues" in json) throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Mixed caption formats cannot be opened safely.");
     const stored = StoredProjectSchema.safeParse(json);
     if (!stored.success) return { project: null, problem: stored.error.issues[0]?.message ?? "Invalid project." };
-    const project = toEditorProject(stored.data);
-    if (!project) throw new StoreError("UNSUPPORTED_PROJECT_VERSION",
-      "This project uses dialogue features this editor cannot preserve. Open it with a compatible editor.");
+    const project = toEditorProject(stored.data) ?? stored.data;
     const invalid = validateProject(project);
     return invalid ? { project: null, problem: invalid.message } : { project, problem: "" };
   }
@@ -96,6 +94,9 @@ export async function writeProject(folder: string, project: Project): Promise<vo
   const backupTemp = path.join(folder, `${BACKUP_FILE}.${token}.tmp`);
   try {
     const previous = await readCandidate(target);
+    if (previous.project?.schemaVersion === STORAGE_VERSION && validated.project.schemaVersion !== STORAGE_VERSION) {
+      throw new StoreError("SAVE_FAILED", "A single-lane snapshot cannot replace a project with dialogue rows.");
+    }
     await writeFile(temp, JSON.stringify(toStoredProject(validated.project), null, 2), { encoding: "utf8", flag: "wx" });
     if (previous.project && previous.text !== null) {
       await writeFile(backupTemp, previous.text, { encoding: "utf8", flag: "wx" });

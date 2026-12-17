@@ -25,8 +25,8 @@ on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
 and targeted lint. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
 on `feat/dialogue-storage` passed 128 focused tests, schema, engine and
 client type checks and targeted lint. Desktop acceptance pending. Wording edits
-now carry row and cue IDs through the API. The v8 editor refuses advanced
-v9 data it cannot preserve. Existing Import rejects overlapping cues
+now carry row and cue IDs through the API. Advanced snapshots preserve v9 rows
+with caption controls and export gated. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

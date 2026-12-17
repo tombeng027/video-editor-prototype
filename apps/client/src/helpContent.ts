@@ -65,6 +65,7 @@ export const HELP_GUIDES = [
     `New saves use project format ${STORAGE_VERSION}. Opening an older supported project leaves its files untouched. The next edit can autosave in the new format. Copy the project first if you need to use an older build. The automatic backup holds only the previous save.`,
   ] },
   { title: "Write manual captions", steps: [
+    "If the timeline shows an advanced Dialogue notice, the project keeps its rows and settings on save. Preview omits Dialogue and may omit styling. Caption editing and export are unavailable for these projects.",
     "Expand captions below the timeline. The thin collapsed strip shows cue density; the expanded lane shares the timeline zoom, horizontal scroll and playhead. Expanding makes room in the resizable timeline area.",
     "Move to an empty gap and choose New caption at playhead. Enter plain text and whole project-frame start/end values (end is exclusive), then Add caption. Selecting a cue in the lane or text list pauses and seeks to it without changing your media selection.",
     "Reselect the current cue to seek to its saved start without losing your edits. For existing captions, Tab between text and timing fields. Enter adds a line in the text box. Switch cues, collapse or leave Captions to save one Undo step. Cancel draft discards the edit. Finish editing before dragging. New cues still require Add caption.",

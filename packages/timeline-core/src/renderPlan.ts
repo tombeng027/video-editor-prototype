@@ -43,6 +43,7 @@ export type RenderPlan = {
  * timeline items for mixing over the rendered visual/audio bed.
  */
 export function buildRenderPlan(project: Project, burnCaptions = false): RenderPlan {
+  if ("dialogueTracks" in project) throw new Error("Advanced dialogue rendering is not supported.");
   const tracks = project.tracks.filter((t) => t.kind !== "audio").sort((a, b) => a.order - b.order);
   const clips = tracks.flatMap((t) => t.clips.map((clip) => ({ clip, track: t })));
   const audioClips = project.tracks

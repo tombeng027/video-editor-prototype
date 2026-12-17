@@ -1,3 +1,4 @@
+import { toStoredProject } from "@ve/schema";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -53,10 +54,10 @@ vi.mock("./Preview.js", async (importOriginal) => {
 
 const config = { url: "http://engine", token: "test" };
 const health: HealthResult = { state: "ok", health: { ok: true, version: "test", components: [] } };
-const response: ProjectResponse = {
+const response = {
   folder: "C:\\Samples\\Demo", recoveredFromBackup: false,
   project: createEmptyProject({ id: "p", name: "Demo", fps: { num: 30, den: 1 }, width: 640, height: 360 }),
-};
+} satisfies ProjectResponse;
 function ExportDialog(props: { config: typeof config; onClose: () => void }) {
   return <ExportDialogComponent {...props} projectSettings={response.project.settings} />;
 }
@@ -74,7 +75,7 @@ function addAssetAction(assetName = "Video") {
   return screen.getByRole("menuitem", { name: `Add ${assetName} to timeline` });
 }
 
-function clipboardProject(): Project {
+function clipboardProject(): typeof response.project {
   const project = structuredClone(response.project);
   project.assets = [{ id: "copy-media", name: "Still", kind: "image", mediaMode: "reference",
     sourcePath: "C:\\still.png", contentHash: "fixture", durationFrames: 60, fps: null,
@@ -613,6 +614,14 @@ describe("shared modal input policy", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     await waitFor(() => expect(project.textTracks).toHaveLength(2));
+  });
+  it("preserves advanced Dialogue without offering single-lane actions", () => {
+    const project = toStoredProject(clipboardProject());
+    project.speakers = [{ id: "jo", name: "Jo" }];
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.getByText(/Preview omits Dialogue/)).toBeTruthy();
+    expect(screen.queryByText("Expand captions")).toBeNull();
+    expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(true);
   });
   it("replaces SRT captions as one confirmed Undo/Redo step and blocks media shortcuts during confirmation", async () => {
     let project = clipboardProject();

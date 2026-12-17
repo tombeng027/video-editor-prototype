@@ -198,7 +198,7 @@ describe("project-owned import and export lifecycle", () => {
     await importer.importFiles({ paths: [await source("caption-video", "video")], mode: "reference" });
     await proxies.idle();
     expect(session.open!.project.settings.fps).toEqual(originalFps);
-    expect(session.open!.project.captionCues).toEqual([cue]);
+    expect(session.open!.project).toMatchObject({ captionCues: [cue] });
     expect(session.open!.project.assets).toHaveLength(1);
   });
 

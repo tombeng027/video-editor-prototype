@@ -17,6 +17,7 @@ export function timelineHasClips(project: Project): boolean {
 }
 
 export function exportDisabledReason(project: Project, offline: ReadonlySet<string>): string | null {
+  if ("dialogueTracks" in project) return "Export is unavailable for projects with advanced text or dialogue data.";
   if (!timelineHasClips(project)) {
     if (project.tracks.some((track) => track.kind === "audio" && track.clips.length > 0)) {
       return "All audio tracks with clips are muted. Select Unmute on an audio track in the timeline to export.";

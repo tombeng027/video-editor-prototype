@@ -19,10 +19,10 @@ callers, boundaries and proposed maintenance work.
 [ProjectSession](../apps/engine/src/session.ts) owns one open project, serializes
 mutations, applies the reducer and writes before adopting the updated project.
 The client receives confirmed state and inverses. Undo/Redo is session-local.
-The editor and live API use [schema 8](../packages/schema/src/project.ts).
-New disk saves use [schema 9](../packages/schema/src/dialogueStorage.ts).
-ProjectStore accepts v1–8 in memory and converts the single lane on save.
-It refuses v9 features the current editor cannot round-trip.
+The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
+and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
+It projects v9 to v8 only when lossless. Native snapshots preserve rows through
+session edits and recovery. Dialogue preview, caption controls and export are gated.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
