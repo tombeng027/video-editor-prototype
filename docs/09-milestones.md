@@ -4,6 +4,16 @@
 
 Each milestone should leave the app in a working state.
 
+## Current focus - M3 product polish - 2026-12-17
+
+The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)
+after PR #7. Zoom-only trimming and selected-track paste are implemented locally on `fix/short-clip-targets`.
+Focused checks passed. The owner accepted both desktop changes on December 17.
+Phase 1B found a reproducible post-split Properties validation issue (ZOOM-01).
+See the polish checkpoint for evidence and the proposed fix awaiting approval.
+Keep earlier feature acceptance and deferred work below. Release work remains
+paused and AI expansion is outside this pass.
+
 ## Engineering checkpoint - 2026-12-15
 
 The [runtime summary](./ARCHITECTURE.md) and session workflow distinguish
@@ -55,7 +65,7 @@ local editing features. External FFmpeg setup is a recorded future option only;
 the existing bundled-tool implementation is unchanged.
 The owner prioritized single-clip timeline copy/paste before the next caption
 slice. Implemented locally: saved-setting snapshots, paste at the playhead on
-the original track, toolbar/keyboard/context-menu actions, and an overlap choice
+the original track (superseded by selected-track paste on December 17), toolbar/keyboard/context-menu actions, and an overlap choice
 of Cancel or a new compatible track. Existing clips never shift or get overwritten;
 paste/new-track creation is one Undo/Redo step. After rebuilding/relaunching the
 production app, the owner reported copy/paste working as expected on 2026-12-01.
