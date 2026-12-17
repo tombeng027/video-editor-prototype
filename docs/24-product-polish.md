@@ -8,8 +8,8 @@
 ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance
 pending. Preview/export comparison at 5516ad9 found no added split discontinuity
 in the fixture, but exact parity failed. ZOOM-04 fixed locally on
-`fix/export-scale-timing` based on 10bdb7f. Next, check desktop export
-framing with the rebuilt engine. Keep paused frame
+`fix/export-scale-timing` based on 10bdb7f. Automated desktop export
+acceptance passed at 28e1c54. Owner review pending. Keep paused frame
 accuracy separately deferred (PREVIEW-01).
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
@@ -154,8 +154,15 @@ IDs. Preview samples at 0, 5, 6, 12, 20, 22–26, 29–31, 36, 41–43 and 59 af
   rerun, fixed and moving focus each produced identical decoded grayscale
   frames across the unsplit, segmented and independently rebased split
   variants at frame 24. Mean width error was 0.32 px, peak 1.60 px,
-  frame 36 width 224 px. Other FFmpeg builds and desktop acceptance remain
-  unverified. This measures export against schema math, not paused source identity.
+  frame 36 width 224 px. Other FFmpeg builds remain unverified.
+  **Desktop check at 28e1c54.** Rebuilt client, shell and engine in an isolated
+  Electron profile. Used the Split and Export controls with the centered
+  marker from the manual check. MP4s before and after splitting at 24 were
+  byte-identical. All 60 source IDs matched in each export. Marker widths at
+  6, 30, 36 and 42 were 128, 192, 224 and 256 px. Peak error across all frames
+  was 1.60 px or less. Normalized Preview widths at those frames and 23–25
+  differed from export by at most 1 px. Paused frame 23 still displayed
+  source frame 22 in both passes (PREVIEW-01).
 - **PREVIEW-01 — paused source identity.** Both passes showed one frame early at
   5, 20, 23, 26, 29, 41 and 59. An unsplit one-second wait repeated the mismatch
   at 5, 23, 26 and 59, with 24, 25 and 36 correct. Electron video frame callbacks

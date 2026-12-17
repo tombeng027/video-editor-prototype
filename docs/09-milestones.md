@@ -15,7 +15,8 @@ Automated UI checks passed. The [rendered comparison](24-product-polish.md#phase
 preserved framing across the split but found a scale timing discrepancy and
 occasional early paused frames. ZOOM-04 is fixed locally on
 `fix/export-scale-timing` based on 10bdb7f. Focused FFmpeg checks passed.
-Desktop acceptance remains open. Precise paused-frame work remains deferred.
+Automated desktop export acceptance passed at 28e1c54. Owner review remains
+open. Precise paused-frame work remains deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 
