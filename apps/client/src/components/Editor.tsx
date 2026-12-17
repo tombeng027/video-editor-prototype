@@ -131,7 +131,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [copiedText, setCopiedText] = useState<CopiedTextClip | null>(null);
   const [textDraft, setTextDraft] = useState<TextClip | null>(null);
   const [canvasTextEditing, setCanvasTextEditing] = useState(false);
-  const [pasteConflict, setPasteConflict] = useState<{ copied: CopiedClip | CopiedTextClip; frame: number } | null>(null);
+  const [pasteConflict, setPasteConflict] = useState<{ copied: CopiedClip | CopiedTextClip; frame: number; targetId: string } | null>(null);
   useEffect(() => {
     setCopiedClip(null);
     setCopiedText(null);
@@ -650,21 +650,23 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     }
     clock.pause();
     const frame = clock.frame;
-    const plan = copiedText ? planPasteText(projectRef.current, copiedText, frame) : planPasteClip(projectRef.current, copiedClip, frame);
+    const plan = copiedText ? planPasteText(projectRef.current, copiedText, frame, false, undefined, selectedTrackId)
+      : planPasteClip(projectRef.current, copiedClip, frame, false, undefined, selectedTrackId);
     const copied = copiedText ?? copiedClip;
     if (!plan.ok && "conflict" in plan && copied) {
-      setPasteConflict({ copied, frame });
+      setPasteConflict({ copied, frame, targetId: selectedTrackId ?? copied.trackId });
       return;
     }
     void run(plan);
-  }, [clock, copiedClip, copiedText, importEnabled, run]);
+  }, [clock, copiedClip, copiedText, importEnabled, run, selectedTrackId]);
 
   const pasteOnNewTrack = () => {
     if (!pasteConflict) return;
-    const { copied, frame } = pasteConflict;
+    const { copied, frame, targetId } = pasteConflict;
     setPasteConflict(null);
     if (!importEnabled) { setEditMessage("Resolve the pending operation before pasting a clip."); return; }
-    void run("kind" in copied ? planPasteText(projectRef.current, copied, frame, true) : planPasteClip(projectRef.current, copied, frame, true));
+    void run("kind" in copied ? planPasteText(projectRef.current, copied, frame, true, undefined, targetId)
+      : planPasteClip(projectRef.current, copied, frame, true, undefined, targetId));
   };
   const textCommands = useCallback((commands: Command[]) => {
     const added = commands.find((command) => command.type === "AddTextClip");
@@ -1040,11 +1042,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         setCreatorSelection(undefined);
       }} />}
       {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
-        <h2>There is not enough room on the original track</h2>
+        <h2>There is not enough room on the destination track</h2>
         <p>The copied clip would overlap another clip at {formatTimecode(pasteConflict.frame, project.settings.fps)}.</p>
         <p>Paste on a new compatible track at the same position instead? Existing clips will not move or be overwritten.
           A visual or text copy may cover other pictures{"kind" in pasteConflict.copied ? "." : ", and its sound may play alongside existing sound."}</p>
-        <p>The new track keeps the original track's {"kind" in pasteConflict.copied ? "visibility" : "mute"} setting. You can undo the paste and new track together.</p>
+        <p>The new track keeps the destination track's {"kind" in pasteConflict.copied ? "visibility" : "mute"} setting. You can undo the paste and new track together.</p>
         <div className="dialog-actions">
           <button data-modal-initial-focus onClick={() => setPasteConflict(null)}>Cancel</button>
           <button className="primary" disabled={commandLocked || !importEnabled} onClick={pasteOnNewTrack}>Paste on a new track</button>

@@ -148,6 +148,27 @@ describe("single-clip clipboard", () => {
     expect(apply(undone.project, undone.inverse).tracks).toEqual(applied.project.tracks);
   });
 
+  it("checks the paste destination for locks, compatibility, overlap and mute", () => {
+    const project = fixture();
+    project.tracks[0]!.locked = true;
+    const copied = copy(project);
+    const target: Project["tracks"][number] = { id: "target", kind: "overlay", order: 1, muted: false, locked: false, clips: [] };
+    project.tracks.push(target);
+    const paste = (newTrack = false) => planPasteClip(project, copied, 0, newTrack, ids(), target.id);
+    expect(paste()).toMatchObject({ ok: true, commands: [{ type: "AddClip", trackId: target.id }] });
+    target.clips.push({ ...original, id: "other" });
+    expect(paste()).toMatchObject({ conflict: true });
+    expect(paste(true)).toMatchObject({ commands: [
+      { type: "AddTrack", track: { muted: false } }, { type: "AddClip" },
+    ] });
+    project.tracks[0]!.locked = false;
+    target.locked = true;
+    expect(paste(true)).toMatchObject({ ok: false, message: expect.stringContaining("Unlock") });
+    target.locked = false;
+    target.kind = "audio";
+    expect(paste()).toMatchObject({ ok: false, message: expect.stringContaining("video") });
+  });
+
   it("rejects stale project/media/track/frame-rate context, locks and invalid frame bounds", () => {
     const project = fixture();
     const copied = copy(project);
@@ -157,7 +178,7 @@ describe("single-clip clipboard", () => {
     expect(planPasteClip({ ...project, settings: { ...project.settings, fps: { num: 60, den: 1 } } }, copied, 60))
       .toMatchObject({ ok: false });
     project.tracks[0]!.locked = true;
-    expect(planPasteClip(project, copied, 60, true)).toMatchObject({ ok: false, message: "Unlock the original track before pasting." });
+    expect(planPasteClip(project, copied, 60, true)).toMatchObject({ ok: false, message: "Unlock the destination track or select another compatible track." });
     project.tracks[0]!.locked = false;
     for (const frame of [-1, 0.5, Number.MAX_SAFE_INTEGER]) {
       expect(planPasteClip(project, copied, frame)).toMatchObject({ ok: false });

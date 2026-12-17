@@ -6,6 +6,11 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Narrow media clips leave space to drag. Zoom in to expose trim handles,
+  including reduced handles on very short clips at maximum zoom.
+- Paste now uses the selected compatible track, falling back to the original
+  when none is selected. A locked source can be copied to an unlocked row.
+  Overlap-created rows inherit the destination's mute or Text visibility.
 - Added multiple non-overlapping zoom ranges per visual clip, with primary
   timing/scale controls and collapsed advanced easing/focus options, selectable
   timeline markers, clarified transition timing labels and preview/export parity.

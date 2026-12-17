@@ -481,7 +481,7 @@ export function Timeline({
           disabledReason={mutationsDisabled ? "Wait until editing is available." : "Select a clip to copy."}>
           <Copy size={16} aria-hidden="true" /></TooltipButton>}
         {onPasteClip && <TooltipButton onClick={onPasteClip} disabled={!hasCopiedClip || mutationsDisabled}
-          label="Paste clip" description="Paste the copied clip at the playhead (Ctrl+V)."
+          label="Paste clip" description="Paste at the playhead on the selected track, or the original if none is selected (Ctrl+V)."
           disabledReason={mutationsDisabled ? "Wait until editing is available." : "Copy a clip before pasting."}>
           <ClipboardPaste size={16} aria-hidden="true" /></TooltipButton>}
         {onSplitAudio && (
@@ -597,7 +597,7 @@ export function Timeline({
             }
             // Empty-space clicks keep the selected clip so Properties stays on it.
             if (clipEl?.dataset.clipId) onSelect(clipEl.dataset.clipId);
-            if (target.closest("[data-trim-handle]")) return;
+            const edge = target.closest<HTMLElement>("[data-trim-handle]")?.dataset.trimHandle;
             if (clipEl && clipEl.dataset.trackLocked !== "true") {
               const rect = content.current?.getBoundingClientRect();
               const pointerStartFrame = rect
@@ -607,6 +607,15 @@ export function Timeline({
               const track = project.tracks.find((candidate) => candidate.clips.some((item) => item.id === clip?.id));
               if (clip && track) {
                 clock.pause();
+                if (edge === "left" || edge === "right") {
+                  if (mutationsDisabled) return;
+                  e.preventDefault();
+                  const initial = { clipId: clip.id, timelineStart: clip.timelineStart, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut };
+                  gesture.current = { kind: "trim", pointerId: e.pointerId, pointerStartFrame, initial, draft: initial, edge };
+                  setTrimDraftProject(project);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  return;
+                }
                 gesture.current = {
                   kind: "move",
                   pointerId: e.pointerId,
@@ -768,6 +777,9 @@ export function Timeline({
               )}
               {track.clips.map((clip) => {
                 const asset = project.assets.find((a) => a.id === clip.assetId);
+                const clipWidth = framesToPx(clipDuration(clip), fps, zoom);
+                // Two 8px handles, two borders and at least 8px to grab.
+                const compact = clipWidth < 26;
                 const zoomRanges = track.kind === "audio" ? []
                   : zoomDraft?.clipId === clip.id ? zoomDraft.zoomRanges ?? [] : clip.zoomRanges ?? [];
                 const zoomLabel = zoomRanges.map((range) =>
@@ -776,16 +788,17 @@ export function Timeline({
                   <div
                     key={clip.id}
                     data-clip-id={clip.id}
+                    data-compact={compact || undefined}
                     data-track-kind={track.kind}
                     data-track-locked={track.locked}
                     className={`tl-clip${track.kind === "audio" ? " audio" : ""}${clip.id === selectedClipId ? " selected" : ""}${offline.has(clip.assetId) ? " offline" : ""}${gesture.current?.kind === "move" && gesture.current.clipId === clip.id && gesture.current.initialTrackId !== gesture.current.draftTrackId ? " moving" : ""}`}
                     style={{
                       left: TRACK_LABEL_WIDTH + framesToPx(clip.timelineStart, fps, zoom),
-                      width: framesToPx(clipDuration(clip), fps, zoom),
+                      width: clipWidth,
                     }}
-                    title={`${offline.has(clip.assetId) ? `${asset?.name ?? "Media"} (offline)` : asset?.name ?? ""}${track.kind !== "audio" && !clip.audioLinked ? " · sound on audio track" : ""}${zoomLabel ? ` · Zoom ${zoomLabel}` : ""}`}
+                    title={`${offline.has(clip.assetId) ? `${asset?.name ?? "Media"} (offline)` : asset?.name ?? ""}${track.kind !== "audio" && !clip.audioLinked ? " · sound on audio track" : ""}${zoomLabel ? ` · Zoom ${zoomLabel}` : ""}${compact && zoom < MAX_ZOOM && !track.locked && !mutationsDisabled ? " - Drag to move. Zoom in to trim." : ""}`}
                   >
-                    {asset?.name ?? "Missing media"}
+                    {!compact && (asset?.name ?? "Missing media")}
                     {zoomRanges.length > 0 && (
                     <span className="tl-zoom" data-testid={`zoom-markers-${clip.id}`} aria-label={`Zoom ${zoomLabel}`}>
                       {zoomRanges.map((range, index) => {
@@ -811,46 +824,12 @@ export function Timeline({
                       })}
                       </span>
                     )}
-                    {!mutationsDisabled && !track.locked && (
+                    {(!compact || zoom === MAX_ZOOM) && !mutationsDisabled && !track.locked && (
                       <>
-                        <button
-                          className="tl-trim-handle left"
-                          data-trim-handle="left"
-                          aria-label={`Trim start of ${asset?.name ?? "clip"}`}
-                          onPointerDown={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            clock.pause();
-                            const initial = { clipId: clip.id, timelineStart: clip.timelineStart, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut };
-                            const rect = content.current?.getBoundingClientRect();
-                            const pointerStartFrame = rect
-                              ? pxToFrame(event.clientX - rect.left - TRACK_LABEL_WIDTH, fps, zoom)
-                              : clip.timelineStart;
-                            gesture.current = { kind: "trim", pointerId: event.pointerId, pointerStartFrame, initial, draft: initial, edge: "left" };
-                            setTrimDraftProject(project);
-                            content.current?.setPointerCapture(event.pointerId);
-                            onSelect(clip.id);
-                          }}
-                        />
-                        <button
-                          className="tl-trim-handle right"
-                          data-trim-handle="right"
-                          aria-label={`Trim end of ${asset?.name ?? "clip"}`}
-                          onPointerDown={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            clock.pause();
-                            const initial = { clipId: clip.id, timelineStart: clip.timelineStart, sourceIn: clip.sourceIn, sourceOut: clip.sourceOut };
-                            const rect = content.current?.getBoundingClientRect();
-                            const pointerStartFrame = rect
-                              ? pxToFrame(event.clientX - rect.left - TRACK_LABEL_WIDTH, fps, zoom)
-                              : clipEnd(clip);
-                            gesture.current = { kind: "trim", pointerId: event.pointerId, pointerStartFrame, initial, draft: initial, edge: "right" };
-                            setTrimDraftProject(project);
-                            content.current?.setPointerCapture(event.pointerId);
-                            onSelect(clip.id);
-                          }}
-                        />
+                        <button className="tl-trim-handle left" data-trim-handle="left"
+                          aria-label={`Trim start of ${asset?.name ?? "clip"}`} />
+                        <button className="tl-trim-handle right" data-trim-handle="right"
+                          aria-label={`Trim end of ${asset?.name ?? "clip"}`} />
                       </>
                     )}
                   </div>

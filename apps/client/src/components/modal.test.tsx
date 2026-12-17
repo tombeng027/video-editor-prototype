@@ -569,6 +569,24 @@ describe("shared modal input policy", () => {
     expect(project.tracks).toEqual(before.tracks);
   });
 
+  it("pastes from a locked clip onto the selected overlay using the toolbar", async () => {
+    const project = clipboardProject();
+    project.tracks[0]!.locked = true;
+    project.tracks.push({ id: "destination", kind: "overlay", order: 1, muted: false, locked: false, clips: [] });
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const result = applyCommands(project, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      return { ok: true, data: { project: result.project, inverse: result.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
+    fireEvent.click(screen.getByRole("button", { name: /Select overlay track/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste clip" }));
+    await waitFor(() => expect(view.container.querySelector('[data-track-id="destination"] .tl-clip.selected')).toBeTruthy());
+    expect(vi.mocked(api.sendCommands).mock.calls[0]![1]).toMatchObject([{ type: "AddClip", trackId: "destination" }]);
+  });
+
   it("pastes at the playhead, blocks duplicate attempts and selects the copy after receipt confirmation", async () => {
     const project = clipboardProject();
     vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {

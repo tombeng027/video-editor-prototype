@@ -20,14 +20,17 @@ export function copyTextClip(project: Project, clipId: string | null): CopiedTex
   const item = findTextClip(project, clipId);
   return item ? { kind: "text", projectId: project.id, trackId: item.track.id, fps: { ...project.settings.fps }, clip: structuredClone(item.clip) } : null;
 }
-export function planPasteText(project: Project, copied: CopiedTextClip, frame: number, newTrack = false, newId: IdFactory = randomId):
+export function planPasteText(project: Project, copied: CopiedTextClip, frame: number, newTrack = false, newId: IdFactory = randomId,
+  selectedTrackId: string | null = null):
   Plan | { ok: false; message: string; conflict: true } {
   if (project.id !== copied.projectId || project.settings.fps.num !== copied.fps.num || project.settings.fps.den !== copied.fps.den) {
     return { ok: false, message: "Copy text from this project and frame rate before pasting." };
   }
-  const track = project.textTracks.find((track) => track.id === copied.trackId);
-  if (!track) return { ok: false, message: "The original text track was removed. Copy an existing text clip." };
-  if (track.locked) return { ok: false, message: "Unlock the original text track before pasting." };
+  const source = project.textTracks.find((track) => track.id === copied.trackId);
+  if (!source) return { ok: false, message: "The original text track was removed. Copy an existing text clip." };
+  const track = project.textTracks.find((candidate) => candidate.id === (selectedTrackId ?? source.id));
+  if (!track) return { ok: false, message: "Select a Text track to paste this text." };
+  if (track.locked) return { ok: false, message: "Unlock the destination Text track or select another Text track." };
   if (!Number.isSafeInteger(frame) || frame < 0 || !Number.isSafeInteger(frame + copied.clip.durationFrames)) return { ok: false, message: "The text extends beyond the supported timeline." };
   if (!newTrack && track.clips.some((clip) => clip.timelineStart < frame + copied.clip.durationFrames && clip.timelineStart + clip.durationFrames > frame)) {
     return { ok: false, conflict: true, message: "The pasted text would overlap another text clip." };

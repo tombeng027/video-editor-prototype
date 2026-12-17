@@ -179,6 +179,36 @@ describe("Timeline visual editing", () => {
     clock.dispose();
   });
 
+  it("keeps narrow clips movable without trim shortcuts and restores handles at maximum zoom", () => {
+    Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    const short = structuredClone(project);
+    short.tracks[0]!.clips[0]!.sourceOut = 1;
+    const onTrim = vi.fn(), onSelect = vi.fn(), onMove = vi.fn();
+    const view = render(<Timeline project={short} clock={clock} selectedClipId={null} offline={new Set()}
+      message={null} onSelect={onSelect} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={onTrim} onMoveClip={onMove}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    const clip = view.container.querySelector<HTMLElement>('[data-clip-id="c"]')!;
+    expect(clip.style.width).toBe("2px");
+    expect(clip.hasAttribute("data-compact")).toBe(true);
+    expect(clip.querySelector("[data-trim-handle]")).toBeNull();
+    const content = view.container.querySelector(".tl-content")!;
+    for (const modifier of ["shiftKey", "altKey", "none"]) {
+      const down = pointerEvent("pointerdown", { pointerId: 1, clientX: 161 });
+      if (modifier !== "none") Object.defineProperty(down, modifier, { value: true });
+      fireEvent(clip, down);
+      expect(onSelect).toHaveBeenCalledWith("c");
+      fireEvent(content, pointerEvent("pointermove", { pointerId: 1, clientX: 201 }));
+      fireEvent(content, pointerEvent("pointerup", { pointerId: 1, clientX: 201 }));
+    }
+    expect(onTrim).not.toHaveBeenCalled();
+    expect(onMove).toHaveBeenCalledTimes(3);
+    const zoom = screen.getByRole("button", { name: "Zoom in" });
+    for (let i = 0; i < 5; i++) fireEvent.click(zoom);
+    expect(zoom).toHaveProperty("disabled", true);
+    expect(clip.querySelectorAll("[data-trim-handle]")).toHaveLength(2);
+  });
+
   it.each(["left", "right"])("sizes a 2x clip by timeline duration and converts %s trim drags into source frames", (edge) => {
     Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });

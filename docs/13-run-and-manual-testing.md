@@ -143,6 +143,20 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
   Never test backward opening
   against the only copy of an important project.
 
+### Narrow media clips (EDIT-01)
+
+Use an isolated project. At 30 fps place adjacent 1, 1, 3, 6, 15 and 30 frame
+clips. Check the default zoom and one step closer. Use a clip with extra source
+material and free space on both sides for trim checks.
+
+- [ ] Select each short clip and drag its body into a gap. Only the intended
+  clip moves. Undo returns it to the same frame. Zoom in if targets are tiny.
+- [ ] Below 26 CSS px, check the zoom hint. Dragging with Shift or Alt must
+  not trim. At maximum zoom verify both small handles and a movable center
+  even for a one-frame clip. Check Undo/Redo and locked clips.
+- [ ] Zoom until both edge handles return. Trim either edge normally. Check a
+  separate audio clip too. Confirm the adjacent clips retain their boundaries.
+
 ### Single-clip copy/paste acceptance
 
 Use an isolated test project after loading a build containing this feature:
@@ -152,15 +166,16 @@ Use an isolated test project after loading a build containing this feature:
   with Ctrl+V. The new selected clip starts exactly at the unchanged playhead,
   shares the media and preserves saved settings; the original stays unchanged.
 - [ ] Copy/paste using the toolbar and timeline right-click menu. Right-click
-  selects the targeted clip without seeking; Paste uses the playhead and original
-  track even when another row is selected. Check Escape and menu arrow navigation.
+  selects the targeted clip without seeking; Paste uses the selected compatible row at the playhead,
+  falling back to the source only without a selection. Check Escape and menu arrow navigation.
 - [ ] Paste into an occupied interval. Cancel (or Escape) leaves all clips/tracks
   unchanged. Try again and choose Paste on a new track: only one compatible track
   and one clip are added, with no shifts/overwrite. Check visual coverage/audio
-  summation and inherited track mute. One Undo removes both; one Redo restores both.
+  summation and inherited destination mute or Text visibility. One Undo removes both; one Redo restores both.
 - [ ] Try audio, still-image and split-video clips. A split-video copy remains
-  silent; copy its separate audio independently if needed. Lock the original
-  track and confirm paste is refused with guidance.
+  silent; copy its separate audio independently if needed. Copy from a locked source
+  to a free compatible row. Lock the destination and check refusal with guidance.
+  Try an incompatible row and verify no fallback or edit. Repeat with Text.
 - [ ] Copy/paste text inside a text field normally. Close/reopen the project and
   confirm the internal clip clipboard is empty. Do not inject failures or kill
   processes to test pending-edit recovery on a real project.

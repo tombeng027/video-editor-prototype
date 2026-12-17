@@ -29,6 +29,7 @@ export function copyTimelineClip(project: Project, clipId: string | null):
 
 export function planPasteClip(
   project: Project, copied: CopiedClip | null, frame: number, newTrack = false, newId: IdFactory = randomId,
+  selectedTrackId: string | null = null,
 ): Plan | { ok: false; message: string; conflict: true } {
   if (!copied) return { ok: false, message: "Copy a timeline clip first." };
   if (copied.projectId !== project.id) return { ok: false, message: "Copy a clip from the current project before pasting." };
@@ -40,23 +41,27 @@ export function planPasteClip(
   }
   const source = project.tracks.find((track) => track.id === copied.trackId);
   if (!source || source.kind !== copied.trackKind) return { ok: false, message: "The original track is no longer available. Copy a clip from an existing track." };
-  if (source.locked) return { ok: false, message: "Unlock the original track before pasting." };
+  const target = project.tracks.find((track) => track.id === (selectedTrackId ?? source.id));
+  if (!target || (target.kind === "audio") !== (source.kind === "audio")) {
+    return { ok: false, message: source.kind === "audio" ? "Select an audio track to paste this clip." : "Select a video or overlay track to paste this clip." };
+  }
+  if (target.locked) return { ok: false, message: "Unlock the destination track or select another compatible track." };
   if (!project.assets.some((asset) => asset.id === copied.clip.assetId)) {
     return { ok: false, message: "The copied clip's media was removed from this project. Import it and copy a clip again." };
   }
   const end = frame + clipDuration(copied.clip);
-  if (!newTrack && source.clips.some((clip) => clip.timelineStart < end && clipEnd(clip) > frame)) {
-    return { ok: false, conflict: true, message: "The copied clip would overlap another clip on its original track." };
+  if (!newTrack && target.clips.some((clip) => clip.timelineStart < end && clipEnd(clip) > frame)) {
+    return { ok: false, conflict: true, message: "The copied clip would overlap another clip on the destination track." };
   }
   const commands: Command[] = [];
-  let trackId = source.id;
+  let trackId = target.id;
   if (newTrack) {
     const order = project.tracks.reduce((max, track) => Math.max(max, track.order + 1), 0);
     if (!Number.isSafeInteger(order)) return { ok: false, message: "Another track would exceed the supported track order." };
     trackId = newId("track");
     commands.push({ type: "AddTrack", track: {
       id: trackId, kind: source.kind === "audio" ? "audio" : "overlay",
-      order, muted: source.muted, locked: false, clips: [],
+      order, muted: target.muted, locked: false, clips: [],
     } });
   }
   const clip = { ...structuredClone(copied.clip), id: newId("clip"), timelineStart: frame };

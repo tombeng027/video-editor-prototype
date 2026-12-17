@@ -29,6 +29,7 @@ export const HELP_GUIDES = [
   ] },
   { title: "Edit and navigate the timeline", steps: [
     "Select a clip to inspect it. Drag it to move; drag either edge to trim. Playback pauses when an editing drag starts. Clicking empty timeline space keeps the selection; press Escape to deselect.",
+    "Narrow media clips hide their trim handles to leave room for moving. Zoom in to reveal the handles. At maximum zoom even the shortest clips show both handles.",
     "Place the playhead inside a clip and use Split; use Delete to remove a selected clip. Undo/Redo applies to confirmed edits in this session.",
     "Hover or use keyboard focus on the timeline Split, Delete, Copy and Paste controls for brief descriptions. Unavailable controls explain what is needed; Escape dismisses an open description.",
     "Use Previous frame / Next frame beside Play, or the Left / Right arrow keys, for precise positioning. Each step pauses playback and moves one project frame, regardless of playback or clip speed, stopping at the first/last frame. Text fields, sliders and dropdowns keep their arrow keys; modified arrows do not step.",
@@ -45,9 +46,9 @@ export const HELP_GUIDES = [
   ] },
   { title: "Copy and paste a timeline clip", steps: [
     "Select one clip and press Ctrl+C (Command+C on Mac), use Copy clip in the toolbar, or right-click the clip and choose Copy clip. Move the playhead, then use Ctrl+V / Command+V, Paste clip or right-click > Paste at playhead. Right-clicking does not move the playhead.",
-    "Paste uses the original track, not whichever row is selected. It creates a new clip at the playhead with the saved trim, speed, volume, appearance, crop, animations and zoom captured when copied. Media is shared, not duplicated; unsaved drafts are not copied. A split video's copy stays silent; its separate audio clip is not copied with it.",
-    "If the copy would overlap another clip, choose Cancel or Paste on a new track. Nothing shifts or gets overwritten. A new visual track can cover other pictures and its sound can play alongside other clips; the new track inherits the original track's mute setting.",
-    "The pasted clip becomes selected without moving the playhead. Paste, including a new track when needed, is one Undo/Redo step. Unlock the original track before pasting. Resolve pending edits/imports first.",
+    "Paste targets the selected track, or the original if none is selected. Choose a matching row for audio, Text or visual media. It creates a new clip at the playhead with the saved trim, speed, volume, appearance, crop, animations and zoom captured when copied. Media is shared, not duplicated; unsaved drafts are not copied. A split video's copy stays silent; its separate audio clip is not copied with it.",
+    "If the copy would overlap another clip, choose Cancel or Paste on a new track. Nothing shifts or gets overwritten. A new visual track can cover other pictures and its sound can play alongside other clips; the new track inherits the destination row?s mute or Text visibility setting.",
+    "The pasted clip becomes selected without moving the playhead. Paste, including a new track when needed, is one Undo/Redo step. Locking a track protects it from edits. You can copy from a locked track and paste onto a compatible unlocked one. Resolve pending edits/imports first.",
     "The internal clipboard holds one clip for this open project only and clears when leaving it. It does not use the system clipboard or support multiple clips, cross-project paste or ripple paste. Text fields keep normal copy/paste.",
   ] },
   { title: "Add editable text tracks", steps: [
