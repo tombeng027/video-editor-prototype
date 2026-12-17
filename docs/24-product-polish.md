@@ -6,8 +6,9 @@
 
 **2026-12-17 · Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
 ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance
-pending. Next proposed check: compare visible motion and timing in Preview
-and a short rendered export around a split.
+pending. Preview/export comparison at 5516ad9 found no added split discontinuity
+in the fixture, but exact parity failed. Next proposed investigation: ZOOM-04
+export sizing. Keep paused frame accuracy separately deferred (PREVIEW-01).
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
 Owner approved zoom-only trimming and destination-aware paste. PR #7 audio-only export remains accepted. Local
@@ -115,10 +116,35 @@ No false alert. Saved boundaries matched exactly at 66.66666666666666% and
   edit, Undo and Redo saved 175%, 150% and 175%. Desktop checks exercised Zoom.
   Speed, Volume, Appearance and backup priority were checked in component tests.
 
-Use the [zoom range checklist](13-run-and-manual-testing.md#zoom-range-acceptance).
-Start with two ranges on one disposable clip. Split during a moving zoom
-and compare framing across the cut with the original. Undo before testing
-trim and speed separately. Record any jump or marker drift before changing code.
+### Phase 1B — rendered comparison at 5516ad9
+
+Isolated Electron, matching client/shell/engine, original H.264 media. Seeded a
+60-frame 640×360 30 fps clip with a centered 128×72 white rectangle on black,
+six internal binary marks encoding the zero-based frame. Linear zoom 10–50%
+from 1× to 1.5× toward (0.56, 0.46), then Smoothstep 50–70% to 2× toward
+(0.45, 0.55). Used editor controls for stepping, splitting at frame 24 and
+exporting both versions. Compared decoded grayscale bounds above 180 and frame
+IDs. Preview samples at 0, 5, 6, 12, 20, 22–26, 29–31, 36, 41–43 and 59 after
+220 ms per seek. Normalized 518×291 captures to project coordinates.
+
+- Both MP4s were 2 seconds at 30 fps. All 60 IDs and measured rectangle edges
+  matched between exports. All 18 paused samples matched their pre-split
+  counterparts. This checks geometry and identity, not pixel equivalence.
+- **ZOOM-04 — export scale timing.** Worst sampled Preview/export edge difference
+  was 4.75 project pixels. At frame 36 the expected width was 224, exported
+  width 232. Across frames 6–41 export width mean absolute error was 3.44 px
+  against current scale versus 0.29 px against next-frame scale. Investigate
+  scale evaluation in exportArgs.ts with a fixed-focus control before changing
+  any counter. No evidence that a split caused it.
+- **PREVIEW-01 — paused source identity.** Both passes showed one frame early at
+  5, 20, 23, 26, 29, 41 and 59. An unsplit one-second wait repeated the mismatch
+  at 5, 23, 26 and 59, with 24, 25 and 36 correct. Electron video frame callbacks
+  at requested frame 23 reported media time 0.733333 s versus currentTime
+  0.766666 s. Preserve the existing paused-accuracy deferral.
+
+No continuous playback, audio, proxy, mixed-rate or general export guarantee.
+See the [zoom range checklist](13-run-and-manual-testing.md#zoom-range-acceptance)
+for remaining manual acceptance. Confirm scope before changes to export or timing.
 
 ### Subsequent review order
 
