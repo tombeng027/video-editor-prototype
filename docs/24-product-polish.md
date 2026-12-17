@@ -7,8 +7,9 @@
 **2026-12-17 · Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
 ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance
 pending. Preview/export comparison at 5516ad9 found no added split discontinuity
-in the fixture, but exact parity failed. Next proposed investigation: ZOOM-04
-export sizing. Keep paused frame accuracy separately deferred (PREVIEW-01).
+in the fixture, but exact parity failed. ZOOM-04 confirmed on FFmpeg 9.0.2.
+Seek approval for a focused export scale timing fix. Keep paused frame
+accuracy separately deferred (PREVIEW-01).
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
 Owner approved zoom-only trimming and destination-aware paste. PR #7 audio-only export remains accepted. Local
@@ -133,9 +134,21 @@ IDs. Preview samples at 0, 5, 6, 12, 20, 22–26, 29–31, 36, 41–43 and 59 af
 - **ZOOM-04 — export scale timing.** Worst sampled Preview/export edge difference
   was 4.75 project pixels. At frame 36 the expected width was 224, exported
   width 232. Across frames 6–41 export width mean absolute error was 3.44 px
-  against current scale versus 0.29 px against next-frame scale. Investigate
-  scale evaluation in exportArgs.ts with a fixed-focus control before changing
-  any counter. No evidence that a split caused it.
+  against current scale versus 0.29 px against next-frame scale.
+  Fixed-focus follow-up at f47afdc used the same source and curves, centered
+  focus and the engine export graph with one segment or a second segment
+  starting at frame 24. Both produced 60 frames. At row 160 (gray > 180),
+  mean absolute width error across frames 6–41 was 3.42 px against the
+  current schema scale and 0.29 px against the next. A standalone FFmpeg
+  9.0.2 scale probe with width 640+10*n yielded 650, 660, 670 from PTS zero.
+  Changing only scale expressions in disposable graphs to n-1 or round(t*30)
+  reduced current-frame error to 0.32 px (max 1.60) and restored frame 36
+  to 224 px in both layouts. No shipping code changed.
+  Prefer testing segment-local timestamps at project FPS plus the existing
+  clip offset to avoid assuming every build counts from one. Require width
+  within 2 px through the ramp, identical segment-boundary results and a
+  fractional-rate check. Check shared animation sizing before widening scope.
+  Leave position, opacity, split semantics and paused playback unchanged.
 - **PREVIEW-01 — paused source identity.** Both passes showed one frame early at
   5, 20, 23, 26, 29, 41 and 59. An unsplit one-second wait repeated the mismatch
   at 5, 23, 26 and 59, with 24, 25 and 36 correct. Electron video frame callbacks

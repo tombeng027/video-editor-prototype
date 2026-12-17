@@ -13,8 +13,9 @@ Phase 1B fixed ZOOM-01, added ZOOM-03 draft feedback and clarified split zoom
 timing (ZOOM-02) on `fix/clip-local-zoom-labels`, based on `fix/property-draft-feedback`.
 Automated UI checks passed. The [rendered comparison](24-product-polish.md#phase-1b--rendered-comparison-at-5516ad9)
 preserved framing across the split but found a scale timing discrepancy and
-occasional early paused frames. Owner acceptance remains open. Investigate
-ZOOM-04 next if approved. Precise paused-frame work remains deferred.
+occasional early paused frames. Owner acceptance remains open. The fixed-focus
+ZOOM-04 control confirmed early export scaling on FFmpeg 9.0.2. A bounded
+timing fix needs approval. Precise paused-frame work remains deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 
