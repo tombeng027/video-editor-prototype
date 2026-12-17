@@ -66,8 +66,28 @@ and the consequences of a mistake. Each step is independently reviewable.
 | 3 | Characterize selection and draft completion before adding a Transcript caller. | High / frequent | Medium / high | Valid edit then navigation commits once. Invalid or failed edit stays selected. Escape or interrupted drag leaves no draft, save or history entry. Test pointer and keyboard paths. |
 | 4 | Resume Dialogue as the first integration case. Carry row IDs and complete data through API, reducer and history before enabling controls. | High / every dialogue edit | Large / high | A disposable multi-row project survives edit, Undo, Redo and reopen with speaker IDs, locks, styling and timing intact. Unsupported data still fails safely. Verify legacy output before changing export. |
 
-**Next proposed work is step 1 only.** Compare existing tests first. If no
-coverage gap remains, report that result. Do not manufacture an abstraction.
+### Step 1 results
+
+Completed on `test/clipboard-contract` from `0fd0bbf`. Four new tests and
+one extended lock check. The focused clipboard filter passed 19 tests in
+four files. Client type checking, changed-file lint and diff checks passed.
+
+| Decision | Verified behavior | Proposed owner |
+| --- | --- | --- |
+| Use a clipboard snapshot | Reject a different project, changed FPS, invalid frame range or missing source. | Shared client checks with duration supplied by the planner. |
+| Resolve destination | Use selection when supplied. Fall back only when selection is absent. A locked source may be copied to an unlocked target. Reject a locked or removed target even on new-row confirmation. | Shared destination choice and lock check. Planners retain track compatibility and media asset checks. |
+| Resolve collision | Touching boundaries are valid. An occupied target offers a new row. Media inherits mute and Text inherits visibility. | Shared half-open interval comparison for these two planners only. Keep row creation and messages local. Dialogue permits concurrency by design. |
+| Cancel, confirm and reverse | Cancel sends no commands. Confirm sends one batch. Undo removes the row and copy. Redo restores them. | Editor owns the dialog and confirmed history. The reducer remains authoritative for mutations. |
+
+[Editor tests](../apps/client/src/components/modal.test.tsx) use a mocked
+transport with the real reducer. They cover keyboard, toolbar and conflict
+actions. Removed destinations were simulated directly in the planners.
+No desktop, live engine, full suite or runtime code changes in this pass.
+
+**Next proposed work is step 2.** Extract destination selection and lock
+checks first. Preserve validation order, type-specific feedback and the
+existing planner signatures. Check the current target again at confirmation.
+Leave collision policy local if sharing it requires type switches.
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock
 and storage guards in place. Defer a universal Properties framework, gesture

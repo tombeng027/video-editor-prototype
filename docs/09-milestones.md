@@ -7,8 +7,10 @@ Each milestone should leave the app in a working state.
 ## Current focus - M3 architecture, systems and maintainability - 2026-12-17
 
 The [ownership audit and roadmap](25-system-ownership.md) cover source at
-`58a846f`. Documentation only. Next proposed step is to check media and Text
-paste test coverage against the [acceptance cases](25-system-ownership.md#roadmap-and-acceptance).
+`58a846f`. [Clipboard characterization](25-system-ownership.md#step-1-results)
+is complete on `test/clipboard-contract` with 19 focused tests passing.
+Next proposed step is shared destination selection and lock checks for
+media and Text. Keep type-specific behavior and engine enforcement intact.
 No refactor is approved. Dialogue integration is paused at the storage checkpoint.
 Preserve existing runtime behavior and previously deferred work.
 

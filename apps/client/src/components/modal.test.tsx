@@ -681,6 +681,45 @@ describe("shared modal input policy", () => {
     expect(api.sendCommands).toHaveBeenCalledOnce();
   });
 
+  it("cancels a Text paste conflict without edits and restores the whole new row with one Undo/Redo", async () => {
+    let project = structuredClone(response.project);
+    const source = newTextClip(project, 0);
+    project.textTracks = [{ ...newTextTrack(project), clips: [source] }];
+    const before = structuredClone(project);
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.keyDown(view.container.querySelector('[data-clip-id="' + source.id + '"]')!, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "c", code: "KeyC", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "v", code: "KeyV", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Paste conflict" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    expect(project).toEqual(before);
+    const button = (name: string) => screen.getByRole("button", { name });
+    expect(button("Undo")).toHaveProperty("disabled", true);
+    fireEvent.click(button("Paste clip"));
+    fireEvent.click(button("Paste on a new track"));
+    await waitFor(() => expect(button("Undo")).toHaveProperty("disabled", false));
+    expect(api.sendCommands).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.sendCommands).mock.calls[0]![1]).toMatchObject([
+      { type: "AddTextTrack" }, { type: "AddTextClip", clip: { timelineStart: 0, text: source.text } },
+    ]);
+    const pasted = structuredClone(project);
+    expect(pasted.textTracks).toHaveLength(2);
+    expect(pasted.textTracks[0]).toEqual(before.textTracks[0]);
+    fireEvent.click(button("Undo"));
+    await waitFor(() => expect(button("Redo")).toHaveProperty("disabled", false));
+    expect(project).toEqual(before);
+    fireEvent.click(button("Redo"));
+    await waitFor(() => expect(project).toEqual(pasted));
+    expect(api.sendCommands).toHaveBeenCalledTimes(3);
+  });
+
   it("cancels overlaps without edits or confirms a new-track paste as one Undo/Redo step", async () => {
     let project = clipboardProject();
     const before = structuredClone(project.tracks);

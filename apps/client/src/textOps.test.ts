@@ -30,7 +30,32 @@ describe("text clipboard and splitting", () => {
     ] });
     target.locked = true;
     expect(paste()).toMatchObject({ ok: false, message: expect.stringContaining("Unlock") });
+    expect(paste(true)).toMatchObject({ ok: false, message: expect.stringContaining("Unlock") });
     expect(planPasteText(project, copied, 10, false, undefined, "media")).toMatchObject({ ok: false });
+  });
+
+  it("rechecks the explicit Text destination after a conflict even with an unlocked source", () => {
+    const { project, clip } = fixture();
+    const copied = copyTextClip(project, clip.id)!;
+    const target = { ...newTextTrack(project), clips: [{ ...clip, id: "other" }] };
+    const occupied = { ...project, textTracks: [...project.textTracks, target] };
+    expect(planPasteText(occupied, copied, 10, false, undefined, target.id)).toMatchObject({ conflict: true });
+    const result = planPasteText(project, copied, 10, true, undefined, target.id);
+    expect(result.ok).toBe(false);
+    expect(result).not.toHaveProperty("commands");
+    expect(result).not.toHaveProperty("conflict");
+  });
+
+  it("rejects stale Text snapshots and invalid ranges before offering a new row", () => {
+    const { project, clip } = fixture();
+    const copied = copyTextClip(project, clip.id)!;
+    const changedRate = { ...project.settings, fps: { num: 60, den: 1 } };
+    for (const updated of [{ ...project, id: "other" }, { ...project, settings: changedRate }, { ...project, textTracks: [] }]) {
+      expect(planPasteText(updated, copied, 30, true)).toMatchObject({ ok: false });
+    }
+    for (const frame of [-1, 0.5, Number.MAX_SAFE_INTEGER]) {
+      expect(planPasteText(project, copied, frame, true)).toMatchObject({ ok: false });
+    }
   });
 
   it("snapshots saved text/style and pastes at an adjacent frame without modifying the original", () => {

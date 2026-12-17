@@ -168,6 +168,19 @@ describe("single-clip clipboard", () => {
     expect(apply(undone.project, undone.inverse).tracks).toEqual(applied.project.tracks);
   });
 
+  it("refuses a removed conflict destination instead of falling back to the media source", () => {
+    const project = fixture();
+    const copied = copy(project);
+    const occupied: Project = { ...project, tracks: [...project.tracks, {
+      id: "target", kind: "overlay", order: 1, muted: false, locked: false, clips: [{ ...original, id: "other" }],
+    }] };
+    expect(planPasteClip(occupied, copied, 0, false, ids(), "target")).toMatchObject({ conflict: true });
+    const result = planPasteClip(project, copied, 0, true, ids(), "target");
+    expect(result.ok).toBe(false);
+    expect(result).not.toHaveProperty("commands");
+    expect(result).not.toHaveProperty("conflict");
+  });
+
   it("checks the paste destination for locks, compatibility, overlap and mute", () => {
     const project = fixture();
     project.tracks[0]!.locked = true;
