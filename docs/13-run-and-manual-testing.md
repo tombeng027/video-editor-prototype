@@ -1318,7 +1318,16 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   when the editor is reloaded; this is distinct from Fit to canvas.
 - [ ] Select a visual clip and toggle Crop beside Preview. Four edge and four corner handles replace resize handles. Drag each type in Free-form mode; Preview and Properties > Crop update live. Release saves one Undo step. Escape or cancellation discards the gesture; a plain click makes no history entry.
 - [ ] Right-click the picture: the Crop section shares the toggle and Free-form/Project aspect locked choices with Properties. In locked mode, drag horizontal, vertical and diagonal handles; the retained picture uses the current project ratio (within source-pixel rounding), including a landscape source on a portrait canvas. Selecting the constraint alone does not crop until the next edit.
-- [ ] Change the four Properties crop percentages. Only Preview changes until Apply crop; Cancel crop draft restores the saved crop. Invalid/empty percentages explain the problem and cannot apply. Reset crop removes crop without changing position, scale, opacity, effects, timing or sound. Check Undo/Redo for Apply and Reset.
+- [ ] In Properties > Crop, set left to 10% and Tab to top for 15%. Switch
+  clips with one click. Return and verify one Undo restores both original
+  edges and Redo restores both edits. Repeat with Enter and leaving Crop.
+  Escape or Cancel crop draft discards the group. Empty or invalid input
+  must block switching and export until corrected or discarded. Reset crop
+  removes saved crop without saving intermediate edits or changing effects.
+- [ ] Use a 640×360 clip in a 360×640 project. Turn on Crop mode and Project
+  aspect locked. From an uncropped clip, type 4 then 0 in left and press
+  Enter. Undo, paste 40 and click Export. Both should result in left 54.1797%
+  and right 14.1797% (rounded). Compare Preview and the exported framing.
 - [ ] Crop a moved/resized clip with zoom and entrance/exit effects at an interior playhead frame. Switch canvas ratio and resize the Preview pane: the outline remains on the displayed cropped picture. Export a short sample and compare removed content, fit, placement and motion. Check save/close/reopen on a test copy.
 - [ ] Locked tracks, pending edits, closing and offline sources cannot crop. An extreme source/project ratio outside inset limits explains why aspect lock is unavailable; Free-form remains available. Do not modify real project files to simulate faults.
 - [ ] In Free-form Crop, drag just the left edge: only that edge moves; the right edge, top/bottom and retained source landmarks stay in place without enlargement/recentering. Repeat on an already cropped clip and in portrait/landscape with zoom. Appearance/Fit and resize handles must be unavailable during Crop, and toggling Crop during a resize must cancel its transform draft. Exit Crop to move/resize again.

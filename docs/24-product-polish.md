@@ -4,11 +4,25 @@
 
 ## Resume here
 
-**2026-12-17 · TEXT-01 implemented on feat/direct-text-properties based on 311f3d5.**
+**2026-12-17 · CROP-01 implemented on feat/direct-crop-properties based on 4f12631.**
+Owner review pending. Next, assess existing caption edits independently.
+Animation replacement remains a separate review.
+
+Numeric Crop now previews from a stable baseline per field. Enter or leaving
+the group saves one command. Escape cancels. Selection and Export wait for
+confirmation. No change to crop math, saved formats or canvas gestures.
+In isolated Electron, a single click on the next clip saved 10% left and
+15% top together, selected the second clip and left it uncropped. Undo, Redo
+and Reset passed. With 640×360 white video in a 360×640 project, typing 4
+then 0 and inserting 40 at once both produced left 0.541796875 and right
+0.141796875 under aspect lock. Export from the active field saved before
+opening the dialog. The normalized preview and first MP4 frame differed by
+at most 2 project pixels on the sampled edges. All 30 frames per clip had
+consistent bounds. Simulated failure and retry covered numeric edits.
+
+TEXT-01 implemented on feat/direct-text-properties based on 311f3d5.
 Owner feedback on the basic Text Properties workflow at 6162a73 was positive.
-Individual Undo and edge-case checks remain open for owner review. Next,
-assess Crop Properties, especially linked edges under aspect lock and how
-multi-field changes should undo. Captions and animations remain separate reviews.
+Individual Undo and edge-case checks remain open for owner review.
 Preserve explicit creation and destructive confirmations.
 
 UI-02 implemented on fix/text-properties-focus based on c3d1fb7.

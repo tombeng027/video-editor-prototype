@@ -403,9 +403,14 @@ and measured against the viewport rather than clipped by the canvas or pane.
 Oversized menus scroll; Escape, outside click, viewport resize or outside scroll
 dismiss them.
 
-Properties > Crop offers four percentage fields, Apply crop, Reset crop and
-Cancel crop draft. Numeric edits preview without changing saved history/export;
-Apply commits one `SetClipCrop`. Canvas gestures preview the same draft, mirror
+Properties > Crop previews four percentage fields as one edit. Each field
+recalculates from its starting geometry, so intermediate digits do not shift
+the locked crop. Leaving the field shows the adjusted value. Tab between
+edges to keep editing. Enter or leaving Crop confirms one `SetClipCrop`
+for changed geometry. Switching clips and exporting wait for confirmation.
+Escape or Cancel crop draft restores the saved geometry. Correct an invalid
+edge before editing the others. Reset crop removes the crop without first
+saving intermediate values. Canvas gestures preview the same geometry, mirror
 it in Properties, and commit once on release. Click/no-op gestures do not commit.
 Escape, pointer cancellation/lost capture, changing selection or a newly blocked
 edit discard the gesture. Reset removes crop only, preserving appearance/effects.

@@ -11,6 +11,7 @@ import { getAnimationLibrary } from "../projectApi.js";
 import { RangeBar, type BarHandle } from "./RangeBar.js";
 export { pickBarHandle } from "./RangeBar.js";
 
+export type PropertyEditHandle = { finish: () => Promise<boolean>; dirty: () => boolean };
 export type PropertyDraftStatus = "editing" | "invalid" | null;
 type DraftGroup = "Speed" | "Volume" | "Appearance" | "Zoom";
 const APPEARANCE_ERROR = "Use position -1000 to 1000%, zoom 1 to 1000%, and opacity 0 to 100%.";
@@ -42,6 +43,8 @@ type Props = {
   /** Appearance being dragged on the canvas; shown read-only in the sliders until it is saved. */
   liveTransform?: Transform | null;
   cropControls?: CropControls;
+  cropEditor?: React.Ref<PropertyEditHandle>;
+  onCropStatus?: (status: PropertyDraftStatus) => void;
 };
 
 type Settle = "drag" | "step" | "type" | "settle";
@@ -743,7 +746,7 @@ export function ClipProperties(props: Props) {
     {found && asset ? <PropertiesForm {...props} {...found} asset={asset} sections={sections} noticeArea={noticeArea}
       key={JSON.stringify([found.clip, found.track.id, props.selectedZoomRangeId])} /> : <p className="placeholder">Select a timeline clip to edit its properties.</p>}
     {props.cropControls && found && asset && found.track.kind !== "audio" && <Section name="Crop" sections={sections}>
-      <CropProperties project={props.project} selectedClipId={props.selectedClipId}
+      <CropProperties key={found.clip.id} ref={props.cropEditor} onStatus={props.onCropStatus} project={props.project} selectedClipId={props.selectedClipId}
         controls={props.cropControls} disabledReason={props.disabledReason} />
     </Section>}
     </div>

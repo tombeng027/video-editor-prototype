@@ -803,7 +803,7 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(screen.getByText(/Captions are not included unless Burn in captions is enabled/)).toBeDefined();
   });
-  it("applies crop through confirmed commands and Undo/Redo while preserving other clip edits", async () => {
+  it("saves grouped crop fields through confirmed commands and Undo/Redo while preserving other clip edits", async () => {
     let project = structuredClone(response.project);
     project.assets = [{
       id: "crop-media", name: "Crop still", kind: "image", mediaMode: "reference", sourcePath: "C:\\still.png",
@@ -816,6 +816,7 @@ describe("shared modal input policy", () => {
         easing: "smoothstep", focus: { x: 0.5, y: 0.5 } }],
     }] }];
     const original = structuredClone(project.tracks[0]!.clips[0]!);
+    project.tracks[0]!.clips.push({ ...original, id: "second-crop", timelineStart: 90 });
     vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
       const applied = applyCommands(project, commands);
       if (!applied.ok) throw new Error(applied.error.message);
@@ -831,11 +832,15 @@ describe("shared modal input policy", () => {
     fireEvent.change(screen.getByLabelText("Crop left (%)"), { target: { value: "25" } });
     expect(api.sendCommands).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
-    fireEvent.submit(screen.getByRole("form", { name: "Clip crop" }));
+    const top = screen.getByLabelText("Crop top (%)");
+    fireEvent.blur(screen.getByLabelText("Crop left (%)"), { relatedTarget: top });
+    fireEvent.change(top, { target: { value: "12" } });
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.keyDown(top, { key: "Enter" });
     await waitFor(() => expect(project.tracks[0]!.clips[0]!.crop?.left).toBe(0.25));
     expect(screen.getByRole("button", { name: "Play" })).toBeDefined();
     expect(vi.mocked(api.sendCommands).mock.calls[0]![1]).toEqual([{ type: "SetClipCrop", clipId: "crop-clip",
-      crop: { left: 0.25, top: 0, right: 0, bottom: 0 } }]);
+      crop: { left: 0.25, top: 0.12, right: 0, bottom: 0 } }]);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(project.tracks[0]!.clips[0]).toEqual(original));
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
@@ -843,6 +848,21 @@ describe("shared modal input policy", () => {
     expect(project.tracks[0]!.clips[0]).toMatchObject(original);
     fireEvent.click(screen.getByRole("button", { name: "Reset crop" }));
     await waitFor(() => expect(project.tracks[0]!.clips[0]).toEqual(original));
+    const switchClip = () => {
+      fireEvent.pointerDown(view.container.querySelector('[data-clip-id="second-crop"]')!, { button: 0, clientX: 400, clientY: 10, pointerId: 2 });
+      fireEvent.pointerCancel(timeline);
+    };
+    const left = screen.getByLabelText("Crop left (%)");
+    fireEvent.change(left, { target: { value: "94" } });
+    switchClip();
+    expect(screen.getByRole("button", { name: "Export" })).toHaveProperty("disabled", true);
+    expect(left).toHaveProperty("value", "94");
+    expect(view.container.querySelector(".tl-clip.selected")?.getAttribute("data-clip-id")).toBe("crop-clip");
+    fireEvent.change(left, { target: { value: "18" } });
+    switchClip();
+    await waitFor(() => expect(view.container.querySelector(".tl-clip.selected")?.getAttribute("data-clip-id")).toBe("second-crop"));
+    expect(project.tracks[0]!.clips[0]!.crop?.left).toBe(0.18);
+    expect(project.tracks[0]!.clips[1]!.crop).toBeUndefined();
   });
   it("changes canvas aspect through confirmed history and updates export dimensions", async () => {
     let project = structuredClone(response.project);

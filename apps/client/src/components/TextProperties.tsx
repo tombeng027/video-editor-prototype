@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { DEFAULT_TEXT_BACKGROUND, DEFAULT_TEXT_OUTLINE, DEFAULT_TEXT_SHADOW, TEXT_FONTS, TextClipSchema, type Project, type TextClip, type TextTrack } from "@ve/schema";
+import type { PropertyEditHandle } from "./ClipProperties.js";
 import { RichTextEditor, type RichTextHandle } from "./RichTextEditor.js";
 
 // Validate once per change. Schema order keeps equality stable across saves.
@@ -10,9 +11,8 @@ function textEdit(clip: TextClip, trackId: string) {
 type Edit = ReturnType<typeof textEdit>;
 const sameEdit = (a: Edit, b: Edit) => a.trackId === b.trackId && a.key !== null && a.key === b.key;
 
-export type TextEditHandle = { finish: () => Promise<boolean>; dirty: () => boolean };
 type Props = {
-  ref?: React.Ref<TextEditHandle>;
+  ref?: React.Ref<PropertyEditHandle>;
   onStatus?: (status: "editing" | "invalid" | null) => void;
   project: Project; track: TextTrack; clip: TextClip; disabled?: boolean;
   onDraft: (clip: TextClip | null) => void;

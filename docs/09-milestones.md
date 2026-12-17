@@ -23,7 +23,9 @@ confirmed unapplied edits can disappear in captions and Text Properties.
 CAP-01 implemented on `fix/caption-draft-safety` based on 8dbc71f. Focused
 checks passed. Owner acceptance pending. TEXT-01 now saves directly on
 `feat/direct-text-properties`. Owner feedback on the basic workflow at
-6162a73 was positive. Next, review Crop Properties and its Undo behavior.
+6162a73 was positive. CROP-01 implemented on `feat/direct-crop-properties`
+based on 4f12631. Focused desktop checks passed. Owner review of grouped
+Undo and aspect-locked numeric editing remains open.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 

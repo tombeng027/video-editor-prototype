@@ -6,6 +6,9 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Crop percentages now save together when you press Enter or leave Crop.
+  Tab between fields to adjust several edges in one Undo step. Typing and
+  pasting the same number give consistent aspect-locked framing.
 - Text Properties now saves edits without an Apply button. Finish typing by
   leaving the editor and its toolbar or pressing Ctrl+Enter. Individual
   settings can be undone separately. Invalid changes stay editable.
