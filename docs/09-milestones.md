@@ -4,7 +4,15 @@
 
 Each milestone should leave the app in a working state.
 
-## Current focus - M3 product polish - 2026-12-17
+## Current focus - M3 architecture, systems and maintainability - 2026-12-17
+
+The [ownership audit and roadmap](25-system-ownership.md) cover source at
+`58a846f`. Documentation only. Next proposed step is to check media and Text
+paste test coverage against the [acceptance cases](25-system-ownership.md#roadmap-and-acceptance).
+No refactor is approved. Dialogue integration is paused at the storage checkpoint.
+Preserve existing runtime behavior and previously deferred work.
+
+## Paused - M3 product polish - 2026-12-17
 
 The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)
 after PR #7. Zoom-only trimming and selected-track paste are implemented locally on `fix/short-clip-targets`.
@@ -38,7 +46,7 @@ The [timing prototype](15-captions-concept.md#disposable-timing-experiment)
 and [edit policy](15-captions-concept.md#timing-edits-and-history) are complete
 on disposable data. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
 is active on save with lightweight migration and rolling backups. The live
-editor/API remain v8. Next integrate dialogue rows without losing metadata
+editor/API remain v8. When resumed, integrate dialogue rows without losing metadata
 or changing legacy output. Export changes remain gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains

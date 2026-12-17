@@ -1,5 +1,8 @@
 # Runtime architecture
 
+See the [ownership map](25-system-ownership.md#ownership-map) for the current
+callers, boundaries and proposed maintenance work.
+
 ## Directory map
 
 - [apps/desktop](../apps/desktop): Electron shell, native dialogs, engine lifecycle and packaging.

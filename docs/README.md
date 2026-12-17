@@ -8,6 +8,7 @@ For the latest work, check [Milestones](./09-milestones.md). The
 [product polish backlog](./24-product-polish.md) tracks findings and acceptance checks.
 
 Start with the [runtime architecture and strict rules](./ARCHITECTURE.md).
+Use the [system ownership audit and roadmap](25-system-ownership.md) when changing behavior shared by several features.
 For every development session, use the [Development Session Checklist](./20-development-session-checklist.md): budget, scope, documentation, Help, error definitions, follow-ups, validation and handoff.
 
 For issues, pull requests, branches and release versioning, see the

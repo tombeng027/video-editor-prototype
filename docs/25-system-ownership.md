@@ -1,0 +1,83 @@
+# 25. Architecture, systems and maintainability
+
+[Milestones](09-milestones.md) · [Runtime invariants](ARCHITECTURE.md) · [Polish backlog](24-product-polish.md)
+
+## Decision and scope
+
+2026-12-17, source baseline `58a846f`. Keep the existing application and
+package boundaries. Give each shared rule an identifiable owner and let
+callers request that behavior through a small interface. Start where two
+features already make the same decision. Keep UI drafts local and engine
+validation authoritative. This review approves no runtime changes.
+
+The audit traces editing paths in source and existing tests. It does not
+establish a runtime defect, performance gain or measured usage frequency.
+The map covers the paths relevant to the next Dialogue work. Packaging,
+AI, release work and a general visual redesign are outside this review.
+
+## Ownership map
+
+| Responsibility | Current owner and consumers | Assessment and boundary |
+| --- | --- | --- |
+| Confirmed project | [ProjectSession](../apps/engine/src/session.ts) queues mutations and saves before adopting the result. [ProjectStore](../apps/engine/src/projectStore.ts) handles files and backup recovery. | Established. Keep persistence out of UI controls and pure reducers. |
+| Commands and history | [Reducer](../packages/timeline-core/src/reducer.ts) validates and produces inverses. [Editor](../apps/client/src/components/Editor.tsx) coordinates responses. [CommandHistory](../apps/client/src/commandHistory.ts) owns session stacks. | Established. One confirmed batch advances history once. Preserve reconciliation of unknown outcomes. |
+| Input and action routing | [Shortcuts](../apps/client/src/shortcuts.ts) resolves keys. Editor routes actions. [Timeline](../apps/client/src/components/Timeline.tsx) exposes buttons and menu actions. | Shared execution exists. Check availability separately. Defer a command registry until key mapping needs it. |
+| Selection and draft handoff | Editor holds clip, track and zoom selection. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx) owns local cue selection. Editor's `afterDirectEdit` waits for a dirty editor to finish. | Coordination spans several owners. Identify the active target before adding Transcript selection. Keep invalid drafts attached to their original target. |
+| Paste | Editor holds clipboard and conflict state. [Media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts) plan independently. | Repeated destination checks. Share common decisions while keeping asset lookup, duration and row creation specific. |
+| Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. | Compare cancellation and commit paths. Media snapping and neighbor-constrained caption timing have different semantics. |
+| Properties | [ClipProperties](../apps/client/src/components/ClipProperties.tsx) settles grouped inputs. [TextProperties](../apps/client/src/components/TextProperties.tsx) holds formatting drafts. CaptionWorkspace distinguishes new and existing cues. | Share a finish/cancel contract where useful. Keep control-specific validation, explicit Add and grouped Undo. |
+| Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. The live editor uses v8. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Transitional. Keep the refusal guard until a full row can survive load, edits and save. Never persist a second transcript. |
+| Playback and output | [Clock](../apps/client/src/clock.ts) drives preview. [Playback](../apps/client/src/playback.ts) computes editor duration. [Render plan](../packages/timeline-core/src/renderPlan.ts) chooses exported layers and duration. | Intentional differences. The editor includes trailing captions. Video duration includes them only with burn-in. Preserve these rules during consolidation. |
+| Feedback and background work | [Error catalog](../packages/schema/src/errorCatalog.ts) maps edit context to recovery. [Exporter](../apps/engine/src/exporter.ts) owns output work. | Reuse current definitions and lifecycle rules. No evidence here justifies a global notification or job manager. |
+
+## Evidence from three workflows
+
+**Split.** The S shortcut and toolbar reach the same Editor callback. It
+chooses `planSplitText` or `planSplit`, then calls `run`. The toolbar checks
+duration and mutation state. The media planner selects a clip and checks the
+playhead against its interior. A visible button can therefore lead to useful
+guidance at a clip edge. Preserve the shared execution path. Decide whether
+to show the reason earlier only if this causes actual confusion.
+
+**Paste.** Ctrl+V and the timeline reach `pasteClip`. Both planners check
+project, rate, source, destination, lock, range and collision. With no selected
+track they use the source. An explicit incompatible selection must not silently
+fall back. A collision stores the frame and target for the new-row option.
+Accepting reruns the appropriate planner against current state. Media also
+checks asset availability and audio compatibility. Text inherits the target's
+visibility when making a row. These differences should survive extraction.
+
+**Edit then switch selection.** Pointer capture may prevent blur. Editor
+explicitly finishes a dirty caption or property draft before changing clips.
+Failure blocks navigation. CaptionWorkspace handles lost capture explicitly.
+TextTimelineRows handles pointer cancellation. This difference merits a
+focused interruption test before changing event handling. An interrupted
+drag leaving a stale draft remains unverified.
+
+## Roadmap and acceptance
+
+Priorities are estimates from how often an action occurs in a typical edit
+and the consequences of a mistake. Each step is independently reviewable.
+
+| Order | Work and reason | Impact / frequency | Effort / regression risk | Observable exit check |
+| --- | --- | --- | --- | --- |
+| 1 | Characterize paste behavior before adding another caller. Extend existing [media](../apps/client/src/timeline.test.ts) and [Text](../apps/client/src/textOps.test.ts) cases only where gaps remain. | High / repeated | Small / low | Both preserve selected versus fallback target, locked source versus locked destination, adjacency, conflict cancellation and stale target rejection. New row plus paste undoes together. |
+| 2 | If checks confirm common behavior, share a pure destination decision in the client. Retain planner entry points. | Medium / repeated | Small to medium / medium | Identical inputs produce the same allowed, conflict or blocked decision across callers. Preserve distinct messages, media constraints, visibility and engine rejection. |
+| 3 | Characterize selection and draft completion before adding a Transcript caller. | High / frequent | Medium / high | Valid edit then navigation commits once. Invalid or failed edit stays selected. Escape or interrupted drag leaves no draft, save or history entry. Test pointer and keyboard paths. |
+| 4 | Resume Dialogue as the first integration case. Carry row IDs and complete data through API, reducer and history before enabling controls. | High / every dialogue edit | Large / high | A disposable multi-row project survives edit, Undo, Redo and reopen with speaker IDs, locks, styling and timing intact. Unsupported data still fails safely. Verify legacy output before changing export. |
+
+**Next proposed work is step 1 only.** Compare existing tests first. If no
+coverage gap remains, report that result. Do not manufacture an abstraction.
+Keep any later extraction separate from behavior changes so it can be reverted
+while retaining the tests. Leave the confirmed command path, playback clock
+and storage guards in place. Defer a universal Properties framework, gesture
+manager and plugin system until a concrete second use warrants their cost.
+
+## Keeping this useful
+
+For a change crossing features, trace two callers and one failure to the
+authoritative decision. Record intentional variation, check the result at
+the consumer and change only affected rows above. Keep the active action in
+[Milestones](09-milestones.md), runtime invariants in [Architecture](ARCHITECTURE.md)
+and feature requirements in their own reference. Recheck source when these
+paths change. No recurring full audit is required.

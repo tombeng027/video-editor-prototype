@@ -2,7 +2,10 @@
 
 [Milestones](09-milestones.md) · [Session checklist](20-development-session-checklist.md) · [Architecture](ARCHITECTURE.md)
 
-## Resume here
+## Paused for the ownership review
+
+See [Milestones](09-milestones.md) for active work and the [architecture
+roadmap](25-system-ownership.md#roadmap-and-acceptance) for the return to Dialogue.
 
 **2026-12-17 · Unified Text and captions.** The owner reported CAP-02 working
 at e69caad and prioritized easier organization of manual and imported text.
@@ -21,7 +24,7 @@ and targeted lint. The [edit policy](15-captions-concept.md#timing-edits-and-his
 on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
 and targeted lint. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
 on `feat/dialogue-storage` passed 128 focused tests, schema, engine and
-client type checks and targeted lint. Desktop acceptance pending. Next
+client type checks and targeted lint. Desktop acceptance pending. When resumed,
 integrate row-aware editing through the API. The v8 editor refuses advanced
 v9 data it cannot preserve. Existing Import rejects overlapping cues
 and still requires confirmation
