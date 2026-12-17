@@ -1,4 +1,5 @@
 import type { Command, Project, TextClip, TextTrack } from "@ve/schema";
+import { resolvePasteDestination } from "./pasteDestination.js";
 import { randomId, type IdFactory, type Plan } from "./timelineOps.js";
 
 export const findTextClip = (project: Project, id: string | null) => {
@@ -28,9 +29,10 @@ export function planPasteText(project: Project, copied: CopiedTextClip, frame: n
   }
   const source = project.textTracks.find((track) => track.id === copied.trackId);
   if (!source) return { ok: false, message: "The original text track was removed. Copy an existing text clip." };
-  const track = project.textTracks.find((candidate) => candidate.id === (selectedTrackId ?? source.id));
-  if (!track) return { ok: false, message: "Select a Text track to paste this text." };
-  if (track.locked) return { ok: false, message: "Unlock the destination Text track or select another Text track." };
+  const destination = resolvePasteDestination(project.textTracks, selectedTrackId, source.id);
+  if (destination.status === "incompatible") return { ok: false, message: "Select a Text track to paste this text." };
+  if (destination.status === "locked") return { ok: false, message: "Unlock the destination Text track or select another Text track." };
+  const track = destination.track;
   if (!Number.isSafeInteger(frame) || frame < 0 || !Number.isSafeInteger(frame + copied.clip.durationFrames)) return { ok: false, message: "The text extends beyond the supported timeline." };
   if (!newTrack && track.clips.some((clip) => clip.timelineStart < frame + copied.clip.durationFrames && clip.timelineStart + clip.durationFrames > frame)) {
     return { ok: false, conflict: true, message: "The pasted text would overlap another text clip." };

@@ -23,7 +23,7 @@ AI, release work and a general visual redesign are outside this review.
 | Commands and history | [Reducer](../packages/timeline-core/src/reducer.ts) validates and produces inverses. [Editor](../apps/client/src/components/Editor.tsx) coordinates responses. [CommandHistory](../apps/client/src/commandHistory.ts) owns session stacks. | Established. One confirmed batch advances history once. Preserve reconciliation of unknown outcomes. |
 | Input and action routing | [Shortcuts](../apps/client/src/shortcuts.ts) resolves keys. Editor routes actions. [Timeline](../apps/client/src/components/Timeline.tsx) exposes buttons and menu actions. | Shared execution exists. Check availability separately. Defer a command registry until key mapping needs it. |
 | Selection and draft handoff | Editor holds clip, track and zoom selection. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx) owns local cue selection. Editor's `afterDirectEdit` waits for a dirty editor to finish. | Coordination spans several owners. Identify the active target before adding Transcript selection. Keep invalid drafts attached to their original target. |
-| Paste | Editor holds clipboard and conflict state. [Media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts) plan independently. | Repeated destination checks. Share common decisions while keeping asset lookup, duration and row creation specific. |
+| Paste | Editor holds clipboard and conflict state. [Destination policy](../apps/client/src/pasteDestination.ts) resolves selection and locks for [media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts). | Planners own compatibility, messages, asset lookup, duration, collision checks and row creation. |
 | Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. | Compare cancellation and commit paths. Media snapping and neighbor-constrained caption timing have different semantics. |
 | Properties | [ClipProperties](../apps/client/src/components/ClipProperties.tsx) settles grouped inputs. [TextProperties](../apps/client/src/components/TextProperties.tsx) holds formatting drafts. CaptionWorkspace distinguishes new and existing cues. | Share a finish/cancel contract where useful. Keep control-specific validation, explicit Add and grouped Undo. |
 | Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. The live editor uses v8. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Transitional. Keep the refusal guard until a full row can survive load, edits and save. Never persist a second transcript. |
@@ -84,10 +84,21 @@ transport with the real reducer. They cover keyboard, toolbar and conflict
 actions. Removed destinations were simulated directly in the planners.
 No desktop, live engine, full suite or runtime code changes in this pass.
 
-**Next proposed work is step 2.** Extract destination selection and lock
-checks first. Preserve validation order, type-specific feedback and the
-existing planner signatures. Check the current target again at confirmation.
-Leave collision policy local if sharing it requires type switches.
+### Step 2 results
+
+On `refactor/paste-destination`, both planners and the conflict dialog use
+the same selection fallback. Confirmation resolves the captured ID again
+against current tracks. Missing or incompatible destinations fail before the
+lock check. This avoids suggesting that unlocking audio would allow video.
+The selected destination's lock applies even when creating a new row.
+Engine validation, planner signatures and history behavior are unchanged.
+Collision policy remains local because Dialogue permits overlapping entries.
+
+All 19 focused clipboard tests passed, including the added compatibility
+precedence assertion. Client type checking, targeted lint and diff checks
+passed. No live desktop or engine run. Next proposed step is to characterize
+selection and draft completion before changing gesture handling.
+
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock
 and storage guards in place. Defer a universal Properties framework, gesture

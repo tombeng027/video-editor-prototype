@@ -200,6 +200,9 @@ describe("single-clip clipboard", () => {
     target.locked = false;
     target.kind = "audio";
     expect(paste()).toMatchObject({ ok: false, message: expect.stringContaining("video") });
+    // Unlocking an audio row would still leave it incompatible with video.
+    target.locked = true;
+    expect(paste(true)).toMatchObject({ ok: false, message: expect.stringContaining("video") });
   });
 
   it("rejects stale project/media/track/frame-rate context, locks and invalid frame bounds", () => {

@@ -15,6 +15,7 @@ import {
   copyTimelineClip, planPasteClip, type CopiedClip, type LayerAction, type Plan,
 } from "../timelineOps.js";
 import { resolveShortcut } from "../shortcuts.js";
+import { pasteDestinationId } from "../pasteDestination.js";
 import { Preview } from "./Preview.js";
 import { Timeline } from "./Timeline.js";
 import { useProxyStatus } from "../useProxyStatus.js";
@@ -681,7 +682,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       : planPasteClip(projectRef.current, copiedClip, frame, false, undefined, selectedTrackId);
     const copied = copiedText ?? copiedClip;
     if (!plan.ok && "conflict" in plan && copied) {
-      setPasteConflict({ copied, frame, targetId: selectedTrackId ?? copied.trackId });
+      setPasteConflict({ copied, frame, targetId: pasteDestinationId(selectedTrackId, copied.trackId) });
       return;
     }
     void run(plan);

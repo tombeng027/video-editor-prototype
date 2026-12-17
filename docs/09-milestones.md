@@ -9,9 +9,10 @@ Each milestone should leave the app in a working state.
 The [ownership audit and roadmap](25-system-ownership.md) cover source at
 `58a846f`. [Clipboard characterization](25-system-ownership.md#step-1-results)
 is complete on `test/clipboard-contract` with 19 focused tests passing.
-Next proposed step is shared destination selection and lock checks for
-media and Text. Keep type-specific behavior and engine enforcement intact.
-No refactor is approved. Dialogue integration is paused at the storage checkpoint.
+[Shared destination selection and locks](25-system-ownership.md#step-2-results)
+are implemented on `refactor/paste-destination`. Next proposed step is to
+check selection and draft completion on success, failure and cancellation.
+Dialogue integration is paused at the storage checkpoint.
 Preserve existing runtime behavior and previously deferred work.
 
 ## Paused - M3 product polish - 2026-12-17
