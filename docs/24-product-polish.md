@@ -10,7 +10,8 @@ Use the [workflow, feasibility evidence and delivery order](15-captions-concept.
 for the next development slices. Internal speaker analysis and disposable
 mapping previews passed 24 focused tests, type checking and targeted lint.
 The [desktop comparison](15-captions-concept.md#desktop-and-storage-comparison-at-987e93b)
-supports reviewing compact speaker rows before persistence. Existing Import still requires confirmation
+informs the [architecture proposal](15-captions-concept.md#proposed-architecture-for-approval).
+Start with a schema 8 projection after approval. Existing Import still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 
 CAP-02 implemented on feat/direct-caption-edits based on 4919112.

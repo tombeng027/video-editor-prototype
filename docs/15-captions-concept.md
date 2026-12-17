@@ -146,6 +146,76 @@ row membership, shared style defaults with overrides and explicit video/SRT
 inclusion. Compare against extending Text tracks. Require legacy output parity,
 atomic bulk history and payload checks before implementing persistence.
 
+### Proposed architecture for approval
+
+Design baseline at 96ed7f8. No format or runtime change is authorized by this
+section. Start with a read-only chronological view over schema 8. Defer writes
+to the new model until the owner approves the migration and export scope.
+
+#### One workspace, two row presets
+
+Offer **Title** and **Dialogue** when adding a row. Both accept typed text
+and SRT. Add text uses the selected unlocked row. With no selection, create
+a Title row for manual text and a fresh Dialogue row for SRT. A locked target
+requires another choice. Before importing into a Title row, show the resulting
+video inclusion and styling. Never silently change an existing row's role.
+
+| Concern | Proposed decision |
+| --- | --- |
+| Source of truth | Retain styled Text clips for titles. Replace the single caption array in the next schema with ordered dialogue rows containing compact cues. Each entry belongs to exactly one row. Derive the transcript and timeline from those records. |
+| Selection | Address entries by kind, row ID and entry ID. Preserve existing IDs, including legacy IDs shared across kinds. Sort by start, row order and stable ID. Editing either view targets the same record. Keep selection through renames and sorting. |
+| Speaker | A row is an editing group. Keep an optional speaker ID per cue referencing a project-local display name so grouping two speakers preserves their identities. Assign only after review. Renaming a row or speaker never rewrites literal dialogue. Leave ambiguous cues unassigned unless resolved. |
+| Styling | Resolve project defaults, then row defaults, then explicit entry fields. Reset only the chosen override. Keep legacy title styles explicit and match legacy caption appearance. Common Properties cover words, timing and supported styles. Preserve advanced title transforms and animation. Block lossy moves between kinds until conversion is explicitly designed. |
+| Output | Title defaults to video on and SRT off. Dialogue defaults to optional burn-in and SRT on. Show row participation separately from track locks. Keep the export dialog's Burn in captions switch as the final gate for eligible dialogue. Allow SRT-only dialogue. Preview identifies excluded rows. |
+| Duration and order | Preserve current title duration even for hidden titles. Only burned dialogue extends video duration. Keep dialogue above titles in the legacy composition order. Use half-open project frames and existing rational conversions throughout. |
+
+For the first release, keep source overlap rejection. Check each destination
+for occupied intervals after grouping. Independently check all included cues
+for each output. If two subtitle rows overlap in combined SRT or burned
+dialogue, show both rows and times and require a row choice or timing edit
+for that output. Allow separate SRT exports. A manual title can coexist with
+burned dialogue. Warn about simultaneous layers without assuming a visual
+collision. Do not block an unrelated output or silently flatten dialogue.
+
+#### Save, recovery and compatibility
+
+1. Preserve the version 8 reader and earlier migrations. On open, map each
+   nonempty legacy caption lane to one deterministic Dialogue row without
+   guessing speakers. Preserve cue IDs, labels, intervals and order. Leave
+   empty projects empty. Reject unknown versions and invalid references.
+2. Migrate in memory. Before the first upgraded write, explain older-editor
+   incompatibility and preserve a separate recoverable original. A rotating
+   backup alone can be replaced on a subsequent autosave. Cover recovery
+   from backup and failures before allowing writes. The current
+   [store](../apps/engine/src/projectStore.ts) reports migrated versions 6
+   and 7 as 5 through its fallback. Correct source-version reporting across
+   store and warnings before adding another migration.
+3. Use one bulk command. Recheck project identity, revision or equivalent
+   confirmed snapshot, FPS, locks, IDs, conflicts and explicit choices at
+   confirmation. Reject stale previews with a fresh review. Validate the
+   resulting rows together. Preflight serialized command, inverse and redo
+   against transport limits. Reject oversized batches before mutation.
+4. Save once through ProjectSession. Record one confirmed inverse covering
+   added rows, entries, speaker records and any explicitly displaced content.
+   Undo restores original IDs, order and settings. Redo restores the same
+   imported IDs. Keep history session-local. Reconcile uncertain responses
+   before retrying. Failed or cancelled imports leave history unchanged.
+
+#### Acceptance gates
+
+- First slice on schema 8. Project mixed titles and captions into one ordered
+  list. Test tied starts, same IDs across kinds, blank projects, locked rows,
+  and unchanged source JSON. No persistence, playback or export changes.
+- Before upgraded saves. Test supported old versions through open, first save,
+  reopen and backup recovery. Verify original recovery after two saves.
+  Compare legacy preview boundaries, layer order, duration, MP4 frames with
+  burn-in on and off, and SRT output against the same source fixtures.
+- Before enabling import. Test mixed manual and imported edits, style reset,
+  combined speaker groups, overlapping output choices, stale confirmation,
+  rejected writes, cancellation and exact Undo/Redo. Repeat 100/1,000-entry
+  measurements with the engine and representative media. Check oversized
+  batches fail before any partial save.
+
 ### Delivery order and acceptance
 
 1. **Complete internally**. The [speaker analyzer](../packages/timeline-core/src/speakerLabels.ts)
@@ -162,8 +232,8 @@ atomic bulk history and payload checks before implementing persistence.
    boundaries are valid. Discarding the result cancels the preview. The caller
    must rebuild from current project data before confirmation. There is no
    UI, project write, skip or replacement action in this step.
-3. Desktop and storage baseline complete above. Decide speaker metadata, track styling, output roles,
-   overlaps and large-batch handling before committing to persistence.
+3. Desktop and storage baseline complete. Review the
+   [proposed architecture](#proposed-architecture-for-approval) before persistence.
    Confirm scope before schema, time math or export architecture changes.
 4. Integrate non-destructive import, shared Properties and transcript editing
    incrementally. Verify manual and imported coexistence, lock handling,
