@@ -28,6 +28,26 @@ const change = (label: string, value: string) => {
 };
 
 describe("Clip properties", () => {
+  it("keeps rejected speed and volume drafts separate and clears them on correction or deselection", () => {
+    const p = { ...props(), onVolume: vi.fn(), onDraftStatus: vi.fn() };
+    const view = render(<ClipProperties {...p} />);
+    const speed = screen.getByRole("spinbutton", { name: "Clip speed (x)" });
+    const volume = screen.getByRole("spinbutton", { name: "Clip volume (%)" });
+    fireEvent.change(speed, { target: { value: "6" } });
+    fireEvent.blur(speed);
+    fireEvent.change(volume, { target: { value: "120" } });
+    fireEvent.blur(volume);
+    expect(screen.getByRole("alert").textContent).toMatch(/Speed.*Volume/);
+    fireEvent.change(speed, { target: { value: "1" } });
+    fireEvent.blur(speed);
+    expect(screen.getByRole("alert").textContent).not.toContain("Speed");
+    expect(p.onDraftStatus).toHaveBeenLastCalledWith("invalid");
+    expect(p.onVolume).not.toHaveBeenCalled();
+    expect(p.onSpeed).not.toHaveBeenCalled();
+    view.rerender(<ClipProperties {...p} selectedClipId={null} />);
+    expect(p.onDraftStatus).toHaveBeenLastCalledWith(null);
+  });
+
   it("applies a saved custom design only on confirmation and keeps a snapshot", async () => {
     const design = { id: "00000000-0000-4000-8000-000000000001", name: "Two", layout: "vertical" as const,
       regions: [{ entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 } },

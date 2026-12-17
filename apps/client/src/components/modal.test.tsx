@@ -128,6 +128,26 @@ describe("shared modal input policy", () => {
     expect(api.sendCommands).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("reports unapplied properties without hiding backup state (recovered %s)", (recoveredFromBackup) => {
+    const view = render(<Editor config={config} project={clipboardProject()} folder={response.folder} health={health}
+      recoveredFromBackup={recoveredFromBackup} onClose={vi.fn()} />);
+    fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    const status = view.container.querySelector(".topbar [role=status]")!;
+    fireEvent.click(screen.getByText("Appearance", { selector: "summary" }));
+    const opacity = screen.getByRole("spinbutton", { name: "Opacity (%)" });
+    fireEvent.change(opacity, { target: { value: "150" } });
+    fireEvent.blur(opacity);
+    expect(status.textContent).toBe(recoveredFromBackup ? "Backup loaded" : "Change not applied");
+    expect(view.container.querySelector(".property-warning")?.textContent).toContain("Appearance");
+    fireEvent.change(opacity, { target: { value: "100" } });
+    expect(status.textContent).toBe(recoveredFromBackup ? "Backup loaded" : "Editing properties");
+    fireEvent.blur(opacity);
+    expect(status.textContent).toBe(recoveredFromBackup ? "Backup loaded" : "Autosaved");
+    expect(view.container.querySelector(".property-warning")).toBeNull();
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
   it("passes the selected clip and playhead to the creator without editing the project", () => {
     const view = render(<Editor config={config} project={clipboardProject()} folder={response.folder} health={health} onClose={vi.fn()} />);
     const content = view.container.querySelector<HTMLElement>(".tl-content")!;

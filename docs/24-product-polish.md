@@ -4,10 +4,9 @@
 
 ## Resume here
 
-**2026-12-17 · Phase 1B · fix/zoom-boundary-precision based on 3f9af7a.**
-ZOOM-01 fixed locally and verified in isolated Electron. Owner acceptance
-pending. Next proposed discussion: ZOOM-03 invalid draft feedback, then ZOOM-02
-inherited range presentation. No further UI changes approved.
+**2026-12-17 · Phase 1B · fix/property-draft-feedback based on cd7b3ce.**
+ZOOM-01 and ZOOM-03 verified in isolated Electron. Owner acceptance pending.
+Next proposed discussion: ZOOM-02 inherited range presentation.
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
 Owner approved zoom-only trimming and destination-aware paste. PR #7 audio-only export remains accepted. Local
@@ -94,9 +93,17 @@ No false alert. Saved boundaries matched exactly at 66.66666666666666% and
 - **ZOOM-02 — design pending.** At frame 45 the right half displayed inherited
   ranges of -260% to -100% and -100% to -20%. Consider labeling completed or
   continuing motion while retaining the underlying values.
-- **ZOOM-03 — feedback pending.** A rejected draft showed 175% next to an
-  Autosaved header. Distinguish invalid drafts from confirmed project state.
-  Preserve existing recovery behavior. Review this separately with the owner.
+- **ZOOM-03 — implemented locally.** Speed, Volume, Appearance and Zoom show
+  draft status in place of Autosaved. Rejections persist by group in a separate
+  Properties footer. Saving, failure, uncertainty and backup status take priority.
+  No persistence, schema or recovery changes. Text and animation workflows remain
+  separate. Help updated. No new engine error or diagnostic resolution.
+  33 focused tests passed (105 filtered), client typecheck and affected lint
+  passed. Temporary build succeeded with a chunk-size advisory. For both ZOOM-01
+  fixtures an 80% end time triggered Change not applied and left the saved file
+  byte-identical. Restoring the timing cleared the warning. A subsequent valid
+  edit, Undo and Redo saved 175%, 150% and 175%. Desktop checks exercised Zoom.
+  Speed, Volume, Appearance and backup priority were checked in component tests.
 
 Use the [zoom range checklist](13-run-and-manual-testing.md#zoom-range-acceptance).
 Start with two ranges on one disposable clip. Split during a moving zoom

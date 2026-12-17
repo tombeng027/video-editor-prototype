@@ -6,6 +6,9 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Speed, Volume, Appearance and Zoom now distinguish drafts and rejected
+  values from autosaved changes. Properties identifies which group needs
+  correction while project save and recovery messages retain priority.
 - Fixed a false overlap error when adjusting zoom after a split. Editing
   scale, focus or easing preserves the exact timing of untouched boundaries.
 - Narrow media clips leave space to drag. Zoom in to expose trim handles,

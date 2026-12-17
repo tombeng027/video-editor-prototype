@@ -86,6 +86,7 @@ export const HELP_GUIDES = [
   { title: "Save safely and recover an edit", steps: [
     "Project format information names a project loaded from an older save format; it is not an edit failure. Dismiss migration notice hides it for this open session only, without saving or changing compatibility. Reopening a still-older-format project shows the notice again.",
     "Confirmed changes autosave. Wait for Autosaved; Save unconfirmed is not proof of success or failure.",
+    "Editing properties means a Speed, Volume, Appearance or Zoom value is still a draft. Change not applied means a value was rejected. Check the Properties warning and correct the value before leaving the clip. Save and recovery messages take priority in the header.",
     "If confirmation is lost, use Check whether edit saved. Do not send the same edit again while its result is unknown.",
     "If the receipt cannot be recovered, Load saved project for review. Inspect your last edit, then explicitly continue editing. This clears session Undo/Redo history.",
     "Retry edit is only offered after a confirmed save failure. Check disk space and folder permissions first. Error details contains technical information.",

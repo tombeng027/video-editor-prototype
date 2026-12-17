@@ -1361,6 +1361,18 @@ scale values to become 175% with no alert. Check saved values after autosave,
 Undo (150%) and Redo (175%). Repeat from the original at frame 50 as a control.
 Moving the first end into the second range must still be rejected.
 
+#### Rejected property drafts (ZOOM-03)
+
+- [ ] Repeat the two split cases above. On the left half set the first end time
+  to 80%, overlapping the second range. Leave the field. Expect Change not
+  applied in the header and a Zoom warning below the scrollable controls.
+  The file should remain unchanged. Restore the prior time, then confirm a
+  valid scale change saves and can be undone and redone.
+- [ ] With a disposable video containing sound, enter speed 6 and volume 120%.
+  Restore speed to its original value. Volume should still show a warning.
+  Correct volume, then check Appearance opacity above 100%. Deselect the clip
+  to discard the rejected draft. Verify the warning clears.
+
 #### General zoom checks
 
 - [ ] Multi-zoom ranges: add a range at the playhead and verify it uses an available gap without overlapping existing ranges. With Zoom open, the summary, timing and scale controls are visible while Advanced options is collapsed; expand it to reach easing and focus. Confirm the transition start/end handles change the range timing, while later ranges inherit the previous ending scale. Set transition start/end at the playhead, drag both markers and adjust scales; Preview follows drafts and one commit saves one Undo step. Selecting a timeline range opens that range's properties. Invalid/out-of-clip points and overlaps explain the problem without saving.

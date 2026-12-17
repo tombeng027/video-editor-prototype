@@ -26,7 +26,7 @@ import { exportDisabledReason, saveLabel, type SaveStatus } from "../exportStatu
 import { TooltipButton } from "./TooltipButton.js";
 import { Splitter } from "./Splitter.js";
 import { StatusArea } from "./StatusArea.js";
-import { ClipProperties } from "./ClipProperties.js";
+import { ClipProperties, type PropertyDraftStatus } from "./ClipProperties.js";
 import { HelpDialog } from "./HelpDialog.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { AnimationCreator } from "./AnimationCreator.js";
@@ -196,6 +196,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       });
     }
   }, [config]);
+  const [propertyDraft, setPropertyDraft] = useState<PropertyDraftStatus>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(recoveredFromBackup ? "recovered" : "saved");
   const [backupNeedsSave, setBackupNeedsSave] = useState(recoveredFromBackup);
   const [importSaveStatus, setImportSaveStatus] = useState<"saving" | "unknown" | null>(null);
@@ -734,13 +735,16 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const canRedo = commandHistory.current.canRedo;
   const exportReason = exportDisabledReason(project, offline);
   const commandLocked = commandPhase !== "idle";
+  const projectStatus = importSaveStatus ?? saveStatus;
+  const draftLabel = propertyDraft === "invalid" ? "Change not applied" : "Editing properties";
 
   return (
     <div className="editor">
       <header className="topbar">
         <button onClick={onClose} disabled={commandLocked} title={commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>
         <strong>{project.name}</strong>
-        <span className={saveStatus === "error" ? "error" : "muted"} title={folder} role="status">{saveLabel(importSaveStatus ?? saveStatus)}</span>
+        <span className={projectStatus === "error" || (projectStatus === "saved" && propertyDraft === "invalid") ? "error" : "muted"}
+          title={folder} role="status">{projectStatus === "saved" && propertyDraft ? draftLabel : saveLabel(projectStatus)}</span>
         <span className="spacer" />
         <button onClick={undo} disabled={!canUndo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}>Undo</button>
         <button onClick={redo} disabled={!canRedo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}>Redo</button>
@@ -942,7 +946,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onNudge={(d) => setNumeric("propertiesWidth", propertiesWidth - d)}
           />
           {selectedText ? <TextProperties key={JSON.stringify(selectedText)} project={project} track={selectedText.track} clip={selectedText.clip}
-            disabled={commandLocked || !importEnabled || canvasTextEditing} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties config={config} project={project} selectedClipId={selectedClipId}
+            disabled={commandLocked || !importEnabled || canvasTextEditing} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties onDraftStatus={setPropertyDraft} config={config} project={project} selectedClipId={selectedClipId}
             disabledReason={commandLocked ? "Resolve the pending edit before changing clip properties."
               : !importEnabled ? "Clip properties are disabled while this project is closing." : undefined}
             onTransform={transformClip} onAppearancePreview={previewAppearance} onSpeed={speedClip} onVolume={volumeClip} onAnimations={animateClip}
