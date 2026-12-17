@@ -20,7 +20,7 @@ describe("chronological transcript", () => {
     const before = JSON.stringify(project);
     expect(buildTranscript(project)).toEqual([
       { kind: "title", trackId: "t", locked: true, id: "shared", start: 10, end: 30, text: "Title" },
-      { kind: "dialogue", trackId: null, locked: false, ...cue },
+      { kind: "dialogue", trackId: "legacy-dialogue", locked: false, ...cue },
     ]);
     expect(JSON.stringify(project)).toBe(before);
   });
@@ -30,7 +30,7 @@ describe("chronological transcript", () => {
     const project = { textTracks: [track, first], captionCues: [cue, { ...cue, id: "early", start: 0, end: 10 }] };
     const before = JSON.stringify(project);
     const entries = buildTranscript(project);
-    expect(entries.map(item => item.trackId)).toEqual([null, "first", "t", null]);
+    expect(entries.map(item => item.trackId)).toEqual(["legacy-dialogue", "first", "t", "legacy-dialogue"]);
     expect(entries.map(item => item.id)).toEqual(["early", "z", "shared", "shared"]);
     expect(JSON.stringify(project)).toBe(before);
   });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { CaptionCueSchema, captionCuesError, type CaptionCue, type Command, type Project } from "@ve/schema";
+import { CaptionCueSchema, captionCuesError, LEGACY_DIALOGUE_ID, type CaptionCue, type Command, type Project } from "@ve/schema";
 import { formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
@@ -140,7 +140,10 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
       edit(fieldsFor(selected));
       return Promise.resolve(true);
     }
-    pending.current = submit([{ type: "SetCaptionCue", cue: draft.cue }], undefined, true)
+    const command: Command = selected && draft.cue.start === selected.start && draft.cue.end === selected.end
+      ? { type: "SetDialogueText", trackId: LEGACY_DIALOGUE_ID, cueId: selected.id, text: draft.cue.text }
+      : { type: "SetCaptionCue", cue: draft.cue };
+    pending.current = submit([command], undefined, true)
       .finally(() => { pending.current = null; });
     return pending.current;
   };

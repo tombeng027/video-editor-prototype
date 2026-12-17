@@ -62,15 +62,22 @@ export const StoredProjectSchema = ProjectSchema.omit({ captionCues: true }).ext
 });
 export type StoredProject = z.infer<typeof StoredProjectSchema>;
 
+export const LEGACY_DIALOGUE_ID = "legacy-dialogue";
+
 function defaultRow(cues: Project["captionCues"]) {
-  return { id: "legacy-dialogue", name: "Dialogue", order: 0, locked: false, burn: true, srt: true, cues };
+  return { id: LEGACY_DIALOGUE_ID, name: "Dialogue", order: 0, locked: false, burn: true, srt: true, cues };
+}
+
+export function dialogueRows(project: Pick<Project, "captionCues"> | Pick<StoredProject, "dialogueTracks">): StoredProject["dialogueTracks"] {
+  if ("dialogueTracks" in project) return project.dialogueTracks;
+  return project.captionCues.length ? [defaultRow(project.captionCues)] : [];
 }
 
 export function toStoredProject(project: Project): StoredProject {
   const { captionCues, ...rest } = project;
   return StoredProjectSchema.parse({
     ...rest, schemaVersion: STORAGE_VERSION, speakers: [],
-    dialogueTracks: captionCues.length ? [defaultRow(captionCues)] : [],
+    dialogueTracks: dialogueRows({ captionCues }),
   });
 }
 

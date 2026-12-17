@@ -136,6 +136,21 @@ describe("caption persistence and compatibility", () => {
       expect(rejected.statusCode).toBe(422);
       expect(rejected.json()).toMatchObject({ error: { code: "INVALID_CAPTION" }, outcome: "not-applied" });
       expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
+      const wording = { type: "SetDialogueText", trackId: "legacy-dialogue", cueId: cue.id, text: "Edited words" };
+      const send = (commands: unknown[]) => app.inject({ method: "POST", url: "/project/commands", headers, payload: { commands } });
+      expect((await send([{ ...wording, start: 2 }])).statusCode).toBe(400);
+      const stale = await send([wording, { ...wording, trackId: "missing" }]);
+      expect(stale.statusCode).toBe(422);
+      expect(stale.json()).toMatchObject({ error: { code: "NOT_FOUND" }, outcome: "not-applied" });
+      expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
+      const changed = await send([wording]);
+      expect(changed.statusCode).toBe(200);
+      expect(changed.json().inverse).toEqual([{ ...wording, text: cue.text }]);
+      expect((await readProject(tmp)).project.captionCues).toEqual([{ ...cue, text: wording.text }]);
+      const restored = await send(changed.json().inverse);
+      expect(restored.statusCode).toBe(200);
+      expect(restored.json().inverse).toEqual([wording]);
+      expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
       const editedCue = { ...cue, start: 10, end: 40, text: "Edited" };
       const edited = await app.inject({ method: "POST", url: "/project/commands", headers,
         payload: { commands: [{ type: "SetCaptionCue", cue: editedCue }] } });

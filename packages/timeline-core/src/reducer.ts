@@ -8,7 +8,8 @@ import type {
   Track,
 } from "@ve/schema";
 import { assetDurationInProjectFrames } from "./time.js";
-import { isTextCommand } from "@ve/schema";
+import { dialogueRows, isTextCommand } from "@ve/schema";
+import { applyDialogueText } from "./dialogue.js";
 import { applyTextCommand, textTracksError } from "./text.js";
 import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, RegionalAnimationSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
 
@@ -161,6 +162,12 @@ function replaceTrack(project: Project, track: Track): Project {
 export function applyCommand(project: Project, command: Command): CommandResult {
   if (isTextCommand(command)) return applyTextCommand(project, command, allIds(project));
   switch (command.type) {
+    case "SetDialogueText": {
+      const result = applyDialogueText(dialogueRows(project), command);
+      if (!result.ok) return result;
+      // The live v8 project contains exactly one lane when the cue exists.
+      return { ok: true, project: { ...project, captionCues: result.rows[0]!.cues }, inverse: result.inverse };
+    }
     case "AddCaptionCue": {
       if (!CaptionCueSchema.safeParse(command.cue).success) return fail("INVALID_CAPTION", "Caption text or timing is invalid.");
       if (allIds(project).has(command.cue.id)) return fail("DUPLICATE_ID", "That caption cue ID is already in use.");

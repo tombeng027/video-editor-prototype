@@ -126,8 +126,31 @@ and releases capture when held. Capture loss on another pointer leaves the
 trim active. No new global gesture manager. Both earlier failures passed
 in a 37-test focused run, with client type checking and targeted lint.
 [Desktop verification](13-run-and-manual-testing.md#cancel-a-media-trim)
-remains pending. Next apply the selection and draft rules to the Dialogue
-integration plan before adding another selection owner.
+remains pending.
+
+### Step 4 Dialogue integration
+
+First slice on `feat/dialogue-integration` from `39600ff`. The following
+boundaries keep a single owner for each part of a dialogue edit.
+
+| Responsibility | Live behavior and next integration boundary |
+| --- | --- |
+| Identity | [dialogueRows](../packages/schema/src/dialogueStorage.ts) maps the v8 lane to the same stable ID used on disk. The transcript reads v8 or v9 and carries kind, track ID, entry ID and lock. Never route by name, array position or timestamp. |
+| Selection and Properties | CaptionWorkspace owns cue selection and fields. Editor coordinates the pending draft with clip selection. A future Transcript or Properties control must request the same selection and finish operation. Keep an invalid or failed draft attached to its cue. Preserve the independent media selection. |
+| Validation and mutation | The [strict command](../packages/schema/src/commands.ts) accepts only the target IDs and wording. The [row reducer](../packages/timeline-core/src/dialogue.ts) checks membership, locking and text. Combined timing edits keep the existing caption path. |
+| History and save | Existing command batches, ProjectSession, confirmed inverses and CommandHistory handle wording edits. A stale row rejects the batch. Do not create a transcript history stack. |
+
+75 focused checks passed across seven files plus schema, timeline-core,
+engine and client type checks and targeted lint. The engine API and on-disk
+checks cover the single live lane. A separate [multi-row fixture](../apps/engine/src/dialogueStorage.test.ts)
+checks the same row operation, inverse, redo and JSON reload with speaker,
+style, locks, overlapping and SRT-only timing. It bypasses ProjectSession
+and the live response schema. No desktop acceptance or export change.
+
+**Still open.** The API returns v8 snapshots. Keep the v9 refusal guard.
+Next test complete rows through open, command responses, recovery receipts
+and save/reopen. Require safe handling of legacy whole-cue mutations before
+enabling advanced files. Keep Transcript controls and export changes deferred.
 
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock

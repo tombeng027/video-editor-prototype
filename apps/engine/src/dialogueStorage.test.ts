@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createEmptyProject } from "@ve/timeline-core";
-import { StoredProjectSchema, toStoredProject } from "@ve/schema";
+import { applyDialogueText, buildTranscript, createEmptyProject } from "@ve/timeline-core";
+import { CommandsRequestSchema, StoredProjectSchema, toStoredProject } from "@ve/schema";
 import { BACKUP_FILE, PROJECT_FILE, readProject, writeProject } from "./projectStore.js";
 
 // The editor can only adopt the lossless single-lane subset for now.
@@ -29,6 +29,46 @@ async function inFolder(run: (folder: string) => Promise<void>) {
 }
 
 describe("pre-upgrade project compatibility", () => {
+  it("preserves complete multi-row data through a wording edit, inverse, redo and JSON reload", async () => inFolder(async folder => {
+    const original = StoredProjectSchema.parse({ ...proposed, dialogueTracks: [
+      { id: "other", name: "Dialogue", order: 1, locked: true, burn: false, srt: true,
+        cues: [{ ...cue, id: "locked" }] },
+      { ...proposed.dialogueTracks[0], style: { bold: true }, cues: [
+        { ...proposed.dialogueTracks[0]!.cues[0], style: { color: "#aaccee" } },
+        proposed.dialogueTracks[0]!.cues[1],
+      ] },
+    ] });
+    const entries = buildTranscript(original);
+    expect(entries.map(item => [item.trackId, item.id, item.locked])).toEqual([
+      ["d1", "a", false], ["other", "locked", true], ["d1", "b", false],
+    ]);
+    const edit = { type: "SetDialogueText", trackId: entries[0]!.trackId, cueId: entries[0]!.id, text: "Jo: Updated" } as const;
+    const rows = original.dialogueTracks;
+    expect(applyDialogueText(rows, { ...edit, trackId: "other", cueId: "locked" }))
+      .toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
+    expect(applyDialogueText(rows, { ...edit, cueId: "locked" }))
+      .toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(applyDialogueText(rows, { ...edit, text: " " }))
+      .toMatchObject({ ok: false, error: { code: "INVALID_CAPTION" } });
+    const expected = structuredClone(original);
+    expected.dialogueTracks[1]!.cues[0]!.text = edit.text;
+    const result = applyDialogueText(rows, edit);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.rows[0]).toBe(rows[0]);
+    expect(result.rows[1]!.cues[1]).toBe(rows[1]!.cues[1]);
+    const file = path.join(folder, "fixture.json");
+    await writeFile(file, JSON.stringify({ ...original, dialogueTracks: result.rows }));
+    const restored = StoredProjectSchema.parse(JSON.parse(await readFile(file, "utf8")));
+    expect(restored).toEqual(expected);
+    const undoCommand = CommandsRequestSchema.parse({ commands: result.inverse }).commands[0]!;
+    if (undoCommand.type !== "SetDialogueText") throw new Error("Wrong inverse");
+    const undone = applyDialogueText(restored.dialogueTracks, undoCommand);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(undone.rows).toEqual(rows);
+    expect(applyDialogueText(undone.rows, undone.inverse[0]!)).toEqual(result);
+    expect(rows[1]!.cues[0]!.text).toBe(cue.text);
+  }));
+
   it.each([1, 2, 3, 4, 5, 6, 7, 8])("opens v%s without rewriting the source", version => inFolder(async folder => {
     const original = JSON.stringify({
       ...common, schemaVersion: version,

@@ -232,7 +232,7 @@ describe("caption workspace", () => {
     expect(screen.getByRole("button", { name: "Split caption" })).toHaveProperty("disabled", true);
     fireEvent.blur(screen.getByLabelText("Caption text"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Select caption: Reworded" })).toBeDefined());
-    expect(sent.mock.calls[0]![0]).toEqual([{ type: "SetCaptionCue", cue: { ...first, text: "Reworded" } }]);
+    expect(sent.mock.calls[0]![0]).toEqual([{ type: "SetDialogueText", trackId: "legacy-dialogue", cueId: first.id, text: "Reworded" }]);
   });
 
   it.each(["list", "block"])("commits a corrected range and multiline text once before switching via %s", async source => {

@@ -13,8 +13,10 @@ is complete on `test/clipboard-contract` with 19 focused tests passing.
 are implemented on `refactor/paste-destination`. [Step 3](25-system-ownership.md#step-3-results)
 verified draft handoff and corrected media trim cancellation on Escape and
 lost capture on `test/edit-lifecycle`. 37 focused checks passed. Desktop
-acceptance is pending. Next review the Dialogue selection and API handoff
-before resuming integration from the storage checkpoint.
+acceptance is pending. [Dialogue integration](25-system-ownership.md#step-4-dialogue-integration)
+has resumed on `feat/dialogue-integration`. Wording-only edits use the shared
+row command. Next carry complete rows through live responses and reconciliation
+before enabling advanced projects. No change to playback or output.
 Preserve existing runtime behavior and previously deferred work.
 
 ## Paused - M3 product polish - 2026-12-17
@@ -51,7 +53,7 @@ The [timing prototype](15-captions-concept.md#disposable-timing-experiment)
 and [edit policy](15-captions-concept.md#timing-edits-and-history) are complete
 on disposable data. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
 is active on save with lightweight migration and rolling backups. The live
-editor/API remain v8. When resumed, integrate dialogue rows without losing metadata
+editor/API remain v8. Continue integrating dialogue rows without losing metadata
 or changing legacy output. Export changes remain gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains

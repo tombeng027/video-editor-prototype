@@ -382,7 +382,7 @@ restoration support and broader compatibility checks. These are deferred.
 3. Desktop and storage baseline complete. The read-only
    [transcript projection](../packages/timeline-core/src/transcript.ts) combines
    confirmed Text clips and captions without changing either collection.
-   Ties follow Text row order, then the legacy caption lane and stable IDs
+   Ties follow Text row order, then Dialogue row order and stable IDs
    within each row. Hidden and locked titles remain searchable by callers.
    No transcript panel is wired yet. The projection accepts simultaneous
    entries independently of the current SRT parser's restrictions.
@@ -466,8 +466,14 @@ extends through trailing cues over black/silence; SRT can be exported separately
 
 ### Commands (all undoable, same command layer)
 
-Implemented: `AddCaptionCue`, `SetCaptionCue` (atomic text and/or timing changes),
-and `RemoveCaptionCue`, with exact inverses and normal engine autosave. One
+Wording-only edits submit `SetDialogueText` with trackId, cueId and text.
+The [row edit](../packages/timeline-core/src/dialogue.ts) changes only the
+target cue's words. Its inverse uses the same IDs and previous words.
+The legacy editor addresses the default `legacy-dialogue` row. See the
+[integration limits](25-system-ownership.md#step-4-dialogue-integration).
+
+`AddCaptionCue`, `SetCaptionCue` (including combined text and timing edits)
+and `RemoveCaptionCue` retain exact inverses and normal engine autosave. One
 atomic batch can add several cues; a failed batch saves nothing. These commands
 are exposed through the caption workspace. Split batches shorten the
 first cue and add the second, retaining the text on both halves. Merge batches

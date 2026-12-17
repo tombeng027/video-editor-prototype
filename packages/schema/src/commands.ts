@@ -14,6 +14,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("SetTextClip"), trackId: z.string(), clip: TextClipSchema, index: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("RemoveTextClip"), clipId: z.string() }),
   z.object({ type: z.literal("AddCaptionCue"), cue: CaptionCueSchema, index: z.number().int().nonnegative().optional() }),
+  z.strictObject({ type: z.literal("SetDialogueText"), trackId: z.string().min(1),
+    cueId: z.string().min(1), text: CaptionCueSchema.shape.text }),
   z.object({ type: z.literal("SetCaptionCue"), cue: CaptionCueSchema }),
   z.object({ type: z.literal("RemoveCaptionCue"), cueId: z.string().min(1) }),
   z.object({ type: z.literal("SetProjectFps"), fps: RationalSchema }),

@@ -1,6 +1,6 @@
-import type { Project } from "@ve/schema";
+import { dialogueRows, type Project, type StoredProject } from "@ve/schema";
 
-/** The legacy caption lane has no stored track ID or lock. */
+/** Use kind, trackId and id together for navigation. */
 export type TranscriptEntry = Readonly<{
   id: string;
   start: number;
@@ -8,12 +8,17 @@ export type TranscriptEntry = Readonly<{
   text: string;
 } & (
   | { kind: "title"; trackId: string; locked: boolean }
-  | { kind: "dialogue"; trackId: null; locked: false }
+  | { kind: "dialogue"; trackId: string; locked: boolean }
 )>;
 
 /** Project confirmed entries only. Filter or style the result in the caller. */
-export function buildTranscript(project: Pick<Project, "textTracks" | "captionCues">): readonly TranscriptEntry[] {
-  const order = new Map(project.textTracks.map(track => [track.id, track.order]));
+export function buildTranscript(project: Pick<Project, "textTracks" | "captionCues"> |
+  Pick<StoredProject, "textTracks" | "dialogueTracks">): readonly TranscriptEntry[] {
+  const rows = dialogueRows(project);
+  const order = {
+    title: new Map(project.textTracks.map(track => [track.id, track.order])),
+    dialogue: new Map(rows.map(track => [track.id, track.order])),
+  };
   const entries: TranscriptEntry[] = [];
   for (const track of project.textTracks) {
     for (const clip of track.clips) {
@@ -23,18 +28,19 @@ export function buildTranscript(project: Pick<Project, "textTracks" | "captionCu
       });
     }
   }
-  for (const cue of project.captionCues) {
-    entries.push({
-      kind: "dialogue", trackId: null, locked: false, id: cue.id,
-      start: cue.start, end: cue.end, text: cue.text,
-    });
+  for (const track of rows) {
+    for (const cue of track.cues) {
+      entries.push({
+        kind: "dialogue", trackId: track.id, locked: track.locked, id: cue.id,
+        start: cue.start, end: cue.end, text: cue.text,
+      });
+    }
   }
-  // At equal starts follow Text row order, then the single caption lane.
+  // At equal starts follow title row order, then dialogue row order.
   const rowOrder = (a: TranscriptEntry, b: TranscriptEntry) => {
+    if (a.kind !== b.kind) return a.kind === "title" ? -1 : 1;
     if (a.trackId === b.trackId) return 0;
-    if (a.trackId === null) return 1;
-    if (b.trackId === null) return -1;
-    return order.get(a.trackId)! - order.get(b.trackId)!;
+    return order[a.kind].get(a.trackId)! - order[b.kind].get(b.trackId)!;
   };
   return entries.sort((a, b) => a.start - b.start || rowOrder(a, b)
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
