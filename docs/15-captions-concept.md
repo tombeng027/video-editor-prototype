@@ -7,7 +7,8 @@
 Organize manually typed and imported content in one Text workspace. The
 source of the words should not determine which editing tools are available.
 This is the agreed direction. The current editor still has separate Text
-tracks and one subtitle lane. No storage model or migration has been chosen.
+tracks and one subtitle lane. The [storage proposal](#schema-9-storage-proposal)
+awaits approval. The editor continues to read and write schema 8.
 
 ### Target workflow
 
@@ -260,6 +261,84 @@ Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
 fractional FPS. Check stable post-import timestamps after grouping, style changes,
 save/reopen and Undo/Redo. Test invalid intervals separately. The current
 parser, validator, preview mapper and exporter still enforce one lane.
+
+#### Schema 9 storage proposal
+
+Review only. Keep all schema 8 project fields except `captionCues`. Set
+`schemaVersion` to 9. Replace the single lane with required `dialogueTracks`
+and `speakers` arrays. Both default to empty on creation. Do not save a derived
+transcript, display lanes or a second copy of cue text. Keep existing title
+clips intact. The following fragment shows only the changed project fields
+at 30000/1001 fps.
+
+```json
+{
+  "schemaVersion": 9,
+  "speakers": [{ "id": "jo", "name": "Jo" }],
+  "dialogueTracks": [{
+    "id": "d1", "name": "Dialogue", "order": 0,
+    "locked": false, "burn": true, "srt": true,
+    "cues": [
+      { "id": "a", "start": 0, "end": 30, "endOffset": 30000,
+        "speakerId": "jo", "text": "Jo: Hello" },
+      { "id": "b", "start": 30, "end": 30, "endOffset": 30000,
+        "text": "Hi" }
+    ]
+  }]
+}
+```
+
+The first cue ends at 1,002 ms. The second spans 1,001–1,002 ms in SRT
+and has no positive video span. Show its video limitation in the editor.
+
+| Record | Proposed validation and defaults |
+| --- | --- |
+| Speaker | Unique nonempty string ID and trimmed name of 1–80 characters. No inferred identity. Deletion must clear or reassign references atomically. |
+| Dialogue row | Unique nonempty string ID, existing track-name rules, unique nonnegative safe integer order within dialogue, three required booleans and a cue array. New rows default to unlocked, burn eligible and SRT enabled. Burn still requires export opt-in. |
+| Cue | Nonempty string ID unique across dialogue rows, safe nonnegative integer start/end frames, legacy caption text constraints, optional valid speakerId and optional signed integer offsets. Permit concurrent intervals. Preserve source array order and derive chronological order for display. |
+| Styling | Optional row and cue `style` objects use partial TextStyle fields with the existing bounds. Omitted fields inherit. Treat each effect as one field, with null disabling an inherited effect. Absent dialogue styling uses the legacy caption renderer. |
+| Titles | Existing visible and locked semantics remain. Optional `srt` defaults to false. Optional row `style` uses the same bounds. Keep all existing clip style fields explicit. Defer title inheritance writes until explicit overrides can be distinguished from defaults. |
+
+Use strict validation for new records. Reject mixed representations before
+schema parsing can discard fields. Scope title and dialogue identities by
+kind. Never reinterpret a legacy clip ID as a dialogue cue ID. Unknown
+versions must fail before fallback or save.
+
+**Offset encoding.** For each exceptional endpoint store a signed safe JSON
+integer in units of 1/fps.num ms. Omit zero. With positive safe FPS components
+let D = 1000 × fps.den and T = frame × D + offset. Require −D/2 ≤ offset < D/2
+to match nearest-frame ties rounded up. Use exact integer arithmetic for
+intermediate values. Reject negative T, reversed timing, unsafe conversions
+or a nonpositive SRT interval after rounding T/fps.num to milliseconds.
+An equal-frame interval requires positive effective duration. Never feed it
+to a video-only path. Capabilities for editing or exporting unsupported
+values must fail explicitly. Reuse the [edit policy](#timing-edits-and-history).
+
+#### Upgrade safeguards
+
+1. Freeze the schema 8 reader and its existing v1–7 migration chain. Validate
+   the result before mapping a nonempty caption lane to `legacy-dialogue`,
+   name Dialogue, order 0, default flags and unchanged cues. Empty lanes
+   create no rows. Preserve the actual source version for the warning.
+2. Before the first upgraded write, including autosave, show the source
+   version, destination version and restore location. Allow cancellation.
+   Recheck that the validated source has not changed. If recovery used
+   the backup, protect those bytes instead of the corrupt main.
+3. Exclusively create and verify a byte-identical
+   `project.before-v9.<sha256>.json` beside the main file. Reuse an existing
+   copy only after byte verification. On mismatch, insufficient space or
+   failed verification stop before replacing either existing file. Keep
+   this copy outside backup rotation. It covers project metadata only.
+4. Validate the upgraded candidate, then use the existing serialized save
+   path. Keep the original on failure. To restore, close the editor, preserve
+   the upgraded files separately and restore the protected JSON as
+   `project.json` in a copy of the original project folder with its media.
+5. [Baseline fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
+   schema 8 reader behavior for v1–8, future-version refusal despite a valid
+   backup and loss of the original from rotation after two saves. When v9
+   is implemented, move the future-version rejection case to v10 and test
+   actual v9 round trips, mixed data rejection, failed upgrades, cancellation,
+   backup recovery, two saves and restoration. Preserve the v8 baseline.
 
 #### Save, recovery and compatibility
 

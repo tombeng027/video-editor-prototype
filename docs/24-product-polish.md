@@ -19,8 +19,10 @@ and targeted lint. The [timing experiment](15-captions-concept.md#disposable-tim
 on `test/srt-timing-exceptions` passed 26 focused SRT tests, core type checking
 and targeted lint. The [edit policy](15-captions-concept.md#timing-edits-and-history)
 on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
-and targeted lint. Next review serialized storage and compatibility fixtures
-before format changes. Existing Import rejects overlapping cues
+and targeted lint. The [storage proposal](15-captions-concept.md#schema-9-storage-proposal)
+on `docs/dialogue-storage-contract` awaits approval. Current reader and backup
+checks passed 23 focused tests, engine type checking and targeted lint.
+No v9 reader or writer exists. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

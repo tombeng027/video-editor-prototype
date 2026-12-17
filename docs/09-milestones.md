@@ -36,8 +36,9 @@ includes optional grouping and preserving simultaneous dialogue. The read-only
 schema 8 transcript is complete internally. Migration reporting is fixed.
 The [timing prototype](15-captions-concept.md#disposable-timing-experiment)
 and [edit policy](15-captions-concept.md#timing-edits-and-history) are complete
-on disposable data. Next review storage and compatibility fixtures before
-format changes. Migration and output changes remain gated. AI transcription
+on disposable data. The [schema 9 proposal](15-captions-concept.md#schema-9-storage-proposal)
+and schema 8 compatibility fixtures are ready for review. The format remains
+at v8 pending approval. Migration and output changes remain gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
