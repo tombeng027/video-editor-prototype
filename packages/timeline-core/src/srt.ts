@@ -39,14 +39,20 @@ export function parseSrt(text: string, fps: Rational, newId: () => string): Pars
   return { ok: true, cues: cues.sort((a, b) => a.start - b.start) };
 }
 
+function time(ms: bigint) {
+  const pad = (value: bigint, length = 2) => String(value).padStart(length, "0");
+  return `${pad(ms / 3600000n)}:${pad(ms / 60000n % 60n)}:${pad(ms / 1000n % 60n)},${pad(ms % 1000n, 3)}`;
+}
+
+/** Display a validated Dialogue endpoint, including its signed sub-frame residual. */
+export function formatDialogueTimestamp(frame: number, fps: Rational, offset = 0): string {
+  return time(rounded(BigInt(frame) * BigInt(fps.den) * 1000n + BigInt(offset), BigInt(fps.num)));
+}
+
 export function serializeSrt(cues: CaptionCue[], fps: Rational): string {
   const problem = captionCuesError(cues);
   if (problem) throw new Error(problem);
   const milliseconds = (frame: number) => rounded(BigInt(frame) * BigInt(fps.den) * 1000n, BigInt(fps.num));
-  const time = (ms: bigint) => {
-    const pad = (value: bigint, length = 2) => String(value).padStart(length, "0");
-    return `${pad(ms / 3600000n)}:${pad(ms / 60000n % 60n)}:${pad(ms / 1000n % 60n)},${pad(ms % 1000n, 3)}`;
-  };
   return [...cues].sort((a, b) => a.start - b.start).map((cue, index) => {
     const start = milliseconds(cue.start), end = milliseconds(cue.end);
     if (start >= end) throw new Error("A caption is shorter than SRT's millisecond precision. Lengthen it before exporting.");

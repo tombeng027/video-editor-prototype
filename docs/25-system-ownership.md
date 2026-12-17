@@ -168,6 +168,16 @@ matched the fixture except for the rename and update time. The rolling backup
 matched the original except for update time. Switching to a simple project
 cleared the warning and restored the expandable caption lane. The harness
 supplied folder choices. Native picker and visual layout remain unverified.
+### Dialogue labels
+
+On `feat/dialogue-labels`, buildTranscript resolves assigned names from the
+project and carries signed timing offsets. CaptionWorkspace displays the same
+label in the list and editor. The SRT timestamp formatter supplies millisecond
+precision for display. The marker stays outside the cue text and commands.
+The desktop fixture at 1424 × 835 retained 46 px rows without horizontal
+overflow for the short example names. Longer names and visual acceptance
+remain open.
+
 ### Dialogue wording controls
 
 On `feat/dialogue-wording` from `f87474b`, CaptionWorkspace uses the Dialogue

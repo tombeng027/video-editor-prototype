@@ -92,7 +92,7 @@ It says nothing about who spoke.
 
 **Compatibility.** The [strict v9 schema](../packages/schema/src/dialogueStorage.ts)
 stores an optional speaker ID without confirmation or evidence. Treat existing
-IDs as unassessed and unconfirmed. Phase A can derive the marker while showing
+IDs as unassessed and unconfirmed. Phase A derives the marker while showing
 speaker names and read-only timing. Defer confirmation controls and persistent
 fields until a separately reviewed schema change covers older readers, Undo,
 reopening and backup recovery. Never encode review state in names or IDs.

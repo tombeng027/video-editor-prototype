@@ -8,13 +8,14 @@ export type TranscriptEntry = Readonly<{
   text: string;
 } & (
   | { kind: "title"; trackId: string; locked: boolean }
-  | { kind: "dialogue"; trackId: string; locked: boolean }
+  | { kind: "dialogue"; trackId: string; locked: boolean; speakerName?: string; startOffset?: number; endOffset?: number }
 )>;
 
 /** Project confirmed entries only. Filter or style the result in the caller. */
 export function buildTranscript(project: Pick<SingleLaneProject, "textTracks" | "captionCues"> |
-  Pick<StoredProject, "textTracks" | "dialogueTracks">): readonly TranscriptEntry[] {
+  Pick<StoredProject, "textTracks" | "dialogueTracks" | "speakers">): readonly TranscriptEntry[] {
   const rows = dialogueRows(project);
+  const speakers = new Map("speakers" in project ? project.speakers.map(s => [s.id, s.name] as const) : []);
   const order = {
     title: new Map(project.textTracks.map(track => [track.id, track.order])),
     dialogue: new Map(rows.map(track => [track.id, track.order])),
@@ -30,9 +31,13 @@ export function buildTranscript(project: Pick<SingleLaneProject, "textTracks" | 
   }
   for (const track of rows) {
     for (const cue of track.cues) {
+      const speakerName = cue.speakerId && speakers.get(cue.speakerId);
       entries.push({
         kind: "dialogue", trackId: track.id, locked: track.locked, id: cue.id,
         start: cue.start, end: cue.end, text: cue.text,
+        ...(speakerName && { speakerName }),
+        ...(cue.startOffset !== undefined && { startOffset: cue.startOffset }),
+        ...(cue.endOffset !== undefined && { endOffset: cue.endOffset }),
       });
     }
   }

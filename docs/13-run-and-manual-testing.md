@@ -1552,6 +1552,10 @@ Include: build hash, launch option (A or B), steps, expected and actual result, 
 ### Dialogue session check
 
 Open a disposable copy of a v9 project with two overlapping Dialogue rows.
+Include two cues on one row with identical words and start time, different
+assigned speakers and different ends. Check both list and selection show
+the correct name, a separate `?` and both timestamps. An unassigned cue
+should have no badge. Verify literal question marks survive a wording edit.
 Check the preview warning, absent single-lane controls and disabled Export.
 Expand Dialogue, edit an unlocked line and switch to a locked one. Confirm
 the first wording saves and the locked text is read only. Undo, redo and

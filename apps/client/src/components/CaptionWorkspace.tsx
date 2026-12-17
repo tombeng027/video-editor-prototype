@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { CaptionCueSchema, captionCuesError, LEGACY_DIALOGUE_ID, type CaptionCue, type Command, type Project } from "@ve/schema";
-import { buildTranscript, formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
+import { buildTranscript, formatDialogueTimestamp, formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
 import { useClockTick } from "../useClock.js";
@@ -22,7 +22,7 @@ type Props = {
   disabled?: boolean;
   onExpand?: () => void;
 };
-type Item = CaptionCue & { trackId?: string; locked?: boolean };
+type Item = CaptionCue & { trackId?: string; locked?: boolean; speakerName?: string; interval?: string };
 const keyFor = (cue: Item) => cue.trackId === undefined ? cue.id : JSON.stringify([cue.trackId, cue.id]);
 type Fields = { start: string; end: string; text: string };
 type Drag = { cue: CaptionCue; kind: "move" | "start" | "end"; x: number; pointerId: number; project: Project };
@@ -55,16 +55,24 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
   const [dragCue, setDragCue] = useState<CaptionCue | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const native = "dialogueTracks" in project;
+  const fps = project.settings.fps;
   const rows = useMemo(() => new Map(native ? project.dialogueTracks.map(row => [row.id, row] as const) : []), [project, native]);
   const cues = useMemo<Item[]>(() => native
-    ? buildTranscript(project).filter(entry => entry.kind === "dialogue")
-    : [...project.captionCues].sort((a, b) => a.start - b.start), [project, native]);
+    ? buildTranscript(project).filter(entry => entry.kind === "dialogue").map(entry => ({
+      ...entry,
+      interval: formatDialogueTimestamp(entry.start, fps, entry.startOffset) + " → " +
+        formatDialogueTimestamp(entry.end, fps, entry.endOffset),
+    }))
+    : [...project.captionCues].sort((a, b) => a.start - b.start), [project, native, fps]);
   const selected = cues.find(cue => keyFor(cue) === selectedId);
-  const rowLabel = (cue: Item) => {
+  const dialogueLabel = (cue: Item) => {
     const row = cue.trackId && rows.get(cue.trackId);
-    return row ? "Row " + (row.order + 1) + " - " + row.name + (row.locked ? " (locked)" : "") : "";
+    return <span className="dialogue-label">
+      {cue.speakerName && <strong>{cue.speakerName} <span role="img" aria-label="Speaker unconfirmed" title="Speaker unconfirmed">?</span></strong>}
+      {row && <span className="muted">Row {row.order + 1} · {row.name}{row.locked ? " (locked)" : ""}</span>}
+      <span className="muted">{cue.interval}</span>
+    </span>;
   };
-  const fps = project.settings.fps;
   const locked = disabled || busy || reading;
   const dirty = Boolean(newId || selected && (fields.start !== String(selected.start) ||
     fields.end !== String(selected.end) || fields.text !== selected.text));
@@ -302,7 +310,7 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
         else afterEdit(() => setExpanded(false));
       }}>{expanded ? "Collapse" : "Expand"} {native ? "Dialogue" : "captions"}</button>
       <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>
-      {native && <span role="status">Preview omits Dialogue and may omit styling. Timing and export are unavailable.</span>}
+      {native && <span role="status">Preview omits Dialogue and may omit styling. Timing edits and export are unavailable.</span>}
       {!native && expanded && <button disabled={locked || blocked} onClick={() => afterEdit(newCue)}>New caption at playhead</button>}
       {!native && expanded && <>
         <button disabled={locked || dirty} onClick={() => fileInput.current?.click()}>Import SRT</button>
@@ -372,13 +380,16 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
       <div className="caption-list" aria-label={native ? "Dialogue cues" : "Caption text list"}>
         {cues.length === 0 && <p className="muted">{native ? "No Dialogue cues." : "Move the playhead, then add a caption."}</p>}
         {cues.map((cue) => <button key={keyFor(cue)} disabled={selectionDisabled(cue)} aria-pressed={selectedId === keyFor(cue)} onClick={() => choose(cue)}>
-          <span className="muted">{native ? rowLabel(cue) + " - " + formatTimecode(cue.start, fps) : formatTimecode(cue.start, fps) + " - " + formatTimecode(cue.end, fps)}</span>
+          {native ? dialogueLabel(cue) : <span className="muted">{formatTimecode(cue.start, fps)} - {formatTimecode(cue.end, fps)}</span>}
           <span>{cue.text}</span>
         </button>)}
       </div>
       <form className="caption-editor" aria-label={native ? "Dialogue editor" : "Caption editor"} noValidate onSubmit={(event) => { event.preventDefault(); if (!locked) apply(); }}>
         {selected || newId ? <>
-          {native && selected ? <div className="muted">{rowLabel(selected)}. {selected.locked ? "Read only." : "Switch cues or leave Dialogue to save."}</div> : <div className="caption-timing">
+          {native && selected ? <>
+            {dialogueLabel(selected)}
+            <div className="muted">{selected.locked ? "Read only." : "Switch cues or leave Dialogue to save."}</div>
+          </> : <div className="caption-timing">
             <label>Start frame<input type="number" step="1" min="0" aria-label="Caption start frame" disabled={locked}
               value={fields.start} onChange={(event) => edit({ ...fields, start: event.target.value })} /></label>
             <label>End frame (exclusive)<input type="number" step="1" min="1" aria-label="Caption end frame" disabled={locked}
