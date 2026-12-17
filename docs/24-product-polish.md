@@ -6,7 +6,36 @@
 
 **2026-12-17 · Text and captions · UI-02 implemented on fix/text-properties-focus based on c3d1fb7.**
 Owner approved the scoped change. Desktop checks passed. Owner acceptance
-pending. Continue reviewing Text and captions before media management.
+pending. Draft review at eb69d1e found two separate risks. Seek approval for
+CAP-01 first. Keep TEXT-01 separate and review before media management.
+
+### Draft safety in Text and captions
+
+Isolated Electron with disposable projects, 2026-12-17. Both findings concern
+unapplied edits. No loss of previously saved content was observed.
+
+- **CAP-01 — caption draft replacement. High impact, small scope.** Change a
+  saved caption from "Saved" to "Edited" and its end from 60 to 44. Clicking
+  its list entry reset both fields to Saved/60 and disabled Apply. Clicking
+  the timeline block also discarded edited wording. Pressing New caption at
+  playhead twice with text entered between presses cleared the new text.
+  CaptionWorkspace already restricts dragging and SRT actions while dirty.
+  Proposed check: reselecting the same cue preserves fields and still seeks.
+  Switching cues or starting another draft while dirty keeps the draft and
+  explains how to apply or cancel. Cover list and timeline, keyboard and
+  pointer, invalid timing, and normal navigation after apply or cancellation.
+  Avoid implicit saves, prompts on clean selection or changes to cue timing.
+- **TEXT-01 — Text Properties draft loss. High impact, broader scope.**
+  Type in Text Properties. Preview reflects the edit while the header reads
+  Autosaved. Select another existing Text clip with Enter and return using
+  Enter. The original ID was selected but the draft was gone. Adding a new
+  Text clip on another track also replaced the draft. Adding just the track
+  preserved it. Review selection and remount paths separately. Distinguish
+  unsaved text from project save status, preserve recovery/error priority
+  and require an explicit choice before dropping edits. Keep Apply as one
+  undoable edit. Do not change canvas editing or persist drafts by default.
+
+### UI-02 — keyboard focus
 
 Baseline at 307e617 on fix/export-scale-timing.
 In isolated Electron, add a Text clip, focus the first formatting button,

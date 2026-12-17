@@ -18,7 +18,9 @@ occasional early paused frames. ZOOM-04 is fixed locally on
 Automated desktop export acceptance passed at 28e1c54. Owner accepted ZOOM-04
 on December 17. Precise paused-frame work remains deferred. UI-02 is implemented
 on `fix/text-properties-focus` based on c3d1fb7. Isolated desktop checks passed.
-Owner acceptance remains open. Continue the Text and captions review.
+Owner acceptance remains open. The [draft review](24-product-polish.md#draft-safety-in-text-and-captions)
+confirmed unapplied edits can disappear in captions and Text Properties.
+Proposed next scope is CAP-01, followed separately by TEXT-01. Both await approval.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 
