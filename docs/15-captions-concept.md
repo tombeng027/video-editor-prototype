@@ -68,6 +68,41 @@ people's names. Let users rename, merge and correct groups before insertion.
 Use the same review, mapping, conflict and Undo path as file import. Audio
 analysis, transcription, model downloads and dependencies are deferred.
 
+### Speaker uncertainty
+
+Design decision, 2026-12-18. Apply the [verification policy](25-system-ownership.md#confidence-and-verification)
+to each cue's speaker assignment. A saved edit confirms that the write succeeded.
+It says nothing about who spoke.
+
+- Keep source, evidence strength and user confirmation separate. An imported
+  label suggests a name. A recurring voice suggests a group. Neither verifies
+  identity. Confirming one cue leaves other assignments unchanged.
+- Use unassessed when evidence has never been evaluated, insufficient when it
+  supports no candidate, and low, moderate or high for supported suggestions.
+  A high rating still needs confirmation. With insufficient evidence, leave
+  the cue unassigned. Preserve source wording in every case.
+- In the editor show a small `?` beside an unconfirmed name or group, with
+  accessible text such as “Speaker unconfirmed”. Show a confirmed name alone.
+  Omit the marker when no identity is proposed. Keep scores, source and
+  review controls out of the cue list. No mandatory review step.
+- Keep the marker separate from the name and caption text. Never add it to
+  the video image, burned captions or SRT. Preserve literal punctuation and
+  authored labels. Uncertainty alone must never block editing or export.
+  Existing advanced rendering limits still apply.
+
+**Compatibility.** The [strict v9 schema](../packages/schema/src/dialogueStorage.ts)
+stores an optional speaker ID without confirmation or evidence. Treat existing
+IDs as unassessed and unconfirmed. Phase A can derive the marker while showing
+speaker names and read-only timing. Defer confirmation controls and persistent
+fields until a separately reviewed schema change covers older readers, Undo,
+reopening and backup recovery. Never encode review state in names or IDs.
+
+**Acceptance.** Two cues assigned to Jo can have different confirmation
+states. Changing one must leave the other intact. For authored `Jo: Ready?`,
+the editor can show a separate uncertainty marker while the caption remains
+exactly `Jo: Ready?` in every supported output. Changing only the confidence
+classification must leave output unchanged.
+
 ### Feasibility at e69caad
 
 The [current schema](./03-data-model.md) supports multiple styled Text rows

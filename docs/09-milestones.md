@@ -20,7 +20,11 @@ Undo/Redo, reopening and backup recovery. Isolated Electron checks passed at
 `feat/dialogue-wording` adds cue selection and direct wording edits for native
 rows. Desktop verification passed on disposable data. Owner UX review remains
 open. Timing edits, SRT actions, Dialogue preview and export remain gated for
-these projects. Next review the wording workflow before expanding controls.
+these projects. The 2026-12-18 desktop review reproduced identical labels for
+two speakers on the same row with matching start times and words. Next proposed
+Phase A covers speaker names, read-only end times and an editor-only
+[uncertainty marker](15-captions-concept.md#speaker-uncertainty). Design only.
+Confirmation storage, automatic scoring and overlap indicators remain deferred.
 
 ## Paused - M3 product polish - 2026-12-17
 

@@ -15,6 +15,17 @@ Later checks and approved fixes are recorded under each step.
 The map covers the paths relevant to the next Dialogue work. Packaging,
 AI, release work and a general visual redesign are outside this review.
 
+## Confidence and verification
+
+For inferred or imported information, the feature that interprets the evidence
+owns its classification. Keep source, confidence and user confirmation
+independent. Define what can proceed with a suggestion and what needs review
+based on the consequence of error. Later analysis can flag conflicts but must
+preserve user decisions until explicitly corrected. Keep review indicators in
+the editor. See [speaker uncertainty](15-captions-concept.md#speaker-uncertainty)
+for the first application. Defer numerical thresholds until tested against
+representative examples for that particular decision.
+
 ## Ownership map
 
 | Responsibility | Current owner and consumers | Assessment and boundary |
