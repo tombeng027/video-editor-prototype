@@ -24,6 +24,16 @@ How to launch the prototype on a Windows PC and walk through the manual test che
 - [ ] Save and reopen the project, rename or delete its library design and verify the applied snapshot remains unchanged. Save writes project schema 9. Keep a separate pre-test copy for older builds.
 - [ ] Open a disposable v8 project with a title and captions. Verify the migration notice and unchanged files before editing. Edit a caption, reopen and verify text, timing and title styling. Confirm the v9 file has one Dialogue row, no speakers and no top-level captionCues. Check the original is in the backup after the first save and expect rotation on the second.
 
+### Cancel a media trim
+
+- [ ] In a disposable project, select a media clip. Drag the right edge inward
+  until the width changes. Press Escape while holding the mouse button.
+  The original width and selection should remain after release, with no new
+  Undo step. Repeat with the left edge and check edge scrolling stops.
+- [ ] Perform a normal trim immediately afterwards. Verify it commits once,
+  Undo restores the original and Escape outside a drag still deselects.
+  If native capture is interrupted, check the draft clears before release.
+
 ### Timeline control descriptions
 
 - [ ] Hover and keyboard-focus Split, Delete, Copy and Paste in an isolated project. Descriptions should remain readable near window edges, be hoverable, and close with Escape without running an editor shortcut. Moving the pointer off a control and its description closes it immediately; keyboard focus keeps it visible.

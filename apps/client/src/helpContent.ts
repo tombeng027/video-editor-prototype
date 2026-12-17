@@ -29,7 +29,7 @@ export const HELP_GUIDES = [
     "Right-click an asset and add it at the playhead, or drag it to a compatible timeline row. Importing alone does not place it on the timeline.",
   ] },
   { title: "Edit and navigate the timeline", steps: [
-    "Select a clip to inspect it. Drag it to move; drag either edge to trim. Playback pauses when an editing drag starts. Clicking empty timeline space keeps the selection; press Escape to deselect.",
+    "Select a clip to inspect it. Drag it to move or drag either edge to trim. Playback pauses when an editing drag starts. Press Escape during a trim to cancel it. Clicking empty timeline space keeps the selection. Press Escape outside a drag to deselect.",
     "Narrow media clips hide their trim handles to leave room for moving. Zoom in to reveal the handles. At maximum zoom even the shortest clips show both handles.",
     "Place the playhead inside a clip and use Split; use Delete to remove a selected clip. Undo/Redo applies to confirmed edits in this session.",
     "Hover or use keyboard focus on the timeline Split, Delete, Copy and Paste controls for brief descriptions. Unavailable controls explain what is needed; Escape dismisses an open description.",

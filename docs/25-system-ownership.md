@@ -10,8 +10,8 @@ callers request that behavior through a small interface. Start where two
 features already make the same decision. Keep UI drafts local and engine
 validation authoritative. This review approves no runtime changes.
 
-The audit traces editing paths in source and existing tests. It does not
-establish a runtime defect, performance gain or measured usage frequency.
+The initial audit traced editing paths in source and existing tests.
+Later checks and approved fixes are recorded under each step.
 The map covers the paths relevant to the next Dialogue work. Packaging,
 AI, release work and a general visual redesign are outside this review.
 
@@ -49,10 +49,9 @@ visibility when making a row. These differences should survive extraction.
 
 **Edit then switch selection.** Pointer capture may prevent blur. Editor
 explicitly finishes a dirty caption or property draft before changing clips.
-Failure blocks navigation. CaptionWorkspace handles lost capture explicitly.
-TextTimelineRows handles pointer cancellation. This difference merits a
-focused interruption test before changing event handling. An interrupted
-drag leaving a stale draft remains unverified.
+Failure blocks navigation. Both CaptionWorkspace and TextTimelineRows
+explicitly handle lost pointer capture. The earlier audit missed the Text
+handler. The media edge trim follows a separate path tested in step 3.
 
 ## Roadmap and acceptance
 
@@ -96,8 +95,39 @@ Collision policy remains local because Dialogue permits overlapping entries.
 
 All 19 focused clipboard tests passed, including the added compatibility
 precedence assertion. Client type checking, targeted lint and diff checks
-passed. No live desktop or engine run. Next proposed step is to characterize
-selection and draft completion before changing gesture handling.
+passed. No live desktop or engine run.
+
+### Step 3 results
+
+Source baseline `00f558d`. Component tests use synthetic events in jsdom.
+The [Editor tests](../apps/client/src/components/modal.test.tsx) exercise
+selection through keyboard input and a mocked command transport. A valid
+Text edit waits for confirmation before switching clips. A rejected blur
+followed by another selection keeps the old target and draft, sends one
+request, and leaves Undo unavailable. Explicit discard restores navigation.
+[Caption tests](../apps/client/src/components/CaptionWorkspace.test.tsx)
+exercise rejection, explicit retry and navigation. [Media Properties](../apps/client/src/components/clipProperties.test.tsx)
+discards an unreleased slider preview on selection change. Preserve that
+distinction from a deliberate text submission.
+
+The [timeline cases](../apps/client/src/components/Timeline.test.tsx) start
+an edge trim, verify a changed width, interrupt it and send a late pointer
+release. Text trims and caption moves restored their original positions on
+Escape, pointer cancellation and lost capture. Media trims passed pointer
+cancellation. Escape and lost capture left a 160 px draft instead of 180 px
+and a subsequent pointer release called the trim handler once. This verifies
+the component callback only. Disk writes and native capture ordering were
+not tested.
+
+**Approved correction on `test/edit-lifecycle`.** Timeline now clears the
+active trim, draft, snap guide and edge scrolling on Escape or capture loss
+for the active pointer. Escape consumes the key before normal deselection
+and releases capture when held. Capture loss on another pointer leaves the
+trim active. No new global gesture manager. Both earlier failures passed
+in a 37-test focused run, with client type checking and targeted lint.
+[Desktop verification](13-run-and-manual-testing.md#cancel-a-media-trim)
+remains pending. Next apply the selection and draft rules to the Dialogue
+integration plan before adding another selection owner.
 
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock

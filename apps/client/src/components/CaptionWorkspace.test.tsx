@@ -323,16 +323,18 @@ describe("caption workspace", () => {
     expect(sent.mock.calls[0]![0]).toEqual([{ type: "SetCaptionCue", cue: { ...first, start, end } }]);
   });
 
-  it("cancels a gesture on Escape and pointer cancellation without a command", () => {
+  it("cancels a gesture on Escape, pointer cancellation or lost capture without a command", () => {
     const { container, sent, expand } = setup();
     expand();
     const block = container.querySelector<HTMLElement>('[data-caption-id="one"]')!;
     Object.defineProperty(block, "setPointerCapture", { configurable: true, value: vi.fn() });
-    for (const cancel of ["escape", "pointercancel"]) {
+    for (const cancel of ["escape", "pointercancel", "lostpointercapture"]) {
       fireEvent(block, pointer("pointerdown", 220));
       fireEvent(block, pointer("pointermove", 240));
+      expect(block.style.left).not.toBe("220px");
       if (cancel === "escape") fireEvent.keyDown(block, { key: "Escape" });
-      else fireEvent(block, pointer("pointercancel", 240));
+      else fireEvent(block, pointer(cancel, 240));
+      expect(block.style.left).toBe("220px");
       fireEvent(block, pointer("pointerup", 240));
       expect(block.style.left).toBe("220px");
     }

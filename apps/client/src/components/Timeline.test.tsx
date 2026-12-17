@@ -6,6 +6,7 @@ import { createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
 import { Timeline } from "./Timeline.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
+import { newTextClip, newTextTrack } from "../textOps.js";
 
 const fps = { num: 30, den: 1 };
 const pointerEvent = (type: string, values: { button?: number; pointerId?: number; clientX: number; clientY?: number }) => {
@@ -823,6 +824,40 @@ describe("Timeline visual editing", () => {
     clock.dispose();
   });
 
+  it.each([
+    ["media", "pointercancel"], ["media", "lostpointercapture"], ["media", "Escape"],
+    ["text", "pointercancel"], ["text", "lostpointercapture"], ["text", "Escape"],
+  ])("cancels a %s edge drag on %s before a late pointer release", (kind, reason) => {
+    Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: vi.fn() });
+    const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
+    const onTrim = vi.fn(), onTextCommands = vi.fn(async () => true);
+    const text = { ...newTextTrack(project), clips: [newTextClip(project, 0, () => "title")] };
+    const view = render(<Timeline project={{ ...project, textTracks: [text] }} clock={clock}
+      selectedClipId={null} offline={new Set()} message={null} onSelect={vi.fn()} onSplit={vi.fn()}
+      onDelete={vi.fn()} onTrim={onTrim} onTextCommands={onTextCommands}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    const clip = view.container.querySelector<HTMLElement>(kind === "media" ? '[data-clip-id="c"]' : '[data-clip-id="title"]')!;
+    const handle = clip.querySelector(kind === "media" ? '[data-trim-handle="right"]' : '[data-text-trim="right"]')!;
+    const capture = handle.closest(kind === "media" ? ".tl-content" : ".text-timeline-rows")!;
+    const release = vi.fn();
+    if (kind === "media") {
+      Object.defineProperty(capture, "hasPointerCapture", { value: (id: number) => id === 1 });
+      Object.defineProperty(capture, "releasePointerCapture", { value: release });
+    }
+    const width = clip.style.width;
+    fireEvent(handle, pointerEvent("pointerdown", { pointerId: 1, clientX: 340 }));
+    fireEvent(capture, pointerEvent("pointermove", { pointerId: 1, clientX: 320 }));
+    expect(clip.style.width).not.toBe(width);
+    if (reason === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+    else fireEvent(capture, pointerEvent(reason, { pointerId: 1, clientX: 320 }));
+    const afterCancel = clip.style.width;
+    if (kind === "media" && reason === "Escape") expect(release).toHaveBeenCalledWith(1);
+    fireEvent(capture, pointerEvent("pointerup", { pointerId: 1, clientX: 320 }));
+    clock.dispose();
+    expect({ width: afterCancel, trims: onTrim.mock.calls.length, edits: onTextCommands.mock.calls.length })
+      .toEqual({ width, trims: 0, edits: 0 });
+  });
+
   it("commits an edge drag as one clip trim", () => {
     Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
@@ -852,6 +887,7 @@ describe("Timeline visual editing", () => {
     fireEvent(handle, pointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 340 }));
     expect(clock.playing).toBe(false);
     fireEvent(handle, pointerEvent("pointermove", { pointerId: 1, clientX: 320 }));
+    fireEvent(content, pointerEvent("lostpointercapture", { pointerId: 2, clientX: 320 }));
     fireEvent(handle, pointerEvent("pointerup", { pointerId: 1, clientX: 320 }));
     expect(onTrim).toHaveBeenCalledOnce();
     expect(onTrim).toHaveBeenCalledWith("c", 0, 80);

@@ -10,9 +10,11 @@ The [ownership audit and roadmap](25-system-ownership.md) cover source at
 `58a846f`. [Clipboard characterization](25-system-ownership.md#step-1-results)
 is complete on `test/clipboard-contract` with 19 focused tests passing.
 [Shared destination selection and locks](25-system-ownership.md#step-2-results)
-are implemented on `refactor/paste-destination`. Next proposed step is to
-check selection and draft completion on success, failure and cancellation.
-Dialogue integration is paused at the storage checkpoint.
+are implemented on `refactor/paste-destination`. [Step 3](25-system-ownership.md#step-3-results)
+verified draft handoff and corrected media trim cancellation on Escape and
+lost capture on `test/edit-lifecycle`. 37 focused checks passed. Desktop
+acceptance is pending. Next review the Dialogue selection and API handoff
+before resuming integration from the storage checkpoint.
 Preserve existing runtime behavior and previously deferred work.
 
 ## Paused - M3 product polish - 2026-12-17

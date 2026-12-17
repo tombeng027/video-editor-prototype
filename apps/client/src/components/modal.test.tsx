@@ -519,6 +519,31 @@ describe("shared modal input policy", () => {
     expect(screen.getByLabelText("Font size")).toHaveProperty("value", "78");
   });
 
+  it("retains a rejected Text draft across blur and selection until explicit discard", async () => {
+    const project = structuredClone(response.project);
+    const source = newTextClip(project, 0), other = { ...newTextClip(project, 120), text: "Other" };
+    project.textTracks = [{ ...newTextTrack(project), clips: [source, other] }];
+    vi.mocked(api.sendCommands).mockResolvedValueOnce({
+      ok: false, code: "SAVE_FAILED", message: "Disk full.", outcome: "not-applied",
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const select = (id: string) => fireEvent.keyDown(view.container.querySelector('[data-clip-id="' + id + '"]')!, { key: "Enter" });
+    select(source.id);
+    const size = screen.getByLabelText("Font size");
+    fireEvent.change(size, { target: { value: "78" } });
+    fireEvent.blur(size);
+    select(other.id);
+    const discard = await screen.findByRole("button", { name: "Discard unsaved text changes" });
+    select(other.id);
+    expect(screen.getByLabelText("Text content").textContent).toBe(source.text);
+    expect(screen.getByLabelText("Font size")).toHaveProperty("value", "78");
+    expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", true);
+    fireEvent.click(discard);
+    select(other.id);
+    expect(screen.getByLabelText("Text content").textContent).toBe("Other");
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+  });
+
   it("saves canvas text as one confirmed Undo/Redo step and keeps typing shortcuts inside the textbox", async () => {
     let project = structuredClone(response.project);
     const source = newTextClip(project, 0);

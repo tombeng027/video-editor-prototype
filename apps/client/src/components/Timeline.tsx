@@ -267,12 +267,33 @@ export function Timeline({
     else onZoom?.(current.clipId, current.draft);
   };
 
-  const stopEdgeScroll = () => {
+  const stopEdgeScroll = useCallback(() => {
     edgePointerX.current = null;
     edgePointerY.current = null;
     if (edgeScrollFrame.current !== null) cancelAnimationFrame(edgeScrollFrame.current);
     edgeScrollFrame.current = null;
-  };
+  }, []);
+
+  const clearGesture = useCallback(() => {
+    stopEdgeScroll();
+    gesture.current = null;
+    setTrimDraftProject(null);
+    setSnapGuideFrame(null);
+  }, [stopEdgeScroll]);
+
+  useEffect(() => {
+    const cancelTrim = (event: KeyboardEvent) => {
+      const current = gesture.current;
+      if (event.key !== "Escape" || current?.kind !== "trim") return;
+      event.preventDefault();
+      event.stopPropagation();
+      clearGesture();
+      const element = content.current;
+      if (element?.hasPointerCapture?.(current.pointerId)) element.releasePointerCapture(current.pointerId);
+    };
+    window.addEventListener("keydown", cancelTrim, true);
+    return () => window.removeEventListener("keydown", cancelTrim, true);
+  }, [clearGesture]);
 
   const updateTrim = (clientX: number) => {
     const current = gesture.current;
@@ -658,7 +679,6 @@ export function Timeline({
               finishZoomMarkerDrag(false);
               return;
             }
-            stopEdgeScroll();
             if (gesture.current?.kind === "trim") updateTrim(event.clientX);
             const current = gesture.current;
             if (current?.kind === "trim" &&
@@ -666,19 +686,18 @@ export function Timeline({
               onTrim(current.draft.clipId, current.draft.sourceIn, current.draft.sourceOut);
             }
             if (current?.kind === "move") finishMove(event.clientX, event.clientY);
-            gesture.current = null;
-            setTrimDraftProject(null);
-            setSnapGuideFrame(null);
+            clearGesture();
+          }}
+          onLostPointerCapture={(event) => {
+            const current = gesture.current;
+            if (current?.kind === "trim" && current.pointerId === event.pointerId) clearGesture();
           }}
           onPointerCancel={(event) => {
             if (zoomMarkerDrag.current?.pointerId === event.pointerId) {
               finishZoomMarkerDrag(true);
               return;
             }
-            stopEdgeScroll();
-            gesture.current = null;
-            setTrimDraftProject(null);
-            setSnapGuideFrame(null);
+            clearGesture();
           }}
         >
           <div className="tl-ruler">
