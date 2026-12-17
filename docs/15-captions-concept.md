@@ -223,6 +223,18 @@ placement adjustments. This must not block SRT export. Preserve concurrent
 timestamps in combined SRT and explain that players may display them
 differently. Separate exports remain optional.
 
+#### Overlap indicators
+
+Phase B, 2026-12-18. The native Dialogue list shows ⇄ when any single
+intersection with another cue lasts at least 100 ms, including across rows.
+Select a cue to see all positive intersections, including shorter ones.
+Endpoints that only touch are adjacent. Durations display in rounded
+milliseconds. The threshold uses exact timing before rounding.
+
+The marker is an editing aid. It never retimes cues, changes permissions,
+requires verification or appears in output. Track locks reflect explicit user
+choices only. Placement and output conflicts remain separate decisions.
+
 #### Timestamp tolerance and exceptions
 
 Target at most 100 ms of technical deviation per endpoint. Keep frame

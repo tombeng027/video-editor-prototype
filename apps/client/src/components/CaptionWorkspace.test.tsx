@@ -95,6 +95,9 @@ describe("Dialogue wording", () => {
   });
   it("seeks, saves only wording on the requested row and allows reading locked cues", async () => {
     const { clock, sent, field } = begin();
+    expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
+    expect(screen.getByText(/for 1 ms/)).toBeTruthy();
+    expect(field.readOnly).toBe(false);
     expect(clock.frame).toBe(30);
     expect(screen.queryByText("Import SRT")).toBeNull();
     expect(screen.queryByLabelText("Caption start frame")).toBeNull();
@@ -103,6 +106,22 @@ describe("Dialogue wording", () => {
     await waitFor(() => expect(field.readOnly).toBe(true));
     expect(field.value).toBe("Locked line");
     expect(sent.mock.calls).toEqual([[[{ type: "SetDialogueText", trackId: "row1", cueId: "cue1", text: "Revised" }]]]);
+  });
+  it("marks both sides of a 100 ms overlap without changing permissions", () => {
+    const project = fixture();
+    for (const row of project.dialogueTracks) {
+      row.cues[0]!.end = 33;
+      delete row.cues[0]!.endOffset;
+    }
+    const { sent } = setup(project);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
+    for (const [label, readOnly] of [["Locked line", true], ["Editable line", false]] as const) {
+      fireEvent.click(screen.getByText(label));
+      expect((screen.getByLabelText("Dialogue text") as HTMLTextAreaElement).readOnly).toBe(readOnly);
+      expect(screen.getByText(/for 100 ms/)).toBeTruthy();
+    }
+    expect(sent).not.toHaveBeenCalled();
   });
   it("keeps invalid and failed drafts attached and retries without moving selection", async () => {
     const { sent, field } = begin(true);

@@ -1556,6 +1556,10 @@ Include two cues on one row with identical words and start time, different
 assigned speakers and different ends. Check both list and selection show
 the correct name, a separate `?` and both timestamps. An unassigned cue
 should have no badge. Verify literal question marks survive a wording edit.
+Include one 100 ms overlap, one isolated 1 ms overlap and two adjacent lines.
+Only the first pair should show ⇄. Select either short-overlap cue to see
+1 ms. Adjacent lines should report no overlap. Check that selecting a cue
+overlapping a locked row leaves the unlocked cue editable.
 Check the preview warning, absent single-lane controls and disabled Export.
 Expand Dialogue, edit an unlocked line and switch to a locked one. Confirm
 the first wording saves and the locked text is read only. Undo, redo and

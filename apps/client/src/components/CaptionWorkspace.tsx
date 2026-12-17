@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { CaptionCueSchema, captionCuesError, LEGACY_DIALOGUE_ID, type CaptionCue, type Command, type Project } from "@ve/schema";
-import { buildTranscript, formatDialogueTimestamp, formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
+import { analyzeDialogueOverlaps, buildTranscript, formatDialogueTimestamp, formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
 import { useClockTick } from "../useClock.js";
@@ -21,6 +21,12 @@ type Props = {
   onCommands: (commands: Command[], direct?: boolean) => Promise<boolean>;
   disabled?: boolean;
   onExpand?: () => void;
+};
+const OVERLAP_BADGE_MS = 100;
+const overlapDuration = (ms: number) => {
+  if (ms < 1) return "<1";
+  if (ms < OVERLAP_BADGE_MS && Math.round(ms) === OVERLAP_BADGE_MS) return "<" + OVERLAP_BADGE_MS;
+  return String(Math.round(ms));
 };
 type Item = CaptionCue & { trackId?: string; locked?: boolean; speakerName?: string; interval?: string };
 const keyFor = (cue: Item) => cue.trackId === undefined ? cue.id : JSON.stringify([cue.trackId, cue.id]);
@@ -57,20 +63,27 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
   const native = "dialogueTracks" in project;
   const fps = project.settings.fps;
   const rows = useMemo(() => new Map(native ? project.dialogueTracks.map(row => [row.id, row] as const) : []), [project, native]);
-  const cues = useMemo<Item[]>(() => native
-    ? buildTranscript(project).filter(entry => entry.kind === "dialogue").map(entry => ({
+  const { cues, overlaps } = useMemo<{ cues: Item[]; overlaps: ReturnType<typeof analyzeDialogueOverlaps> | null }>(() => {
+    if (!native) return { cues: [...project.captionCues].sort((a, b) => a.start - b.start), overlaps: null };
+    const dialogue = buildTranscript(project).filter(entry => entry.kind === "dialogue");
+    const items: Item[] = dialogue.map(entry => ({
       ...entry,
       interval: formatDialogueTimestamp(entry.start, fps, entry.startOffset) + " → " +
         formatDialogueTimestamp(entry.end, fps, entry.endOffset),
-    }))
-    : [...project.captionCues].sort((a, b) => a.start - b.start), [project, native, fps]);
+    }));
+    return { cues: items, overlaps: analyzeDialogueOverlaps(dialogue, fps, OVERLAP_BADGE_MS) };
+  }, [project, native, fps]);
   const selected = cues.find(cue => keyFor(cue) === selectedId);
-  const dialogueLabel = (cue: Item) => {
+  const matches = useMemo(() => selected && overlaps ? overlaps.details(selected.id) : [], [selected, overlaps]);
+  const speaker = (name: string) => <strong>{name} <span role="img" aria-label="Speaker unconfirmed" title="Speaker unconfirmed">?</span></strong>;
+  const dialogueLabel = (cue: Item, inList = false) => {
     const row = cue.trackId && rows.get(cue.trackId);
     return <span className="dialogue-label">
-      {cue.speakerName && <strong>{cue.speakerName} <span role="img" aria-label="Speaker unconfirmed" title="Speaker unconfirmed">?</span></strong>}
+      {cue.speakerName && speaker(cue.speakerName)}
       {row && <span className="muted">Row {row.order + 1} · {row.name}{row.locked ? " (locked)" : ""}</span>}
       <span className="muted">{cue.interval}</span>
+      {inList && overlaps?.marked.has(cue.id) &&
+        <span role="img" aria-label="Overlapping dialogue" title="Overlapping dialogue. Select for details.">⇄</span>}
     </span>;
   };
   const locked = disabled || busy || reading;
@@ -380,7 +393,7 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
       <div className="caption-list" aria-label={native ? "Dialogue cues" : "Caption text list"}>
         {cues.length === 0 && <p className="muted">{native ? "No Dialogue cues." : "Move the playhead, then add a caption."}</p>}
         {cues.map((cue) => <button key={keyFor(cue)} disabled={selectionDisabled(cue)} aria-pressed={selectedId === keyFor(cue)} onClick={() => choose(cue)}>
-          {native ? dialogueLabel(cue) : <span className="muted">{formatTimecode(cue.start, fps)} - {formatTimecode(cue.end, fps)}</span>}
+          {native ? dialogueLabel(cue, true) : <span className="muted">{formatTimecode(cue.start, fps)} - {formatTimecode(cue.end, fps)}</span>}
           <span>{cue.text}</span>
         </button>)}
       </div>
@@ -388,6 +401,12 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
         {selected || newId ? <>
           {native && selected ? <>
             {dialogueLabel(selected)}
+            {matches.length > 0 && <div className="dialogue-overlaps">
+              {matches.map(({ entry, milliseconds }) => <div key={entry.id}>
+                Overlaps {entry.speakerName && speaker(entry.speakerName)} Row {(rows.get(entry.trackId)?.order ?? 0) + 1}
+                {" for "}{overlapDuration(milliseconds)} ms · {entry.text}
+              </div>)}
+            </div>}
             <div className="muted">{selected.locked ? "Read only." : "Switch cues or leave Dialogue to save."}</div>
           </> : <div className="caption-timing">
             <label>Start frame<input type="number" step="1" min="0" aria-label="Caption start frame" disabled={locked}

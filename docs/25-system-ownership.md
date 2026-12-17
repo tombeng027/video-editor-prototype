@@ -168,6 +168,20 @@ matched the fixture except for the rename and update time. The rolling backup
 matched the original except for update time. Switching to a simple project
 cleared the warning and restored the expandable caption lane. The harness
 supplied folder choices. Native picker and visual layout remain unverified.
+### Dialogue overlap analysis
+
+[Transcript](../packages/timeline-core/src/transcript.ts) orders same-frame
+starts by signed offset before row order. Its interval analysis compares
+exact endpoints, marks qualifying cues in a sorted pass and computes pair
+details only for the selected cue. CaptionWorkspace owns the 100 ms display
+threshold and reuses the analysis outside playback. No saved flags, lock
+commands or rendering changes. Overlap and speaker uncertainty never set locks.
+
+71 focused checks passed with client and timeline-core type checks, targeted
+lint and a production build (bundle size warning). Electron showed three
+marked cues and one with only a 1 ms overlap visible on selection. Only the
+prelocked row was read only. The disposable project hash stayed unchanged.
+
 ### Dialogue labels
 
 On `feat/dialogue-labels`, buildTranscript resolves assigned names from the

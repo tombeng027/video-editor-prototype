@@ -25,8 +25,11 @@ two speakers on the same row with matching start times and words. Phase A on
 `feat/dialogue-labels` displays speaker names, read-only millisecond ranges
 and an editor-only [uncertainty marker](15-captions-concept.md#speaker-uncertainty).
 71 focused tests passed. Electron distinguished the original matching lines in
-both list and selection. Next review visual clarity and remaining ambiguous cues.
-Confirmation storage, automatic scoring and overlap indicators remain deferred.
+both list and selection. Phase B on `feat/dialogue-overlaps` adds informational
+[overlap indicators](15-captions-concept.md#overlap-indicators) and selection
+details. Focused tests and isolated desktop checks passed. Next review visual
+clarity and the 100 ms list threshold. Confirmation storage and automatic
+scoring remain deferred.
 
 ## Paused - M3 product polish - 2026-12-17
 
