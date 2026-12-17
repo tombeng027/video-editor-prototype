@@ -34,8 +34,9 @@ analysis, disposable mapping previews and the 100/1,000-entry desktop
 comparison are complete. The [unified Text direction](15-captions-concept.md#unified-text-architecture)
 includes optional grouping and preserving simultaneous dialogue. The read-only
 schema 8 transcript is complete internally. Migration reporting is fixed.
-Next assess [timing exceptions](15-captions-concept.md#timestamp-tolerance-and-exceptions)
-on disposable input. Migration and output changes remain gated. AI transcription
+The [timing prototype](15-captions-concept.md#disposable-timing-experiment)
+is complete on disposable data. Next decide how to handle collapsed cues
+and timing edits. Migration and output changes remain gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.

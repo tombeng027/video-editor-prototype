@@ -15,8 +15,10 @@ The internal schema 8 transcript on `feat/text-transcript` passed 31 focused
 tests across transcript, Text, SRT, mapping and speaker analysis, plus type
 checking and targeted lint. Migration reporting and SRT timing checks on
 `fix/subtitle-timing-checks` passed 33 focused tests, both package typechecks
-and targeted lint. Next assess [rounding exceptions](15-captions-concept.md#timestamp-tolerance-and-exceptions)
-without writes. Existing Import rejects overlapping cues
+and targeted lint. The [timing experiment](15-captions-concept.md#disposable-timing-experiment)
+on `test/srt-timing-exceptions` passed 26 focused SRT tests, core type checking
+and targeted lint. Next decide the collapsed-cue and timing-edit policy
+before any format changes. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

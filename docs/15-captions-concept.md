@@ -206,12 +206,37 @@ rates. Nearest-frame plus SRT rounding costs at most half a frame plus
 Accuracy alone cannot protect cue duration or concurrency. At 30 fps a
 1,001–1,002 ms cue collapses and currently rejects the import. An end at
 1,001 ms and another start at 1,000 ms independently map to frame 30,
-losing the overlap. Next prototype a disposable check comparing raw and
-rounded intervals. Evaluate retaining source timing only for affected
-boundaries when cues collapse, overlap changes or deviation exceeds 100 ms.
-Preserve every cue in SRT. Surface video representation limits without
-silently shifting speech. Decide exception storage and timing edits before
-changing persistence. Never invent missing precision for legacy cues.
+losing the overlap. A brief gap can also disappear.
+
+#### Disposable timing experiment
+
+The [test-only prototype](../packages/timeline-core/src/srtTimingPrototype.test.ts)
+groups validated millisecond endpoints by nearest frame. For groups containing
+both starts and ends at different source times, or any exported endpoint over
+100 ms from its source, restore original times for the group. Only values
+different from ordinary frame export need an exception. This keeps equal
+boundaries together. It does not promise exact ordering among near-simultaneous
+starts alone or ends alone. No production code reads or writes exceptions.
+
+| Synthetic input | Extra endpoint values out of 2,000 |
+| --- | ---: |
+| 1,000 adjacent 701 ms cues at 30 and 24000/1001 fps | 0 at either rate |
+| 1,000 cues including one tiny overlap, one gap and one collapsed cue at 30 fps | 4 |
+| 1,000 isolated 1 ms cues aligned to collapse at 30 fps | 2,000 |
+
+Ordinary output matched the live SRT path. For dense, nested and identical
+intervals, every start-to-end comparison survived projection and the output
+was stable on a second pass at 30, 30000/1001 and 2 fps. These counts
+measure values, not serialized bytes or prevalence in user projects.
+Exceptional output is simulated. The production validator still rejects it.
+
+Recommendation pending approval. Keep frames for normal entries. Evaluate
+optional millisecond overrides keyed to the affected endpoints. A collapsed
+cue needs a valid SRT-only representation, since schema 8 requires a positive
+frame duration. Warn about video limitations without silently shifting speech.
+Before persistence, test deleting a neighbor, retiming one edge, moving a
+group, changing FPS and Undo/Redo. Define when to invalidate overrides and
+how newly colliding entries are handled. Never infer lost legacy precision.
 
 Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
 fractional FPS. Check stable post-import timestamps after grouping, style changes,
