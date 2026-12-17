@@ -147,8 +147,17 @@ recovery. A v8 write cannot replace an advanced main file. Legacy cue commands
 and removal of title rows with extended metadata are blocked for v9 snapshots.
 The timeline explains the preview and export limits. 73 focused tests passed,
 along with all four affected type checks, targeted lint and the client build
-(bundle size warning). Next check desktop behavior
-before connecting row selection and wording edits. Keep rendering deferred.
+(bundle size warning).
+
+**Desktop verification at `6c612cc`.** A fresh Electron profile opened two
+overlapping rows with a speaker, styling, offsets and differing locks and burn
+settings. The warning appeared, single-lane controls were absent and Export
+was disabled. Media track rename, Undo, Redo and reopen passed. The main file
+matched the fixture except for the rename and update time. The rolling backup
+matched the original except for update time. Switching to a simple project
+cleared the warning and restored the expandable caption lane. The harness
+supplied folder choices. Native picker and visual layout remain unverified.
+Next connect row selection and wording edits. Keep rendering deferred.
 
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock

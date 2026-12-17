@@ -16,8 +16,9 @@ lost capture on `test/edit-lifecycle`. 37 focused checks passed. Desktop
 acceptance is pending. [Dialogue integration](25-system-ownership.md#step-4-dialogue-integration)
 on `feat/dialogue-session` preserves complete rows through live edits, receipts,
 Undo/Redo, reopening and backup recovery. Advanced snapshots have no caption
-controls, Dialogue preview or export. Next verify desktop behavior on a
-disposable fixture before adding row selection and wording controls.
+controls, Dialogue preview or export. Isolated Electron checks passed at `6c612cc`
+for rename, Undo/Redo, reopen and switching back to single-lane controls.
+Next connect Dialogue selection and wording edits through the existing command.
 
 ## Paused - M3 product polish - 2026-12-17
 
