@@ -4,12 +4,22 @@
 
 ## Resume here
 
-**2026-12-17 · Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
+**2026-12-17 · Text and captions · UI-02 assessed at 307e617 on fix/export-scale-timing.**
+In isolated Electron, add a Text clip, focus the first formatting button,
+Shift+Tab into Text content, then Tab back. The field matched `:focus-visible`
+but only the blinking caret appeared. Screenshots and computed styles showed
+no outline or shadow and unchanged border and background. Text stayed unchanged.
+Proposed pending approval: use the existing accent focus outline only for
+editable Text Properties content. The canvas shares the editor class, so avoid
+a global change. Verify a visible unclipped ring on entry, removal on exit,
+unchanged formatting and preview, and no ring on locked or canvas text.
+
+**Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
 ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance
 pending. Preview/export comparison at 5516ad9 found no added split discontinuity
 in the fixture, but exact parity failed. ZOOM-04 fixed locally on
 `fix/export-scale-timing` based on 10bdb7f. Automated desktop export
-acceptance passed at 28e1c54. Owner review pending. Keep paused frame
+acceptance passed at 28e1c54. Owner accepted ZOOM-04 on December 17. Keep paused frame
 accuracy separately deferred (PREVIEW-01).
 
 Phase 1A accepted at dca78a8 on fix/short-clip-targets.
