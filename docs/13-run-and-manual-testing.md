@@ -21,7 +21,8 @@ How to launch the prototype on a Windows PC and walk through the manual test che
 - [ ] Check small-window layout, region-button keyboard focus and modal close/focus restoration.
 - [ ] Use a **disposable project copy and media**. Apply a saved design in Properties > Animations > Custom animations, with different entrance and exit percentages. Check the shared timing bar by dragging and using the keyboard when the handles meet; a design with only one phase shows only that handle. Switching modes alone must not edit the project; Apply replaces the previous animation and Undo/Redo restores each mode. Test locked tracks, removal, copy/paste, trim, speed and split. Split keeps entrances left and exits right.
 - [ ] Put moving video above another visual track. Test each layout, mixed animated/unanimated regions, transparency, crop, placement, opacity and zoom. Play, pause and seek; compare exported frames and audio against preview, including when another clip starts or ends mid-animation. Preview uses reduced resolution and may differ in playback smoothness.
-- [ ] Save and reopen the project; rename or delete its library design and verify the applied snapshot remains unchanged. Save writes project schema 8; older app builds may not safely open it. Rolling back code does not roll back saved projects: retain a separate pre-test backup.
+- [ ] Save and reopen the project, rename or delete its library design and verify the applied snapshot remains unchanged. Save writes project schema 9. Keep a separate pre-test copy for older builds.
+- [ ] Open a disposable v8 project with a title and captions. Verify the migration notice and unchanged files before editing. Edit a caption, reopen and verify text, timing and title styling. Confirm the v9 file has one Dialogue row, no speakers and no top-level captionCues. Check the original is in the backup after the first save and expect rotation on the second.
 
 ### Timeline control descriptions
 
@@ -1434,7 +1435,7 @@ Moving the first end into the second range must still be rejected.
 - [ ] Add adjacent ranges and verify scale continuity; test Linear, Ease In, Ease Out and Smoothstep. Before the first range, the clip holds that range's start scale with centered focus; between ranges it holds the prior end state; after the last range it holds that range's end state.
 - [ ] Pick a focus point in Preview for each range. Confirm the selected range's source-relative target and pan update correctly, preserve the clip's saved Appearance position as anchor, and remain defined when the target lies outside an asymmetric crop. Combine with Appearance scale/position, crop and entrance/exit animation.
 - [ ] Trim, change speed and split a clip with multiple ranges: every frame's scale/focus motion stays continuous at the cut and ranges remain correctly rebased. Remove a middle range and confirm the following range reconnects to the previous end scale without invalid data; remove the only range and Undo/Redo. Close/reopen and confirm saved ranges persist. Timeline bars/markers select and update live during drag. Export a short clip and compare timing and framing with Preview; audio rows and locked tracks offer no zoom edits.
-- [ ] Open a copy of a version-6 project containing a two-point zoom. Confirm it loads as one centered Smoothstep range, opening does not rewrite the file, and the next save writes schema version 8. Do not open a v8 project in an older app build.
+- [ ] Open a copy of a version-6 project containing a two-point zoom. Confirm it loads as one centered Smoothstep range, opening does not rewrite the file, and the next save writes schema version 9. Keep the original for older builds.
 
 ### Canvas editing in Preview
 

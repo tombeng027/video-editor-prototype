@@ -3,9 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createEmptyProject } from "@ve/timeline-core";
+import { StoredProjectSchema, toStoredProject } from "@ve/schema";
 import { BACKUP_FILE, PROJECT_FILE, readProject, writeProject } from "./projectStore.js";
 
-// Compatibility fixtures only. The proposed format has no runtime reader or writer.
+// The editor can only adopt the lossless single-lane subset for now.
 const base = createEmptyProject({
   id: "fixture", name: "Dialogue", width: 640, height: 360,
   fps: { num: 30000, den: 1001 }, now: "2026-12-17T00:00:00.000Z",
@@ -37,18 +38,44 @@ describe("pre-upgrade project compatibility", () => {
     const file = path.join(folder, PROJECT_FILE);
     await writeFile(file, original);
     const opened = await readProject(folder);
-    expect(opened.migratedFromVersion).toBe(version === 8 ? undefined : version);
+    expect(opened.migratedFromVersion).toBe(version);
     expect(opened.project.captionCues).toEqual(version === 1 ? emptyCues : [cue]);
     expect(await readFile(file, "utf8")).toBe(original);
+    await writeProject(folder, opened.project);
+    const saved = JSON.parse(await readFile(file, "utf8"));
+    expect(saved.schemaVersion).toBe(9);
+    expect(saved).not.toHaveProperty("captionCues");
+    expect(saved.dialogueTracks).toEqual(version === 1 ? [] : [{
+      id: "legacy-dialogue", name: "Dialogue", order: 0, locked: false, burn: true, srt: true, cues: [cue],
+    }]);
+    expect(await readProject(folder)).toEqual({ project: opened.project, recoveredFromBackup: false });
+    expect(await readFile(path.join(folder, BACKUP_FILE), "utf8")).toBe(original);
   }));
 
-  it("refuses a newer main even when a readable older backup exists", () => inFolder(async folder => {
+  it("round-trips concurrent and SRT-only data and rejects invalid dialogue", () => {
+    expect(StoredProjectSchema.parse(JSON.parse(JSON.stringify(proposed)))).toEqual(proposed);
+    const row = proposed.dialogueTracks[0]!;
+    for (const cues of [
+      [cue, cue], [{ ...cue, speakerId: "unknown" }], [{ ...cue, start: 30 }],
+      [{ ...cue, endOffset: 500500 }], [{ ...cue, startOffset: -1 }],
+      [{ ...cue, start: 30, endOffset: 1 }], [{ ...cue, endOffset: 1.5 }],
+    ]) {
+      expect(StoredProjectSchema.safeParse({ ...proposed, dialogueTracks: [{ ...row, cues }] }).success).toBe(false);
+    }
+    expect(StoredProjectSchema.safeParse({ ...proposed, captionCues: [] }).success).toBe(false);
+  });
+
+  it.each([
+    proposed, { ...proposed, schemaVersion: 10 }, { ...proposed, captionCues: [] },
+    { ...base, dialogueTracks: [] }, { ...base, captionCues: [{ ...cue, endOffset: 30000 }] },
+    { ...toStoredProject({ ...base, captionCues: [cue] }), speakers: [{ id: "s", name: "Host" }] },
+  ])("protects unsupported main data from older backup fallback", data => inFolder(async folder => {
     const main = path.join(folder, PROJECT_FILE), backup = path.join(folder, BACKUP_FILE);
-    await writeFile(main, JSON.stringify(proposed));
+    await writeFile(main, JSON.stringify(data));
     await writeFile(backup, JSON.stringify(base));
     await expect(readProject(folder)).rejects.toMatchObject({ code: "UNSUPPORTED_PROJECT_VERSION" });
     await expect(writeProject(folder, base)).rejects.toMatchObject({ code: "SAVE_FAILED" });
-    expect(await readFile(main, "utf8")).toBe(JSON.stringify(proposed));
+    expect(await readFile(main, "utf8")).toBe(JSON.stringify(data));
     expect(await readFile(backup, "utf8")).toBe(JSON.stringify(base));
   }));
 
@@ -60,6 +87,6 @@ describe("pre-upgrade project compatibility", () => {
     const backup = path.join(folder, BACKUP_FILE);
     expect(await readFile(backup, "utf8")).toBe(original);
     await writeProject(folder, { ...project, name: "Second save" });
-    expect(JSON.parse(await readFile(backup, "utf8"))).toEqual(project);
+    expect(JSON.parse(await readFile(backup, "utf8"))).toEqual(toStoredProject(project));
   }));
 });

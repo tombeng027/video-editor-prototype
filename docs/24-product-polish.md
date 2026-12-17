@@ -19,10 +19,11 @@ and targeted lint. The [timing experiment](15-captions-concept.md#disposable-tim
 on `test/srt-timing-exceptions` passed 26 focused SRT tests, core type checking
 and targeted lint. The [edit policy](15-captions-concept.md#timing-edits-and-history)
 on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
-and targeted lint. The [storage proposal](15-captions-concept.md#schema-9-storage-proposal)
-on `docs/dialogue-storage-contract` awaits approval. Current reader and backup
-checks passed 23 focused tests, engine type checking and targeted lint.
-No v9 reader or writer exists. Existing Import rejects overlapping cues
+and targeted lint. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
+on `feat/dialogue-storage` passed 128 focused tests, schema, engine and
+client type checks and targeted lint. Desktop acceptance pending. Next
+integrate row-aware editing through the API. The v8 editor refuses advanced
+v9 data it cannot preserve. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

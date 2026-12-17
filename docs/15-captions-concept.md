@@ -7,8 +7,8 @@
 Organize manually typed and imported content in one Text workspace. The
 source of the words should not determine which editing tools are available.
 This is the agreed direction. The current editor still has separate Text
-tracks and one subtitle lane. The [storage proposal](#schema-9-storage-proposal)
-awaits approval. The editor continues to read and write schema 8.
+tracks and one subtitle lane. [Schema 9](#schema-9-storage) is active on disk.
+The editor and API use version 8 until dialogue row integration.
 
 ### Target workflow
 
@@ -148,8 +148,8 @@ atomic bulk history and payload checks before implementing persistence.
 
 ### Unified Text architecture
 
-Start with a read-only chronological view over schema 8. Defer writes
-to the new model until the owner approves the migration and export scope.
+The read-only transcript uses the version 8 editor snapshot. The following
+workspace and output behavior remains the target for editor integration.
 
 #### One workspace, two row presets
 
@@ -236,8 +236,8 @@ Exceptional output is simulated. The production validator still rejects it.
 Keep ordinary entries frame-based. Attach exceptional timing to each affected
 endpoint by stable cue identity. The test prototype uses exact offsets in
 units of 1/fps.num milliseconds. Even an offset that currently rounds to zero
-milliseconds can matter after a fractional-rate move. BigInt is confined to
-test arithmetic. The serialized representation still needs approval.
+milliseconds can matter after a fractional-rate move. Use BigInt for exact
+intermediate arithmetic and safe integers for JSON.
 
 | Action | Timing policy |
 | --- | --- |
@@ -254,18 +254,19 @@ including a 1 ms overlap. Deletion, trimming, new overlap with a stationary
 neighbor, negative start rejection, inverse batches and a collapsed cue
 reprojected at 24000/1001 fps passed in memory. No client history, renderer,
 disk format or migration was exercised. Never infer lost legacy precision.
-Next review a bounded JSON representation and compatibility fixtures before
-authorizing changes to schema 8, frame handling or output.
+The disk schema now validates bounded offsets.
+Runtime timing edits remain deferred.
 
 Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
 fractional FPS. Check stable post-import timestamps after grouping, style changes,
 save/reopen and Undo/Redo. Test invalid intervals separately. The current
 parser, validator, preview mapper and exporter still enforce one lane.
 
-#### Schema 9 storage proposal
+#### Schema 9 storage
 
-Review only. Keep all schema 8 project fields except `captionCues`. Set
-`schemaVersion` to 9. Replace the single lane with required `dialogueTracks`
+[StoredProjectSchema](../packages/schema/src/dialogueStorage.ts) validates
+version 9 disk records. Keep the version 8 fields except `captionCues` and
+the version number. Replace the single lane with required `dialogueTracks`
 and `speakers` arrays. Both default to empty on creation. Do not save a derived
 transcript, display lanes or a second copy of cue text. Keep existing title
 clips intact. The following fragment shows only the changed project fields
@@ -291,7 +292,7 @@ at 30000/1001 fps.
 The first cue ends at 1,002 ms. The second spans 1,001–1,002 ms in SRT
 and has no positive video span. Show its video limitation in the editor.
 
-| Record | Proposed validation and defaults |
+| Record | Storage validation and defaults |
 | --- | --- |
 | Speaker | Unique nonempty string ID and trimmed name of 1–80 characters. No inferred identity. Deletion must clear or reassign references atomically. |
 | Dialogue row | Unique nonempty string ID, existing track-name rules, unique nonnegative safe integer order within dialogue, three required booleans and a cue array. New rows default to unlocked, burn eligible and SRT enabled. Burn still requires export opt-in. |
@@ -316,49 +317,33 @@ values must fail explicitly. Reuse the [edit policy](#timing-edits-and-history).
 
 #### Upgrade safeguards
 
-1. Freeze the schema 8 reader and its existing v1–7 migration chain. Validate
-   the result before mapping a nonempty caption lane to `legacy-dialogue`,
-   name Dialogue, order 0, default flags and unchanged cues. Empty lanes
-   create no rows. Preserve the actual source version for the warning.
-2. Before the first upgraded write, including autosave, show the source
-   version, destination version and restore location. Allow cancellation.
-   Recheck that the validated source has not changed. If recovery used
-   the backup, protect those bytes instead of the corrupt main.
-3. Exclusively create and verify a byte-identical
-   `project.before-v9.<sha256>.json` beside the main file. Reuse an existing
-   copy only after byte verification. On mismatch, insufficient space or
-   failed verification stop before replacing either existing file. Keep
-   this copy outside backup rotation. It covers project metadata only.
-4. Validate the upgraded candidate, then use the existing serialized save
-   path. Keep the original on failure. To restore, close the editor, preserve
-   the upgraded files separately and restore the protected JSON as
-   `project.json` in a copy of the original project folder with its media.
-5. [Baseline fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
-   schema 8 reader behavior for v1–8, future-version refusal despite a valid
-   backup and loss of the original from rotation after two saves. When v9
-   is implemented, move the future-version rejection case to v10 and test
-   actual v9 round trips, mixed data rejection, failed upgrades, cancellation,
-   backup recovery, two saves and restoration. Preserve the v8 baseline.
+The owner chose lightweight migration during private development. Keep the
+existing version checks, on-open warning, relational validation and rolling
+backup. [ProjectStore](../apps/engine/src/projectStore.ts) reads versions
+1-8 without rewriting. The next save, including autosave, converts a nonempty
+lane into one unlocked Dialogue row with ID `legacy-dialogue`, order 0, both
+output flags true and no inferred speakers. Preserve cue order, IDs, timing,
+titles and other supported fields. Empty lanes create no rows.
 
-#### Save, recovery and compatibility
+The current single-lane editor accepts only that lossless v9 subset. Other
+valid rows, locks, speaker data, offsets, overlap or styling require later
+editor integration. Refuse unsupported data before fallback or overwrite.
+[Compatibility fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
+old versions, current round trips, unsupported data and backup rotation.
 
-1. Preserve the version 8 reader and earlier migrations. On open, map each
-   nonempty legacy caption lane to one deterministic Dialogue row without
-   guessing speakers. Preserve cue IDs, labels, intervals and order. Leave
-   empty projects empty. Reject unknown versions and invalid references.
-2. Migrate in memory. Before the first upgraded write, explain older-editor
-   incompatibility and preserve a separate recoverable original. A rotating
-   backup alone can be replaced on a subsequent autosave. Cover recovery
-   from backup and failures before allowing writes. The
-   [store](../apps/engine/src/projectStore.ts) now reports the validated
-   source version for migration warnings, including versions 6 and 7.
-   Primary and backup tests cover versions 3 through 7.
-3. Use one bulk command. Recheck project identity, revision or equivalent
+The previous validated main becomes the backup. A second save replaces that
+backup. Copy the project before editing if older builds are needed. Before
+public distribution revisit durable pre-upgrade copies, explicit confirmation,
+restoration support and broader compatibility checks. These are deferred.
+
+#### Future import transaction
+
+1. Use one bulk command. Recheck project identity, revision or equivalent
    confirmed snapshot, FPS, locks, IDs, conflicts and explicit choices at
    confirmation. Reject stale previews with a fresh review. Validate the
    resulting rows together. Preflight serialized command, inverse and redo
    against transport limits. Reject oversized batches before mutation.
-4. Save once through ProjectSession. Record one confirmed inverse covering
+2. Save once through ProjectSession. Record one confirmed inverse covering
    added rows, entries, speaker records and any explicitly displaced content.
    Undo restores original IDs, order and settings. Redo restores the same
    imported IDs. Keep history session-local. Reconcile uncertain responses
@@ -369,8 +354,7 @@ values must fail explicitly. Reuse the [edit policy](#timing-edits-and-history).
 - First slice on schema 8. Project mixed titles and captions into one ordered
   list. Test tied starts, same IDs across kinds, blank projects, locked rows,
   and unchanged source JSON. No persistence, playback or export changes.
-- Before upgraded saves. Test supported old versions through open, first save,
-  reopen and backup recovery. Verify original recovery after two saves.
+- Before enabling advanced rows, verify save, reopen and backup recovery.
   Compare legacy preview boundaries, layer order, duration, MP4 frames with
   burn-in on and off, and SRT output against the same source fixtures.
 - Before enabling import. Test mixed manual and imported edits, style reset,
@@ -474,8 +458,8 @@ interpretation). Timing uses safe integer project frames. The lane cannot overla
 itself, but adjacent cues are allowed. Manual cues remain fixed in timeline time
 through media edits; source-following generated cues and stale warnings come later.
 Frame-rate changes/first-import FPS adoption are blocked once cues exist.
-Schema v8, explicit v1–7 migration, unsupported-version guards and exact save/open
-round-trips are implemented; see [Versioning](./03-data-model.md#versioning).
+Disk schema v9, legacy migration, unsupported-version guards and single-lane
+round trips are implemented. See [Versioning](./03-data-model.md#versioning).
 The cue array extends editor playback duration and draws subtitles in Preview.
 Default video export includes media and visible Text, without SRT subtitles. Optional burn-in renders saved cues and
 extends through trailing cues over black/silence; SRT can be exported separately.

@@ -1,4 +1,5 @@
 import metadata from "../package.json";
+import { STORAGE_VERSION } from "@ve/schema";
 
 export const APP_VERSION = metadata.version;
 export const CREDIT_NAME = "Tombeng027";
@@ -61,7 +62,7 @@ export const HELP_GUIDES = [
     "In Text properties, enable Background for a content-fitted rectangular box behind each text line, with color, opacity (0-1) and padding (0-80 project pixels). It wraps each line, not the whole Text box width. Outline has color/width controls; Shadow has color, opacity, blur and signed offsets. Preview updates as you edit. Use Undo to restore the previous saved setting.",
     "Split, Delete, Copy clip and Paste clip also work on selected Text clips. Copy captures saved settings, not unsaved drafts. An overlap offers Cancel or a new Text track with the original visibility; a new-track paste is one Undo/Redo step and does not move media.",
     "Visible saved Text clips export by default, including content-fitted text backgrounds, outlines/shadows and text-only projects over black. They are separate from SRT subtitles and are not included in Export SRT. Burn in captions controls only the subtitle lane, drawn above Text layers. Native font fallback, wrapping and effect edges/blur may differ slightly; review a short export. Text animations are not included yet.",
-    "New saves use project format 6, including formatted words and optional text effects/backgrounds. Older format-1/2/3/4/5 projects migrate in memory without rewriting on open. Keep a separate copy before saving; do not reopen new saves in older app builds.",
+    `New saves use project format ${STORAGE_VERSION}. Opening an older supported project leaves its files untouched. The next edit can autosave in the new format. Copy the project first if you need to use an older build. The automatic backup holds only the previous save.`,
   ] },
   { title: "Write manual captions", steps: [
     "Expand captions below the timeline. The thin collapsed strip shows cue density; the expanded lane shares the timeline zoom, horizontal scroll and playhead. Expanding makes room in the resizable timeline area.",
@@ -191,7 +192,7 @@ export const FEATURE_GROUPS = [
   ] },
   { title: "Limited / experimental", items: [
     "Source-development builds offer an off-by-default short-segment preview experiment. It prepares nearby short video groups and, while paused, a small window around the playhead in longer groups. It can be combined with the conservative final-frame candidate; that combination keeps one upcoming and one final-frame player. Long groups return to the existing preview source for playback; unavailable segments also fall back. Preparation consumes temporary disk, memory and CPU. Playback, picture accuracy and audio sync are not certified; export still uses originals. This experiment is unavailable in production.",
-    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available; subtitle styling controls and auto-generation are not. New saves use project schema v7; older supported projects migrate in memory with a notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v7 work in older app builds.",
+    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available. Subtitle styling controls and auto-generation remain planned.",
     "Crop trims edges in place without automatically refitting, enlarging or recentering the picture. Enter Crop to enable constraint choices; the menu radio dot and Properties status indicate the selected mode. Move/resize, Appearance and Fit controls are unavailable while Crop mode is active. Pixel rounding can slightly change the locked ratio. Extreme source/project ratios outside the crop limits cannot be locked.",
     "This is a development prototype, not a fully certified editor. Test important edits on copies and check short exports.",
     "Browser codec support, long-video responsiveness and audio drift vary. Preview is not sample-accurate or broad codec/color certification.",

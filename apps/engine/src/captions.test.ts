@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEmptyProject } from "@ve/timeline-core";
-import { SCHEMA_VERSION, type TextClip } from "@ve/schema";
+import { SCHEMA_VERSION, STORAGE_VERSION, type TextClip } from "@ve/schema";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { BACKUP_FILE, PROJECT_FILE, createProjectFolder, readProject, writeProject } from "./projectStore.js";
@@ -70,7 +70,9 @@ describe("caption persistence and compatibility", () => {
     expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe(old);
     opened.project.captionCues = [cue];
     await writeProject(tmp, opened.project);
-    expect(JSON.parse(await readFile(path.join(tmp, PROJECT_FILE), "utf8"))).toMatchObject({ schemaVersion: SCHEMA_VERSION, captionCues: [cue] });
+    expect(JSON.parse(await readFile(path.join(tmp, PROJECT_FILE), "utf8"))).toMatchObject({
+      schemaVersion: STORAGE_VERSION, dialogueTracks: [{ cues: [cue] }],
+    });
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
     expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
   });
@@ -93,7 +95,7 @@ describe("caption persistence and compatibility", () => {
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(backup);
   });
   it("rejects unsupported backups instead of treating them as corrupt data", async () => {
-    await writeFile(path.join(tmp, BACKUP_FILE), JSON.stringify({ ...sample(), schemaVersion: SCHEMA_VERSION + 1 }));
+    await writeFile(path.join(tmp, BACKUP_FILE), JSON.stringify({ ...sample(), schemaVersion: STORAGE_VERSION + 1 }));
     await expect(readProject(tmp)).rejects.toMatchObject({ code: "UNSUPPORTED_PROJECT_VERSION" });
   });
   it("uses relational validation on load and refuses to replace good files with overlapping cues", async () => {
@@ -155,7 +157,7 @@ describe("caption persistence and compatibility", () => {
     } finally { await app.close(); }
   });
   it("returns an explicit unsupported-version rejection on open, leaving files unchanged", async () => {
-    const future = JSON.stringify({ ...sample(), schemaVersion: SCHEMA_VERSION + 1 });
+    const future = JSON.stringify({ ...sample(), schemaVersion: STORAGE_VERSION + 1 });
     await writeFile(path.join(tmp, PROJECT_FILE), future);
     const app = await buildApp(loadConfig({ ENGINE_DATA_DIR: path.join(tmp, "engine"), ENGINE_TOKEN: "secret" }));
     try {

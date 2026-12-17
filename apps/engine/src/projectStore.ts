@@ -1,7 +1,9 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { parseStoredProject, type Project } from "@ve/schema";
+import {
+  parseStoredProject, STORAGE_VERSION, StoredProjectSchema, toEditorProject, toStoredProject, type Project,
+} from "@ve/schema";
 import { validateProject } from "@ve/timeline-core";
 
 export const PROJECT_FILE = "project.json";
@@ -29,12 +31,35 @@ const exists = async (file: string) => {
   }
 };
 
+// Check before the legacy reader strips fields it does not recognize.
+function containsDialogueFields(input: unknown): boolean {
+  if (!input || typeof input !== "object") return false;
+  const hasFields = (items: unknown, keys: string[]) => Array.isArray(items) &&
+    items.some(item => item && typeof item === "object" && keys.some(key => key in item));
+  return "dialogueTracks" in input || "speakers" in input ||
+    ("textTracks" in input && hasFields(input.textTracks, ["srt", "style"])) ||
+    ("captionCues" in input && hasFields(input.captionCues, ["speakerId", "style", "startOffset", "endOffset"]));
+}
+
 function parseProject(text: string): { project: Project | null; problem: string; migratedFromVersion?: number } {
   let json: unknown;
   try { json = JSON.parse(text); }
   catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     return { project: null, problem: "Invalid JSON." };
+  }
+  if (typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === STORAGE_VERSION) {
+    if ("captionCues" in json) throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Mixed caption formats cannot be opened safely.");
+    const stored = StoredProjectSchema.safeParse(json);
+    if (!stored.success) return { project: null, problem: stored.error.issues[0]?.message ?? "Invalid project." };
+    const project = toEditorProject(stored.data);
+    if (!project) throw new StoreError("UNSUPPORTED_PROJECT_VERSION",
+      "This project uses dialogue features this editor cannot preserve. Open it with a compatible editor.");
+    const invalid = validateProject(project);
+    return invalid ? { project: null, problem: invalid.message } : { project, problem: "" };
+  }
+  if (containsDialogueFields(json)) {
+    throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Dialogue data requires the matching project format.");
   }
   const parsed = parseStoredProject(json);
   if (!parsed.ok) {
@@ -44,7 +69,7 @@ function parseProject(text: string): { project: Project | null; problem: string;
   const invalid = validateProject(parsed.project);
   if (invalid) return { project: null, problem: `${invalid.code}: ${invalid.message}` };
   // parseStoredProject validated the source version before migrating in memory.
-  if (parsed.migrated && typeof json === "object" && json !== null && "schemaVersion" in json
+  if (typeof json === "object" && json !== null && "schemaVersion" in json
     && typeof json.schemaVersion === "number") {
     return { project: parsed.project, problem: "", migratedFromVersion: json.schemaVersion };
   }
@@ -71,7 +96,7 @@ export async function writeProject(folder: string, project: Project): Promise<vo
   const backupTemp = path.join(folder, `${BACKUP_FILE}.${token}.tmp`);
   try {
     const previous = await readCandidate(target);
-    await writeFile(temp, JSON.stringify(validated.project, null, 2), { encoding: "utf8", flag: "wx" });
+    await writeFile(temp, JSON.stringify(toStoredProject(validated.project), null, 2), { encoding: "utf8", flag: "wx" });
     if (previous.project && previous.text !== null) {
       await writeFile(backupTemp, previous.text, { encoding: "utf8", flag: "wx" });
       await rename(backupTemp, path.join(folder, BACKUP_FILE));

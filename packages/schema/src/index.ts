@@ -1,4 +1,5 @@
 export * from "./project.js";
+export * from "./dialogueStorage.js";
 export * from "./commands.js";
 export * from "./api.js";
 export * from "./errorCatalog.js";

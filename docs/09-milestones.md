@@ -36,9 +36,10 @@ includes optional grouping and preserving simultaneous dialogue. The read-only
 schema 8 transcript is complete internally. Migration reporting is fixed.
 The [timing prototype](15-captions-concept.md#disposable-timing-experiment)
 and [edit policy](15-captions-concept.md#timing-edits-and-history) are complete
-on disposable data. The [schema 9 proposal](15-captions-concept.md#schema-9-storage-proposal)
-and schema 8 compatibility fixtures are ready for review. The format remains
-at v8 pending approval. Migration and output changes remain gated. AI transcription
+on disposable data. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
+is active on save with lightweight migration and rolling backups. The live
+editor/API remain v8. Next integrate dialogue rows without losing metadata
+or changing legacy output. Export changes remain gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
