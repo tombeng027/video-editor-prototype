@@ -8,7 +8,7 @@ import { timelineDuration } from "../playback.js";
 import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, clampZoom, framesToPx, pxToFrame, rulerTicks, snapClipFrame } from "../timelineMath.js";
 import { useClockState, useClockTick } from "../useClock.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
-import { CaptionWorkspace } from "./CaptionWorkspace.js";
+import { CaptionWorkspace, type CaptionEdit, type CaptionDraft } from "./CaptionWorkspace.js";
 import { resolveShortcut } from "../shortcuts.js";
 import { TextTimelineRows } from "./TextTimelineRows.js";
 import { useFollowPreference } from "../useFollowPreference.js";
@@ -45,7 +45,9 @@ type Props = {
   onReorderAudioTrack?: (trackId: string, direction: -1 | 1) => void;
   onToggleTrackMuted?: (trackId: string, muted: boolean) => void;
   mutationsDisabled?: boolean;
-  onCaptionCommands?: (commands: Command[]) => Promise<boolean>;
+  captionEditor?: React.Ref<CaptionEdit>;
+  onCaptionDraft?: (draft: CaptionDraft | null) => void;
+  onCaptionCommands?: (commands: Command[], direct?: boolean) => Promise<boolean>;
   onCaptionExpand?: () => void;
   onTextCommands?: (commands: Command[]) => Promise<boolean>;
   onAddTextTrack?: () => void;
@@ -104,7 +106,7 @@ export function Timeline({
   onRenameTrack = () => undefined, onLockTrack = () => undefined,
   onReorderVisualTrack, onReorderAudioTrack = () => undefined, onToggleTrackMuted = () => undefined,
   mutationsDisabled = false,
-  onCaptionCommands, onCaptionExpand, onTextCommands, onAddTextTrack,
+  captionEditor, onCaptionDraft, onCaptionCommands, onCaptionExpand, onTextCommands, onAddTextTrack,
 }: Props) {
   const fps = project.settings.fps;
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -854,7 +856,7 @@ export function Timeline({
           )}
         </div>
       </div>
-      {onCaptionCommands && <CaptionWorkspace project={project} clock={clock} zoom={zoom} width={width}
+      {onCaptionCommands && <CaptionWorkspace ref={captionEditor} onDraft={onCaptionDraft} project={project} clock={clock} zoom={zoom} width={width}
         labelWidth={TRACK_LABEL_WIDTH} scrollLeft={captionScrollLeft}
         onScroll={(delta) => { suspendFollow(); scrollTo(scrollLeft.current + delta); }}
         onCommands={onCaptionCommands} disabled={mutationsDisabled} onExpand={onCaptionExpand} />}

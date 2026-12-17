@@ -279,6 +279,13 @@ at `start <= frame < end`. Editor playback duration includes caption ends,
 including caption-only projects and cues after media. The shared clock drives
 caption text/playhead updates without rerendering the editor each frame.
 
+While editing an existing cue, Preview uses valid local wording and timing.
+The lane, playback duration and history use saved cues until confirmation.
+Leaving Captions or switching cues saves the fields together. Video export
+and SRT download wait for confirmation. Invalid changes and failed saves
+keep the draft available for correction or cancellation. New cues require
+Add caption.
+
 SRT import validates UTF-8 text (up to 2 MiB) and all cue intervals before one
 atomic replacement, with explicit confirmation for a nonempty lane. Timestamps
 round to the nearest project frame using rational arithmetic; raw overlaps,

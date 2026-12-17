@@ -1,12 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { captionCuesError, type CaptionCue, type Command, type Project } from "@ve/schema";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { CaptionCueSchema, captionCuesError, type CaptionCue, type Command, type Project } from "@ve/schema";
 import { formatTimecode, MAX_SRT_BYTES, parseSrt, serializeSrt } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
 import { useClockTick } from "../useClock.js";
 import { Modal } from "./Modal.js";
 
+export type CaptionEdit = { dirty: () => boolean; finish: () => Promise<boolean> };
+export type CaptionDraft = { cue: CaptionCue; problem: string | null; failed: boolean };
 type Props = {
+  ref?: React.Ref<CaptionEdit>;
+  onDraft?: (draft: CaptionDraft | null) => void;
   project: Project;
   clock: PlayheadClock;
   zoom: number;
@@ -14,7 +18,7 @@ type Props = {
   labelWidth: number;
   scrollLeft: number;
   onScroll: (delta: number) => void;
-  onCommands: (commands: Command[]) => Promise<boolean>;
+  onCommands: (commands: Command[], direct?: boolean) => Promise<boolean>;
   disabled?: boolean;
   onExpand?: () => void;
 };
@@ -22,13 +26,15 @@ type Fields = { start: string; end: string; text: string };
 type Drag = { cue: CaptionCue; kind: "move" | "start" | "end"; x: number; pointerId: number; project: Project };
 const fieldsFor = (cue: CaptionCue): Fields => ({ start: String(cue.start), end: String(cue.end), text: cue.text });
 
-export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scrollLeft, onScroll, onCommands,
+export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, labelWidth, scrollLeft, onScroll, onCommands,
   disabled = false, onExpand }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newId, setNewId] = useState<string | null>(null);
   const [fields, setFields] = useState<Fields>({ start: "0", end: "1", text: "" });
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<Promise<boolean> | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [importCandidate, setImportCandidate] = useState<{ project: Project; cues: CaptionCue[] } | null>(null);
@@ -47,12 +53,26 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const [dragCue, setDragCue] = useState<CaptionCue | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const selected = project.captionCues.find((cue) => cue.id === selectedId);
-  const cues = [...project.captionCues].sort((a, b) => a.start - b.start);
+  const cues = useMemo(() => [...project.captionCues].sort((a, b) => a.start - b.start), [project.captionCues]);
   const fps = project.settings.fps;
   const locked = disabled || busy || reading;
   const dirty = Boolean(newId || selected && (fields.start !== String(selected.start) ||
     fields.end !== String(selected.end) || fields.text !== selected.text));
-  const selectionDisabled = (cue: CaptionCue) => locked || (dirty && cue.id !== selectedId);
+  const draft = useMemo<CaptionDraft | null>(() => {
+    if (!selected || !dirty || newId) return null;
+    const cue = { id: selected.id, text: fields.text, start: fields.start ? Number(fields.start) : NaN,
+      end: fields.end ? Number(fields.end) : NaN };
+    const problem = !CaptionCueSchema.safeParse(cue).success
+      ? "Enter nonblank text and whole frames with start before end."
+      : cues.some(other => other.id !== cue.id && other.start < cue.end && other.end > cue.start)
+        ? "Caption cues cannot overlap on the caption lane." : null;
+    return { cue, problem, failed };
+  }, [selected, dirty, newId, fields, cues, failed]);
+  useEffect(() => { onDraft?.(draft); }, [draft, onDraft]);
+  useEffect(() => () => onDraft?.(null), [onDraft]);
+  const blocked = Boolean(newId || draft?.problem || draft?.failed);
+  const selectionDisabled = (cue: CaptionCue) => locked || (blocked && cue.id !== selectedId);
+  const edit = (next: Fields) => { setError(null); setFailed(false); setFields(next); };
   const savedStart = selected?.start;
   const savedEnd = selected?.end;
   const savedText = selected?.text;
@@ -70,7 +90,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
       setFields({ start: String(savedStart), end: String(savedEnd), text: savedText });
     }
     else setSelectedId(null);
-    setError(null);
+    setFailed(false); setError(null);
   }, [selectedId, savedStart, savedEnd, savedText, newId, newSaved]);
 
   const cancelDrag = useCallback(() => { drag.current = null; setDragCue(null); }, []);
@@ -80,23 +100,28 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   }, [clock, labelWidth, fps, zoom]);
   useClockTick(clock, placeHead);
 
-  const choose = (cue: CaptionCue) => {
+  const select = (cue: CaptionCue) => {
     clock.pause();
     clock.seek(cue.start);
-    if (dirty) return; // Reselecting the current cue seeks without replacing its draft.
+    if (cue.id === selectedId) return;
     setSelectedId(cue.id);
     setNewId(null);
     setFields(fieldsFor(cue));
     setError(null);
   };
-  const submit = async (commands: Command[], after?: () => void) => {
-    if (disabled || submitting.current) return;
+  const submit = async (commands: Command[], after?: () => void, direct = false) => {
+    if (disabled || submitting.current) return false;
     submitting.current = true;
     setBusy(true);
     setError(null);
     try {
-      if (await onCommands(commands)) after?.();
-      else setError("Caption edit was not confirmed. Check the edit/save guidance above before retrying.");
+      const ok = direct ? await onCommands(commands, true) : await onCommands(commands);
+      if (ok) after?.();
+      else {
+        if (direct) setFailed(true);
+        setError("Caption edit was not confirmed. Check the edit/save guidance above before retrying.");
+      }
+      return ok;
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -105,14 +130,42 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const validate = (cue: CaptionCue) => captionCuesError([
     ...project.captionCues.filter((item) => item.id !== cue.id), cue,
   ]);
+  const finish = (retry = false): Promise<boolean> => {
+    if (pending.current) return pending.current;
+    if (!draft) return Promise.resolve(true);
+    if (locked || (failed && !retry)) return Promise.resolve(false);
+    const problem = draft.problem ?? validate(draft.cue);
+    if (problem) { setError(problem); return Promise.resolve(false); }
+    if (selected && draft.cue.start === selected.start && draft.cue.end === selected.end && draft.cue.text === selected.text) {
+      edit(fieldsFor(selected));
+      return Promise.resolve(true);
+    }
+    pending.current = submit([{ type: "SetCaptionCue", cue: draft.cue }], undefined, true)
+      .finally(() => { pending.current = null; });
+    return pending.current;
+  };
+  useImperativeHandle(ref, () => ({ dirty: () => Boolean(draft || pending.current), finish }));
+  const afterEdit = (action: () => void) => {
+    if (!draft) { action(); return; }
+    void finish().then(ok => { if (ok) action(); });
+  };
+  // Called only after confirmation. React may still be displaying the previous project.
+  const confirmedCues = () => draft
+    ? cues.map(cue => cue.id === draft.cue.id ? draft.cue : cue).sort((a, b) => a.start - b.start)
+    : cues;
+  const choose = (cue: CaptionCue) => {
+    if (cue.id === selectedId) select(cue);
+    else afterEdit(() => select(cue));
+  };
   const newCue = () => {
+    const confirmed = confirmedCues();
     const start = clock.frame;
-    if (cues.some((cue) => start >= cue.start && start < cue.end)) {
+    if (confirmed.some((cue) => start >= cue.start && start < cue.end)) {
       setError("A caption already covers the playhead. Select it to edit, or move to an empty gap.");
       return;
     }
     clock.pause();
-    const next = cues.find((cue) => cue.start > start);
+    const next = confirmed.find((cue) => cue.start > start);
     const end = Math.min(start + Math.max(1, Math.round(2 * fps.num / fps.den)), next?.start ?? Number.MAX_SAFE_INTEGER);
     setSelectedId(null);
     setNewId(crypto.randomUUID());
@@ -120,11 +173,12 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
     setError(null);
   };
   const apply = () => {
-    const cue = { id: newId ?? selectedId ?? "", start: fields.start.trim() ? Number(fields.start) : NaN,
+    if (!newId) { void finish(); return; }
+    const cue = { id: newId, start: fields.start.trim() ? Number(fields.start) : NaN,
       end: fields.end.trim() ? Number(fields.end) : NaN, text: fields.text };
     const problem = validate(cue);
     if (problem) { setError(problem); return; }
-    void submit([newId ? { type: "AddCaptionCue", cue } : { type: "SetCaptionCue", cue }], () => {
+    void submit([{ type: "AddCaptionCue", cue }], () => {
       setSelectedId(cue.id);
       setNewId(null);
     });
@@ -149,7 +203,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const replaceCaptions = (candidate: { project: Project; cues: CaptionCue[] }) => {
     setImportCandidate(null);
     if (candidate.project !== currentProject.current || disabled || dirty) {
-      setError("The project or caption draft changed. Import the SRT file again after applying or cancelling drafts.");
+      setError("The project or caption draft changed. Import the SRT file again after finishing or cancelling edits.");
       return;
     }
     void submit([
@@ -179,7 +233,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   const exportSrt = () => {
     setError(null); setNotice(null);
     try {
-      const content = serializeSrt(project.captionCues, fps);
+      const content = serializeSrt(confirmedCues(), fps);
       const url = URL.createObjectURL(new Blob([content], { type: "application/x-subrip;charset=utf-8" }));
       try {
         const link = document.createElement("a");
@@ -187,7 +241,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
         link.download = `${project.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 60) || "captions"}.srt`;
         document.body.append(link);
         try { link.click(); } finally { link.remove(); }
-        setNotice("SRT download requested. Check your downloads; the project was not changed.");
+        setNotice("SRT download requested. Check your downloads.");
       } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
     } catch (failure) {
       setError(`SRT export failed: ${failure instanceof Error ? failure.message : "The download could not be prepared."}`);
@@ -214,18 +268,22 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
   };
 
   return <section className={`caption-workspace${expanded ? " expanded" : ""}`} aria-label="Captions"
+    onBlur={event => {
+      if (!draft || locked || (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) return;
+      void finish();
+    }}
     onKeyDown={(event) => {
       // Caption focus must never delete/split a media clip. Global Undo/Redo still works outside text fields.
       if (!event.ctrlKey && !event.metaKey && ["s", "S", "Delete", "Backspace", "Escape"].includes(event.key)) event.stopPropagation();
-      if (event.key === "Escape") { cancelDrag(); setError(null); }
+      if (event.key === "Escape") { cancelDrag(); if (!failed) setError(null); }
     }}>
     <div className="caption-heading">
-      <button aria-expanded={expanded} aria-controls={expanded ? "caption-workspace-body" : undefined} onClick={() => {
-        if (!expanded) onExpand?.();
-        setExpanded(!expanded);
+      <button disabled={Boolean(expanded && draft && (locked || blocked))} aria-expanded={expanded} aria-controls={expanded ? "caption-workspace-body" : undefined} onClick={() => {
+        if (!expanded) { onExpand?.(); setExpanded(true); }
+        else afterEdit(() => setExpanded(false));
       }}>{expanded ? "Collapse captions" : "Expand captions"}</button>
       <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>
-      {expanded && <button disabled={locked || dirty} onClick={newCue}>New caption at playhead</button>}
+      {expanded && <button disabled={locked || blocked} onClick={() => afterEdit(newCue)}>New caption at playhead</button>}
       {expanded && <>
         <button disabled={locked || dirty} onClick={() => fileInput.current?.click()}>Import SRT</button>
         <input ref={fileInput} type="file" accept=".srt,application/x-subrip" hidden aria-label="Import SRT file"
@@ -234,9 +292,12 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
             event.target.value = "";
             if (file && !locked && !dirty) void importSrt(file);
           }} />
-        <button disabled={locked || dirty || !cues.length} onClick={exportSrt}>Export SRT</button>
+        <button disabled={locked || blocked || !cues.length} onClick={() => afterEdit(exportSrt)}>Export SRT</button>
         {dirty
-          ? <span role="status">{newId ? "Add caption" : "Apply caption"} or Cancel draft before switching or starting another caption.</span>
+          ? <span role="status">{newId ? "Add caption or Cancel draft before switching or starting another caption."
+            : failed ? "Retry or cancel the draft before switching captions."
+            : blocked ? "Correct or cancel the draft before switching captions."
+            : "Leaving Captions or switching cues saves text and timing together."}</span>
           : <span className="muted">Video export: enable Burn in captions to include saved cues.</span>}
       </>}
     </div>
@@ -275,7 +336,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
             onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
             {expanded && <>
               <button className="caption-select" disabled={selectionDisabled(saved)} onClick={() => choose(saved)} aria-label={`Select caption: ${saved.text}`}
-                title="Select caption; drag the block to move it after applying text/timing drafts">{cue.text}</button>
+                title="Select caption. Finish editing text and timing before dragging.">{cue.text}</button>
               <button className="tl-trim-handle left" data-caption-edge="start" disabled={locked || dirty}
                 aria-label={`Retime caption start: ${saved.text}`} />
               <button className="tl-trim-handle right" data-caption-edge="end" disabled={locked || dirty}
@@ -299,17 +360,18 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
         {selected || newId ? <>
           <div className="caption-timing">
             <label>Start frame<input type="number" step="1" min="0" aria-label="Caption start frame" disabled={locked}
-              value={fields.start} onChange={(event) => setFields({ ...fields, start: event.target.value })} /></label>
+              value={fields.start} onChange={(event) => edit({ ...fields, start: event.target.value })} /></label>
             <label>End frame (exclusive)<input type="number" step="1" min="1" aria-label="Caption end frame" disabled={locked}
-              value={fields.end} onChange={(event) => setFields({ ...fields, end: event.target.value })} /></label>
+              value={fields.end} onChange={(event) => edit({ ...fields, end: event.target.value })} /></label>
             <span className="muted">{fps.num}/{fps.den} fps</span>
           </div>
           <label>Caption text<textarea aria-label="Caption text" disabled={locked} maxLength={2000}
-            value={fields.text} onChange={(event) => setFields({ ...fields, text: event.target.value })} /></label>
+            value={fields.text} onChange={(event) => edit({ ...fields, text: event.target.value })} /></label>
           <div className="caption-actions">
-            <button type="submit" disabled={locked || !dirty}>{newId ? "Add caption" : "Apply caption"}</button>
+            {newId && <button type="submit" disabled={locked}>Add caption</button>}
+            {draft?.failed && <button type="button" disabled={locked} onClick={() => void finish(true)}>Retry caption</button>}
             <button type="button" disabled={locked} onClick={() => {
-              setNewId(null); setError(null);
+              setNewId(null); setError(null); setFailed(false);
               if (selected) setFields(fieldsFor(selected));
             }}>Cancel draft</button>
             {selected && <>
@@ -321,7 +383,7 @@ export function CaptionWorkspace({ project, clock, zoom, width, labelWidth, scro
             </>}
           </div>
         </> : <p className="muted">Select a cue to edit its text and timing.</p>}
-        {error && <p role="alert" className="error">{error}</p>}
+        {(error || draft?.problem) && <p role="alert" className="error">{error ?? draft?.problem}</p>}
         {reading && <p role="status">Reading SRT...</p>}
         {notice && <p role="status">{notice}</p>}
       </form>

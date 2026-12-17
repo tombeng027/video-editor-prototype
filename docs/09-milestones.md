@@ -25,8 +25,9 @@ checks passed. Owner acceptance pending. TEXT-01 now saves directly on
 `feat/direct-text-properties`. Owner feedback on the basic workflow at
 6162a73 was positive. CROP-01 implemented on `feat/direct-crop-properties`
 based on 4f12631. Focused desktop checks passed. Owner accepted the basic
-workflow at 1c8e635. The [existing caption review](24-product-polish.md#resume-here)
-proposes grouped saves for existing cues. Implementation awaits approval.
+workflow at 1c8e635. [CAP-02](24-product-polish.md#resume-here) implemented
+on `feat/direct-caption-edits` based on 4919112. Focused checks and isolated
+desktop exports passed. Owner review pending. New captions still require Add.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 

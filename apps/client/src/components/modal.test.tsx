@@ -750,6 +750,43 @@ describe("shared modal input policy", () => {
     expect(screen.getByRole("button", { name: "Dismiss migration notice" })).toBeDefined();
   });
 
+  it("checks existing caption edits before exporting or leaving the project", async () => {
+    let project = structuredClone(response.project);
+    project.captionCues = [{ id: "one", start: 0, end: 30, text: "Saved" }];
+    project.textTracks = [{ ...newTextTrack(project), clips: [newTextClip(project, 0)] }];
+    const close = vi.fn();
+    let confirm!: () => void;
+    const pending = new Promise<void>(resolve => { confirm = resolve; });
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      await pending;
+      const result = applyCommands(project, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      project = result.project;
+      return { ok: true, data: { project, inverse: result.inverse } };
+    });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={close} />);
+    fireEvent.click(screen.getByText("Expand captions"));
+    fireEvent.click(screen.getByRole("button", { name: "Select caption: Saved" }));
+    const text = screen.getByLabelText("Caption text");
+    fireEvent.change(text, { target: { value: " " } });
+    const download = screen.getByRole("button", { name: "Export" });
+    const leave = screen.getByRole("button", { name: /Projects/ });
+    expect(download).toHaveProperty("disabled", true);
+    expect(leave).toHaveProperty("disabled", true);
+    fireEvent.change(text, { target: { value: "Final" } });
+    fireEvent.click(download);
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => { confirm(); await pending; });
+    await screen.findByText(/Captions are not included unless Burn in captions/);
+    expect(project.captionCues[0]?.text).toBe("Final");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.change(text, { target: { value: "Before leaving" } });
+    await act(async () => { fireEvent.click(leave); });
+    expect(close).toHaveBeenCalledOnce();
+    expect(project.captionCues[0]?.text).toBe("Before leaving");
+  });
+
   it("saves caption UI edits through confirmed history without touching the selected media clip", async () => {
     let project = structuredClone(response.project);
     project.assets = [{
@@ -785,7 +822,11 @@ describe("shared modal input policy", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: "Split caption" }), { key: "s" });
     expect(api.sendCommands).toHaveBeenCalledOnce();
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Edited caption" } });
-    fireEvent.submit(screen.getByRole("form", { name: "Caption editor" }));
+    expect(screen.getByText("Editing caption")).toBeDefined();
+    expect(project.captionCues[0]?.text).toBe("Manual caption");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse captions" }));
+    await screen.findByRole("button", { name: "Expand captions" });
+    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
     await waitFor(() => expect(project.captionCues[0]?.text).toBe("Edited caption"));
     await waitForCaptionReady();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));

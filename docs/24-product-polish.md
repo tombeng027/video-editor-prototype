@@ -4,22 +4,26 @@
 
 ## Resume here
 
-**2026-12-17 · CAP-02 proposed after source review at 1c8e635.**
-CaptionWorkspace currently blocks switching and SRT actions while dirty.
-Preview and video export use saved cues. The editor's navigation and Export
-checks cover Text and Crop, but cannot see a local caption draft. A blur-only
-save would miss disabled destinations and could interrupt timing edits.
+**2026-12-17 · CAP-02 implemented on feat/direct-caption-edits based on 4919112.**
+Owner acceptance pending. Review switching, grouped Undo and Cancel draft.
+Animation replacement remains a separate assessment.
 
-Proposed pending approval: treat text, start and end of one existing cue as
-one Undo step. Allow Tab between fields and Enter for line breaks. Finish on
-leaving the group, including a single click to switch cues. Validate and
-confirm before seeking, collapsing, leaving the project or exporting. On
-failure keep the draft and selection. Cancel draft must skip the save.
-Keep Add caption explicit, preserve CAP-01 protections and leave timing
-math, dragging, split, merge, delete and SRT replacement unchanged.
-Test a temporary invalid range corrected before leaving, same-cue seeking,
-rapid switches, failure/retry, Undo and both SRT and burned video output.
-Animation replacement remains separate.
+Existing cues preview valid wording and timing. Tab between fields and use
+Enter for line breaks. Switching, collapsing or leaving Captions saves one
+Undo step. Reselecting the current cue seeks to its saved start. Cancel draft
+does not save. Invalid or unconfirmed edits retain selection and input.
+Projects and both export paths wait for confirmation. New captions still
+require Add caption. No changes to timing math, drag, split, merge, delete,
+project format or import confirmation.
+
+47 focused tests passed, including temporary invalid ranges, switching,
+simulated failure/retry, duplicate clicks, history, preview and Help.
+Client typecheck and changed-file lint passed. Isolated Electron verified
+Cancel, single-click switching, Undo/Redo and export while editing. SRT
+contained the revised text and 0.200–0.800 s and 1.000–2.000 s intervals.
+On a black 640×360 video at 30 fps, burned text appeared only on frames
+6–23 and 30–59. The second cue reflected a further edit to a single letter.
+Video export requires a timeline clip. No real disk failure was induced.
 
 **CROP-01 implemented on feat/direct-crop-properties based on 4f12631.**
 Owner accepted the basic workflow at 1c8e635.
@@ -56,8 +60,7 @@ unapplied edits. No loss of previously saved content was observed.
   its list entry reset both fields to Saved/60 and disabled Apply. Clicking
   the timeline block also discarded edited wording. Pressing New caption at
   playhead twice with text entered between presses cleared the new text.
-  CaptionWorkspace already restricts dragging and SRT actions while dirty.
-  Implemented behavior: reselecting the same cue preserves fields and still seeks.
+  Historical CAP-01 behavior before CAP-02: reselecting the same cue preserves fields and still seeks.
   Switching cues or starting another draft while dirty keeps the draft and
   explains how to apply or cancel. Both regression tests failed before the
   fix. All 24 caption workspace tests passed afterwards, including invalid

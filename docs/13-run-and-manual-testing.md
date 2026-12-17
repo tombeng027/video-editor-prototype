@@ -1258,14 +1258,20 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   saved cues remain visible in Preview.
 - [ ] Change a saved cue's text and end frame. Reselect it from the list and
   timeline by click and Enter. Verify the playhead seeks to its saved start
-  and both fields survive. Other cues and New caption must be unavailable
-  with guidance until Apply or Cancel. Repeat for a new draft and confirm
-  Add or Cancel restores navigation. Try an invalid end before reselecting.
+  and both fields survive. Switch to another cue with one click. Undo and
+  Redo must restore the wording and timing together. Repeat by collapsing
+  or leaving Captions. Check that Cancel draft makes no edit.
+- [ ] Tab between start, end and text. Temporarily set start past end. Confirm
+  the draft stays editable, switching and export are blocked and no edit is
+  sent. Correct end, type two lines with Enter, then try Export SRT directly.
+  Verify both lines and the new times. Repeat with a media clip and Export
+  with Burn in captions. Verify the edited wording and exclusive end frame.
 - [ ] At an empty playhead position choose New caption at playhead. Enter Unicode
   and multiline plain text and whole-frame start/end values, then Add caption.
-  Before Add/Apply no project change is saved; Cancel draft discards it.
+  Before Add no project change is saved. Switching cues stays blocked until
+  Add caption or Cancel draft.
 - [ ] Select a cue in the lane/list: playback pauses and seeks to its start while
-  the media selection remains unchanged. Apply wording/timing changes, Undo/Redo,
+  the media selection remains unchanged. Save wording/timing changes, Undo/Redo,
   close and reopen; the saved text/timing and cue count agree.
 - [ ] Try blank text, fractional/empty frames, end before start and overlapping
   cues on this copy: show validation and save nothing. Adjacent cues are allowed.
@@ -1284,7 +1290,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   and exclusive end; text follows without moving with clip transforms/crop.
   Literal markup stays text, not styled HTML. Test captions on media, gaps and
   after media ends; editor playback reaches the last cue.
-- [ ] Apply/cancel text drafts, then Import SRT from a small UTF-8 file with
+- [ ] Finish or cancel text drafts, then Import SRT from a small UTF-8 file with
   multiline text. With existing cues, Cancel replacement: nothing changes.
   Import again and confirm replacement: only captions change. One Undo restores
   the old lane; one Redo restores the import. Reopen to check persistence.

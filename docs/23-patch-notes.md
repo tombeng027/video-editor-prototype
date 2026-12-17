@@ -6,6 +6,9 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Existing captions preview valid edits and save text and timing together
+  when you switch cues, collapse or leave Captions. Cancel draft discards
+  the edit. New captions still require Add caption.
 - Crop percentages now save together when you press Enter or leave Crop.
   Tab between fields to adjust several edges in one Undo step. Typing and
   pasting the same number give consistent aspect-locked framing.
