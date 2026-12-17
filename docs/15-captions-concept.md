@@ -107,6 +107,45 @@ The file fits 2 MiB, but the [command endpoint](../apps/engine/src/projectRoutes
 allows 8 MiB. Preflight expanded payloads and inverse operations. Evaluate a
 bulk command before raising limits or splitting one import across saves.
 
+### Desktop and storage comparison at 987e93b
+
+Reuse the fixtures above with the caption replacement and two Text rows.
+Replacement is a comparison baseline only. Both retain the manual title.
+Text also retains the existing cue. Compact project JSON survived a current
+schema round trip. Median reducer times over 11 middle-line edits include
+separate inverse and redo calls. Serialized history states matched exactly.
+
+| Entries and storage | JSON bytes | Edit / Undo / Redo (ms) | Editor mount (ms) | Expand captions (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 100 captions | 6,783 | 0.28 / 0.28 / 0.34 | 28–32 | 33–34 |
+| 100 Text clips | 25,921 | 0.64 / 0.67 / 0.55 | 28–32 | — |
+| 1,000 captions | 66,500 | 1.70 / 1.65 / 1.79 | 34–39 | 91–100 |
+| 1,000 Text clips | 254,904 | 4.68 / 4.55 / 4.75 | 112–117 | — |
+
+Two opposite-order runs of the production React Editor in offscreen Electron
+at 1440×900, 60 Hz after 10-entry warm-up. Measure through two animation
+callbacks (roughly 33 ms baseline). Four alternating selections via caption
+buttons or Enter on Text stayed near baseline. Six alternating timeline zoom
+actions reached 66 ms for 1,000 captions and 78 ms for 1,000 Text clips.
+Caption expansion adds to mount. All entries mount in the editing surfaces.
+[PreviewText](../apps/client/src/components/PreviewText.tsx) also keeps
+inactive layers in the DOM. Test rendering only active layers if larger
+projects show stalls, preserving selection, editing and boundary behavior.
+
+Over 2.4 seconds of playback, 95th percentile callback gaps were 17–18 ms.
+Checked active preview elements before and after the first speaker change
+for both sizes and representations. This measures renderer scheduling only.
+No media decoding, engine, disk saves, migration, export or sustained playback
+was tested. Discarded a throttled hidden-window run.
+
+Recommendation pending owner approval. Unify selection and editing over
+existing IDs first. Keep compact dialogue cues and styled titles. Converting
+all cues to clips costs about 3.8× the JSON here and changes output behavior.
+The single lane cannot persist independent speaker rows. Next design compact
+row membership, shared style defaults with overrides and explicit video/SRT
+inclusion. Compare against extending Text tracks. Require legacy output parity,
+atomic bulk history and payload checks before implementing persistence.
+
 ### Delivery order and acceptance
 
 1. **Complete internally**. The [speaker analyzer](../packages/timeline-core/src/speakerLabels.ts)
@@ -123,8 +162,7 @@ bulk command before raising limits or splitting one import across saves.
    boundaries are valid. Discarding the result cancels the preview. The caller
    must rebuild from current project data before confirmation. There is no
    UI, project write, skip or replacement action in this step.
-3. Compare storage options and measure desktop timeline/Preview behavior at
-   100 and 1,000 cues. Decide speaker metadata, track styling, output roles,
+3. Desktop and storage baseline complete above. Decide speaker metadata, track styling, output roles,
    overlaps and large-batch handling before committing to persistence.
    Confirm scope before schema, time math or export architecture changes.
 4. Integrate non-destructive import, shared Properties and transcript editing

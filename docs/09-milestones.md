@@ -30,8 +30,9 @@ on `feat/direct-caption-edits` based on 4919112. Focused checks and isolated
 desktop exports passed. Owner reported the basic workflow working at e69caad.
 New captions still require Add. Continue with the [unified Text and subtitle
 plan](15-captions-concept.md#delivery-order-and-acceptance). Internal speaker
-analysis and disposable mapping previews are complete. Next compare storage
-options and measure desktop behavior at 100 and 1,000 cues. Storage, output roles and overlapping import
+analysis, disposable mapping previews and the 100/1,000-entry desktop
+comparison are complete. Next review compact speaker rows and shared editing
+before persistence. Storage, output roles and overlapping import
 remain undecided. AI transcription and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
