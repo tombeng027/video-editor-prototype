@@ -27,7 +27,9 @@ and an editor-only [uncertainty marker](15-captions-concept.md#speaker-uncertain
 71 focused tests passed. Electron distinguished the original matching lines in
 both list and selection. Phase B on `feat/dialogue-overlaps` adds informational
 [overlap indicators](15-captions-concept.md#overlap-indicators) and selection
-details. Focused tests and isolated desktop checks passed. Next review visual
+details. On `feat/dialogue-overlap-preference`, Settings > Timeline > Editing
+aids controls both. 49 focused checks and two isolated Electron launches
+verified the preference and unchanged project file. Next review visual
 clarity and the 100 ms list threshold. Confirmation storage and automatic
 scoring remain deferred.
 

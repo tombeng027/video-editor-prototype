@@ -271,6 +271,48 @@ describe("shared modal input policy", () => {
     expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
   });
 
+  it("toggles dialogue overlaps immediately across projects without changing selection or speaker labels", () => {
+    const project = toStoredProject(clipboardProject());
+    project.speakers = [{ id: "jo", name: "Jo" }];
+    project.dialogueTracks = [{ id: "d", name: "Dialogue", locked: false, order: 0, burn: true, srt: true,
+      cues: [{ id: "first", text: "First", speakerId: "jo", start: 0, end: 30 },
+        { id: "second", text: "Second", start: 15, end: 45 }] }];
+    const props = { config, project, folder: response.folder, health, onClose: vi.fn() };
+    const toggle = (checked: boolean) => {
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show dialogue overlaps", checked }));
+      fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    };
+    const view = render(<Editor {...props} />);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("First"));
+    expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
+    expect(screen.getByText(/for 500 ms/)).toBeTruthy();
+    toggle(true);
+    expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
+    expect(screen.queryByText(/for 500 ms/)).toBeNull();
+    expect(screen.getAllByLabelText("Speaker unconfirmed")).toHaveLength(2);
+    expect((screen.getByLabelText("Dialogue text") as HTMLTextAreaElement).value).toBe("First");
+    view.unmount();
+    render(<Editor {...props} project={{ ...project, id: "different" }} />);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
+    toggle(false);
+    expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("keeps dialogue overlaps visible when saving the preference fails", () => {
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full"); });
+    fireEvent.click(screen.getByRole("switch", { name: "Show dialogue overlaps" }));
+    expect(screen.getByRole("alert").textContent).toContain("Could not save the overlap preference");
+    expect(screen.getByRole("switch", { name: "Show dialogue overlaps", checked: true })).toBeTruthy();
+  });
+
   it("reports invalid or unsaved follow defaults", () => {
     localStorage.setItem("ve.follow-playhead-default.v1", "invalid");
     render(<Landing config={config} health={health} onOpened={vi.fn()} />);

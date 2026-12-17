@@ -15,6 +15,19 @@ Later checks and approved fixes are recorded under each step.
 The map covers the paths relevant to the next Dialogue work. Packaging,
 AI, release work and a general visual redesign are outside this review.
 
+## Editing aids
+
+Give users control over optional visual guides. Explain what disappears,
+where the preference applies and whether it affects output. Use the existing
+profile preference mechanism for display choices across projects. Keep the
+underlying data, permissions, history and output independent. Review any
+indicator whose absence could imply verification or hide a restriction
+before making it optional.
+
+For Dialogue, Settings and CaptionWorkspace share useDialogueOverlapPreference.
+Turning it off skips interval analysis for display and hides both markers and
+details. Speaker uncertainty and existing lock labels stay visible.
+
 ## Confidence and verification
 
 For inferred or imported information, the feature that interprets the evidence

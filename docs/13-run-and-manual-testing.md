@@ -1560,6 +1560,10 @@ Include one 100 ms overlap, one isolated 1 ms overlap and two adjacent lines.
 Only the first pair should show ⇄. Select either short-overlap cue to see
 1 ms. Adjacent lines should report no overlap. Check that selecting a cue
 overlapping a locked row leaves the unlocked cue editable.
+With a cue selected, turn off Show dialogue overlaps under Settings > Timeline.
+Markers and details should disappear immediately. Check selection, speaker
+uncertainty and locks remain. Restart with the same profile, verify the
+preference is still off, then enable it and check both aids return.
 Check the preview warning, absent single-lane controls and disabled Export.
 Expand Dialogue, edit an unlocked line and switch to a locked one. Confirm
 the first wording saves and the locked text is read only. Undo, redo and

@@ -231,6 +231,10 @@ Select a cue to see all positive intersections, including shorter ones.
 Endpoints that only touch are adjacent. Durations display in rounded
 milliseconds. The threshold uses exact timing before rounding.
 
+Settings > Timeline > Editing aids > Show dialogue overlaps controls the
+markers and selected-cue details together. It defaults on and takes effect
+immediately across projects in the current profile.
+
 The marker is an editing aid. It never retimes cues, changes permissions,
 requires verification or appears in output. Track locks reflect explicit user
 choices only. Placement and output conflicts remain separate decisions.

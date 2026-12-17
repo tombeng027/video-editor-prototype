@@ -4,6 +4,7 @@ import { analyzeDialogueOverlaps, buildTranscript, formatDialogueTimestamp, form
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
 import { useClockTick } from "../useClock.js";
+import { useDialogueOverlapPreference } from "../useDialogueOverlapPreference.js";
 import { Modal } from "./Modal.js";
 
 export type CaptionEdit = { dirty: () => boolean; finish: () => Promise<boolean> };
@@ -61,6 +62,7 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
   const [dragCue, setDragCue] = useState<CaptionCue | null>(null);
   const head = useRef<HTMLDivElement>(null);
   const native = "dialogueTracks" in project;
+  const { enabled: showOverlaps } = useDialogueOverlapPreference();
   const fps = project.settings.fps;
   const rows = useMemo(() => new Map(native ? project.dialogueTracks.map(row => [row.id, row] as const) : []), [project, native]);
   const { cues, overlaps } = useMemo<{ cues: Item[]; overlaps: ReturnType<typeof analyzeDialogueOverlaps> | null }>(() => {
@@ -71,8 +73,8 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
       interval: formatDialogueTimestamp(entry.start, fps, entry.startOffset) + " → " +
         formatDialogueTimestamp(entry.end, fps, entry.endOffset),
     }));
-    return { cues: items, overlaps: analyzeDialogueOverlaps(dialogue, fps, OVERLAP_BADGE_MS) };
-  }, [project, native, fps]);
+    return { cues: items, overlaps: showOverlaps ? analyzeDialogueOverlaps(dialogue, fps, OVERLAP_BADGE_MS) : null };
+  }, [project, native, fps, showOverlaps]);
   const selected = cues.find(cue => keyFor(cue) === selectedId);
   const matches = useMemo(() => selected && overlaps ? overlaps.details(selected.id) : [], [selected, overlaps]);
   const speaker = (name: string) => <strong>{name} <span role="img" aria-label="Speaker unconfirmed" title="Speaker unconfirmed">?</span></strong>;
