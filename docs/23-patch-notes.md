@@ -6,6 +6,9 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Text Properties now saves edits without an Apply button. Finish typing by
+  leaving the editor and its toolbar or pressing Ctrl+Enter. Individual
+  settings can be undone separately. Invalid changes stay editable.
 - Reselecting a caption keeps your text and timing edits. Save or cancel
   the draft before switching captions or starting another one.
 - Text Properties now shows a blue outline when you tab into the editable text field.

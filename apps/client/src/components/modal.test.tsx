@@ -433,7 +433,7 @@ describe("shared modal input policy", () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
-  it("creates editable text tracks, saves typography only on Apply, and restores exact text through Undo/Redo", async () => {
+  it("creates editable text tracks, saves text on blur and formatting directly, and restores exact text through Undo/Redo", async () => {
     let project = structuredClone(response.project);
     vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
       const applied = applyCommands(project, commands);
@@ -447,28 +447,17 @@ describe("shared modal input policy", () => {
     const text = await screen.findByLabelText("Text content");
     const original = structuredClone(project.textTracks);
     replaceRichText(text, "Hello\nworld");
-    fireEvent.change(screen.getByLabelText("Font"), { target: { value: "Georgia" } });
-    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "48" } });
-    fireEvent.change(screen.getByLabelText("Text color"), { target: { value: "#ff0000" } });
     selectRichText(text);
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     fireEvent.click(screen.getByRole("button", { name: "Italic" }));
-    fireEvent.click(screen.getByLabelText("Enable text outline"));
-    fireEvent.change(screen.getByLabelText("Outline color"), { target: { value: "#ff0000" } });
-    fireEvent.change(screen.getByLabelText("Outline width (px)"), { target: { value: "4.5" } });
-    fireEvent.click(screen.getByLabelText("Enable text shadow"));
-    fireEvent.change(screen.getByLabelText("Shadow blur (px)"), { target: { value: "8" } });
-    fireEvent.click(screen.getByLabelText("Enable text background"));
-    fireEvent.change(screen.getByLabelText("Background padding (px)"), { target: { value: "12" } });
     expect(project.textTracks).toEqual(original);
     const calls = vi.mocked(api.sendCommands).mock.calls.length;
     fireEvent.keyDown(text, { key: "v", code: "KeyV", ctrlKey: true });
     expect(api.sendCommands).toHaveBeenCalledTimes(calls);
-    fireEvent.click(screen.getByRole("button", { name: "Apply text" }));
+    expect(screen.queryByRole("button", { name: "Apply text" })).toBeNull();
+    fireEvent.blur(text);
     await waitFor(() => expect(project.textTracks[0]!.clips[0]).toMatchObject({
-      text: "Hello\nworld", style: { fontFamily: "Georgia", fontSize: 48, color: "#ff0000",
-        outline: { color: "#ff0000", width: 4.5 }, shadow: { blur: 8, opacity: 0.6 },
-        background: { color: "#000000", opacity: 0.65, padding: 12 } },
+      text: "Hello\nworld",
       runs: [{ text: "Hello\nworld", bold: true, italic: true }],
     }));
     const edited = structuredClone(project.textTracks);
@@ -478,13 +467,58 @@ describe("shared modal input policy", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     await waitFor(() => expect(project.textTracks).toEqual(edited));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Apply text" })).toHaveProperty("disabled", false));
+    await waitFor(() => expect(screen.getByLabelText("Text content").textContent).toBe("Helloworld"));
     replaceRichText(screen.getByLabelText("Text content"), "Discard this");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel text changes" }));
+    fireEvent.keyDown(screen.getByLabelText("Text content"), { key: "Escape" });
     expect(screen.getByLabelText("Text content").textContent).toBe("Helloworld");
     expect(project.textTracks).toEqual(edited);
+    await act(async () => { fireEvent.change(screen.getByLabelText("Font"), { target: { value: "Georgia" } }); });
+    fireEvent.change(screen.getByLabelText("Font size"), { target: { value: "48" } });
+    await act(async () => { fireEvent.blur(screen.getByLabelText("Font size")); });
+    await act(async () => { fireEvent.change(screen.getByLabelText("Text color"), { target: { value: "#ff0000" } }); });
+    for (const label of ["Enable text outline", "Enable text shadow", "Enable text background"]) {
+      await act(async () => { fireEvent.click(screen.getByLabelText(label)); });
+    }
+    expect(project.textTracks[0]!.clips[0]).toMatchObject({
+      text: "Hello\nworld", runs: edited[0]!.clips[0]!.runs,
+      style: { fontFamily: "Georgia", fontSize: 48, color: "#ff0000",
+        outline: expect.anything(), shadow: expect.anything(), background: expect.anything() },
+    });
     expect(screen.getByRole("button", { name: "Export" })).toHaveProperty("disabled", false);
   });
+  it("protects Text Properties when switching clips and waits for the confirmed edit", async () => {
+    let project = structuredClone(response.project);
+    const source = newTextClip(project, 0), other = { ...newTextClip(project, 120), text: "Other" };
+    project.textTracks = [{ ...newTextTrack(project), clips: [source, other] }];
+    let confirm!: () => void;
+    const pending = new Promise<void>(resolve => { confirm = resolve; });
+    vi.mocked(api.sendCommands).mockImplementation(async (_config, commands) => {
+      await pending;
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      project = applied.project;
+      return { ok: true, data: { project, inverse: applied.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const select = (id: string) => fireEvent.keyDown(view.container.querySelector('[data-clip-id="' + id + '"]')!, { key: "Enter" });
+    select(source.id);
+    const size = screen.getByLabelText("Font size");
+    fireEvent.change(size, { target: { value: "401" } });
+    select(other.id);
+    expect(screen.getByText("Change not applied")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Export" })).toHaveProperty("disabled", true);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.change(size, { target: { value: "78" } });
+    expect(screen.getByText("Editing text")).toBeDefined();
+    select(other.id);
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+    expect(screen.getByLabelText("Text content").textContent).toBe(source.text);
+    await act(async () => { confirm(); await pending; });
+    expect(screen.getByLabelText("Text content").textContent).toBe("Other");
+    select(source.id);
+    expect(screen.getByLabelText("Font size")).toHaveProperty("value", "78");
+  });
+
   it("saves canvas text as one confirmed Undo/Redo step and keeps typing shortcuts inside the textbox", async () => {
     let project = structuredClone(response.project);
     const source = newTextClip(project, 0);

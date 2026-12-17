@@ -4,10 +4,16 @@
 
 ## Resume here
 
-**2026-12-17 · Text and captions · UI-02 implemented on fix/text-properties-focus based on c3d1fb7.**
+**2026-12-17 · TEXT-01 implemented on feat/direct-text-properties based on 311f3d5.**
+Owner approved direct editing in phases. Start with Text Properties. Confirm
+the interaction and Undo boundaries with the owner before moving to Crop
+Properties. Existing captions and animation replacement remain separate reviews.
+Preserve explicit creation and destructive confirmations.
+
+UI-02 implemented on fix/text-properties-focus based on c3d1fb7.
 Desktop checks passed. Owner acceptance pending. Draft review at eb69d1e
 found two separate risks. CAP-01 implemented on fix/caption-draft-safety
-based on 8dbc71f. Owner acceptance pending. Next, agree TEXT-01 scope.
+based on 8dbc71f. Owner acceptance pending.
 
 ### Draft safety in Text and captions
 
@@ -33,16 +39,21 @@ unapplied edits. No loss of previously saved content was observed.
   Autosaved. Select another existing Text clip with Enter and return using
   Enter. The original ID was selected but the draft was gone. Adding a new
   Text clip on another track also replaced the draft. Adding just the track
-  preserved it. Review selection and remount paths separately. Distinguish
-  unsaved text from project save status, preserve recovery/error priority
-  and require an explicit choice before dropping edits. Keep Apply as one
-  undoable edit. Do not change canvas editing or persist drafts by default.
-  Scope review at 8dbc71f: track-only edits update local trackId, invalid
-  content clears the preview draft and the component key includes the
-  selected track. Track unapplied changes separately from preview validity.
-  Consider direct selection, Escape, command-driven selection and same-track
-  remounts before choosing where to guard. Do not block navigation after
-  reverting to the original values.
+  preserved it.
+  **Direct editing replaces the proposed Apply guard.** Typing and formatting
+  save together when leaving the editor and toolbar or pressing Ctrl+Enter.
+  Choices and toggles save directly. Related timing fields can settle together.
+  Unfinished text has separate status from Preview validity. Clip switches,
+  Projects and Export wait for confirmation. Timeline mutations (including
+  adding a clip) require finishing the edit first. Invalid and failed drafts
+  stay local for correction or discard. No change to project schema or engine.
+  Isolated Electron confirmed selection and return, Undo/Redo, invalid font
+  size 401 followed by 78, and three rapid effect toggles. In a separate
+  text-only run, clicking Export while typing saved the new title before
+  the dialog opened. First-frame bright text width changed from 103 px
+  ("Your text") to 2 px ("I"). Failure and retry used simulated responses.
+  Native color picker, long sessions, window shutdown and real disk failures
+  remain unverified. See the [manual checks](13-run-and-manual-testing.md#editable-text-track-acceptance).
 
 ### UI-02 — keyboard focus
 

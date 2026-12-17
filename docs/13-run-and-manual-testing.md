@@ -82,8 +82,16 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
 
 - [ ] Add text track, move the playhead and choose + Text. A three-second text
   object appears there; select it and edit multiline text, font, size, color,
-  bold/italic and alignment. Preview valid drafts; verify Apply saves one Undo
-  step and Cancel restores the saved version.
+  bold/italic and alignment. Verify typing and formatting preview together.
+  Leave the editor and its toolbar or press Ctrl+Enter to save one Undo step.
+  Escape cancels unfinished typing. Tabbing through unchanged controls adds
+  no history. Font, alignment, final color and toggles save directly.
+- [ ] Switch clips while typing, then return and check the saved words. Click
+  Export while typing and confirm the exported title includes the final edit.
+  Try 401 for font size. Verify Change not applied, preserved input and blocked
+  export and clip switching. Correct to 78 and leave the field or press Enter.
+  Check Undo/Redo. Edit start and duration together, then change only the
+  destination track. Check that a rejected overlap retains input for correction.
 - [ ] Drag text in Preview, then drag its corner handle horizontally to resize.
   Check normalized position/scale in Properties. Cancel an unfinished drag with
   Escape; verify nothing saves. Check portrait and landscape canvas shapes.
@@ -112,11 +120,11 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
   unchanged editor must not add an edit, including formatted multiline text.
 - [ ] Paste formatted words: bold/italic survive, unsupported fonts/colors/
   underline do not. Check blank paragraphs, trailing newlines and soft breaks.
-  Properties Apply/Cancel, changing font/size/color, clip copy/paste/split,
+  Properties editing, changing font/size/color, clip copy/paste/split,
   save/reopen and a short export must retain the formatted word ranges.
 - [ ] Enable Outline; change color/width. Enable Shadow; change color/opacity/
-  blur and try positive, negative and fractional offsets. Preview changes before
-  Apply; Cancel restores saved effects, Apply saves one Undo step and Undo/Redo
+  blur and try positive, negative and fractional offsets. Preview changes while
+  typing. Enter or leaving the field saves one Undo step and Undo/Redo
   restores exact settings. Disabling removes the effect; re-enabling uses defaults.
   Effects apply to all words without changing existing Bold/Italic ranges.
   Check scaled/transparent text, disabled controls while locked/typing and clean
@@ -127,8 +135,8 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
 - [ ] Enable Background. Change color, opacity and padding; verify the box fits
   each line's content instead of filling the configured Text-box width. Use
   multiline and wrapped text, left/center/right alignment, mixed bold/italic,
-  scale and opacity. Check the box doesn't obscure its text or toolbar. Apply,
-  Cancel, Undo/Redo, copy/paste, split, save/reopen and short export should
+  scale and opacity. Check the box doesn't obscure its text or toolbar.
+  Undo/Redo, copy/paste, split, save/reopen and short export should
   preserve it; compare Preview and export and note font/wrapping differences.
 - [ ] Move/trim text on the shared timeline; move between Text rows. Exact
   frame fields should agree. Overlap rejects without moving any neighbors.

@@ -237,7 +237,12 @@ but its timing remains part of project/export duration.
 
 Preview uses literal browser text with saved font, size, color, bold/italic,
 alignment, box width and center/scale/opacity. Properties previews valid drafts
-without changing saved data or export until Apply. Canvas drags save position
+without changing saved data until the interaction finishes. Leaving the rich
+text and formatting controls or pressing Ctrl+Enter saves a typing session.
+Number fields save on Enter or blur, with start and duration grouped for
+related edits. Choices, toggles and finalized colors save directly. Clip
+selection and export wait for a valid text edit to be confirmed. Invalid or
+failed drafts remain local for correction or discard. Canvas drags save position
 or proportional scale on release; text stays clipped to the canvas.
 
 Optional formatted runs override bold/italic per word in Preview and ASS export.
@@ -250,7 +255,7 @@ as subtitle burn-in. The existing per-attempt temporary-file cleanup covers
 text-only, subtitle-only and combined rendering on success/failure/cancel.
 Font fallback and wrapping are native-platform dependent, not pixel-perfect
 between browser and libass. Review a short export in the chosen language/font.
-Whole-text outline and shadow are optional Properties drafts with Apply/Cancel.
+Whole-text outline and shadow are optional settings in Text Properties.
 Outline controls color/thickness; shadow controls color/opacity/blur and signed
 horizontal/vertical offsets. Dimensions are project pixels and follow text scale;
 object opacity affects both effects. Selection chrome stays independently visible.

@@ -21,7 +21,9 @@ on `fix/text-properties-focus` based on c3d1fb7. Isolated desktop checks passed.
 Owner acceptance remains open. The [draft review](24-product-polish.md#draft-safety-in-text-and-captions)
 confirmed unapplied edits can disappear in captions and Text Properties.
 CAP-01 implemented on `fix/caption-draft-safety` based on 8dbc71f. Focused
-checks passed. Owner acceptance pending. Review TEXT-01 separately before implementation.
+checks passed. Owner acceptance pending. TEXT-01 now saves directly on
+`feat/direct-text-properties` based on 311f3d5. Next, owner review of the
+interaction and Undo boundaries before assessing Crop Properties separately.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 
