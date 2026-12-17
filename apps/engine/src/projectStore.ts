@@ -29,7 +29,7 @@ const exists = async (file: string) => {
   }
 };
 
-function parseProject(text: string): { project: Project | null; problem: string; migratedFromVersion?: 1 | 2 | 3 | 4 | 5 } {
+function parseProject(text: string): { project: Project | null; problem: string; migratedFromVersion?: number } {
   let json: unknown;
   try { json = JSON.parse(text); }
   catch (error) {
@@ -42,14 +42,13 @@ function parseProject(text: string): { project: Project | null; problem: string;
     return { project: null, problem: parsed.message };
   }
   const invalid = validateProject(parsed.project);
-  return invalid
-    ? { project: null, problem: `${invalid.code}: ${invalid.message}` }
-    : { project: parsed.project, problem: "", ...(parsed.migrated ? {
-      migratedFromVersion: typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 1 ? 1 as const
-        : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 2 ? 2 as const
-          : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 3 ? 3 as const
-            : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 4 ? 4 as const : 5 as const,
-    } : {}) };
+  if (invalid) return { project: null, problem: `${invalid.code}: ${invalid.message}` };
+  // parseStoredProject validated the source version before migrating in memory.
+  if (parsed.migrated && typeof json === "object" && json !== null && "schemaVersion" in json
+    && typeof json.schemaVersion === "number") {
+    return { project: parsed.project, problem: "", migratedFromVersion: json.schemaVersion };
+  }
+  return { project: parsed.project, problem: "" };
 }
 
 async function readCandidate(file: string) {
@@ -103,7 +102,7 @@ export async function createProjectFolder(folder: string, project: Project): Pro
 /** Loads and validates a project; falls back to the backup when `project.json` is unreadable. */
 export async function readProject(
   folder: string,
-): Promise<{ project: Project; recoveredFromBackup: boolean; migratedFromVersion?: 1 | 2 | 3 | 4 | 5 }> {
+): Promise<{ project: Project; recoveredFromBackup: boolean; migratedFromVersion?: number }> {
   const main = path.join(folder, PROJECT_FILE);
   const backup = path.join(folder, BACKUP_FILE);
   const primary = await readCandidate(main);

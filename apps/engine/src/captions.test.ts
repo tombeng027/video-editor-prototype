@@ -20,7 +20,7 @@ const legacy = () => {
 };
 
 describe("caption persistence and compatibility", () => {
-  it.each([3, 4, 5])("migrates v%s text without rewriting and persists effects/formatting/background with its original backup", async (version) => {
+  it.each([3, 4, 5, 6, 7])("migrates v%s text without rewriting and persists effects/formatting/background with its original backup", async (version) => {
     const project = sample();
     const clip: TextClip = { id: "text", timelineStart: 0, durationFrames: 30, text: "Hello world", width: 0.8,
       style: { fontFamily: "Arial", fontSize: 32, color: "#ffffff", bold: false, italic: false, align: "center" },
@@ -42,6 +42,8 @@ describe("caption persistence and compatibility", () => {
     await writeProject(tmp, opened.project);
     expect((await readProject(tmp)).project).toEqual(opened.project);
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
+    await writeFile(path.join(tmp, PROJECT_FILE), "broken");
+    expect(await readProject(tmp)).toMatchObject({ recoveredFromBackup: true, migratedFromVersion: version });
   });
   it("migrates v2 captions without rewriting on open, then persists text and retains the original backup", async () => {
     const old = JSON.stringify({ ...legacy(), schemaVersion: 2, captionCues: [cue] });

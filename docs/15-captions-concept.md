@@ -210,10 +210,10 @@ parser, validator, preview mapper and exporter still enforce one lane.
 2. Migrate in memory. Before the first upgraded write, explain older-editor
    incompatibility and preserve a separate recoverable original. A rotating
    backup alone can be replaced on a subsequent autosave. Cover recovery
-   from backup and failures before allowing writes. The current
-   [store](../apps/engine/src/projectStore.ts) reports migrated versions 6
-   and 7 as 5 through its fallback. Correct source-version reporting across
-   store and warnings before adding another migration.
+   from backup and failures before allowing writes. The
+   [store](../apps/engine/src/projectStore.ts) now reports the validated
+   source version for migration warnings, including versions 6 and 7.
+   Primary and backup tests cover versions 3 through 7.
 3. Use one bulk command. Recheck project identity, revision or equivalent
    confirmed snapshot, FPS, locks, IDs, conflicts and explicit choices at
    confirmation. Reject stale previews with a fresh review. Validate the
