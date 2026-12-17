@@ -22,8 +22,8 @@ Owner acceptance remains open. The [draft review](24-product-polish.md#draft-saf
 confirmed unapplied edits can disappear in captions and Text Properties.
 CAP-01 implemented on `fix/caption-draft-safety` based on 8dbc71f. Focused
 checks passed. Owner acceptance pending. TEXT-01 now saves directly on
-`feat/direct-text-properties` based on 311f3d5. Next, owner review of the
-interaction and Undo boundaries before assessing Crop Properties separately.
+`feat/direct-text-properties`. Owner feedback on the basic workflow at
+6162a73 was positive. Next, review Crop Properties and its Undo behavior.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 

@@ -5,9 +5,10 @@
 ## Resume here
 
 **2026-12-17 · TEXT-01 implemented on feat/direct-text-properties based on 311f3d5.**
-Owner approved direct editing in phases. Start with Text Properties. Confirm
-the interaction and Undo boundaries with the owner before moving to Crop
-Properties. Existing captions and animation replacement remain separate reviews.
+Owner feedback on the basic Text Properties workflow at 6162a73 was positive.
+Individual Undo and edge-case checks remain open for owner review. Next,
+assess Crop Properties, especially linked edges under aspect lock and how
+multi-field changes should undo. Captions and animations remain separate reviews.
 Preserve explicit creation and destructive confirmations.
 
 UI-02 implemented on fix/text-properties-focus based on c3d1fb7.
