@@ -60,6 +60,12 @@ proof of every native focus path.
 
 ### Editable Text track acceptance
 
+- [ ] In Text Properties, focus the first formatting button. Shift+Tab into
+  Text content and check for a complete blue outline. Tab back out and verify
+  the outline clears without changing formatting or Preview. Lock the track
+  and check the field stays read-only. Unlock and edit on the canvas to
+  confirm the Properties outline does not appear there.
+
 Use an isolated project and a build containing the schema-6 Text backgrounds.
 The schema-6 production app has been relaunched and the production smoke passed.
 An isolated project confirmed that applied background settings survive

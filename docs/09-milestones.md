@@ -16,8 +16,9 @@ preserved framing across the split but found a scale timing discrepancy and
 occasional early paused frames. ZOOM-04 is fixed locally on
 `fix/export-scale-timing` based on 10bdb7f. Focused FFmpeg checks passed.
 Automated desktop export acceptance passed at 28e1c54. Owner accepted ZOOM-04
-on December 17. Precise paused-frame work remains deferred. Next in Text and
-captions, UI-02 was reproduced in Text Properties and awaits scope approval.
+on December 17. Precise paused-frame work remains deferred. UI-02 is implemented
+on `fix/text-properties-focus` based on c3d1fb7. Isolated desktop checks passed.
+Owner acceptance remains open. Continue the Text and captions review.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.
 

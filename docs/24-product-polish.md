@@ -4,15 +4,19 @@
 
 ## Resume here
 
-**2026-12-17 · Text and captions · UI-02 assessed at 307e617 on fix/export-scale-timing.**
+**2026-12-17 · Text and captions · UI-02 implemented on fix/text-properties-focus based on c3d1fb7.**
+Owner approved the scoped change. Desktop checks passed. Owner acceptance
+pending. Continue reviewing Text and captions before media management.
+
+Baseline at 307e617 on fix/export-scale-timing.
 In isolated Electron, add a Text clip, focus the first formatting button,
 Shift+Tab into Text content, then Tab back. The field matched `:focus-visible`
 but only the blinking caret appeared. Screenshots and computed styles showed
 no outline or shadow and unchanged border and background. Text stayed unchanged.
-Proposed pending approval: use the existing accent focus outline only for
-editable Text Properties content. The canvas shares the editor class, so avoid
-a global change. Verify a visible unclipped ring on entry, removal on exit,
-unchanged formatting and preview, and no ring on locked or canvas text.
+After the CSS change, the same isolated Electron check showed a complete 2 px
+accent outline on entry and none on exit. Editor and preview text markup
+stayed unchanged. Locked content remained read-only and neither locked text
+nor the focused canvas editor acquired the outline.
 
 **Phase 1B · fix/clip-local-zoom-labels based on 0e526d0.**
 ZOOM-01, ZOOM-03 and ZOOM-02 verified in isolated Electron. Owner acceptance

@@ -6,6 +6,7 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Text Properties now shows a blue outline when you tab into the editable text field.
 - Exported zooms now follow the current project frame. This corrects a
   one-frame lead in clip and regional scaling observed on FFmpeg 9.0.2.
   Existing projects can render slightly differently during zooms.
