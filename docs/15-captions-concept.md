@@ -187,17 +187,34 @@ placement adjustments. This must not block SRT export. Preserve concurrent
 timestamps in combined SRT and explain that players may display them
 differently. Separate exports remain optional.
 
-**Precision decision before persistence.** Schema 8 rounds SRT milliseconds
-to frames on import. At 30 fps, 1,001 ms becomes frame 30 and exports as
-1,000 ms. Proposed next format retains each original millisecond boundary
-alongside its frame projection. Reuse untouched boundaries on SRT export,
-even after text edits. Recompute only deliberately edited endpoints. Preserve
-sub-frame cues in SRT and flag any with no representable video frame. Define
-frame-rate changes and mixed edited/source endpoint validation before writes.
-Never invent missing precision for legacy cues.
+#### Timestamp tolerance and exceptions
+
+Target at most 100 ms of technical deviation per endpoint. Keep frame
+timing for ordinary cues. Never use that tolerance to shift dialogue for
+layout or to correct source synchronization. Speech alignment stays manual
+until a separate optional correction feature is approved.
+
+[SRT tests](../packages/timeline-core/src/srt.test.ts) exercise 1,001 cues
+per preset, starting 20,000 seconds into the timeline, spaced 2,003 ms
+apart and lasting 701 ms. Maximum observed absolute error after import
+and export was 21 ms at 23.976/24 fps, 20 ms at 25, 17 ms at 29.97/30,
+10 ms at 50 and 8 ms at 59.94/60. Ten more same-rate cycles reproduced
+the first export exactly. This excludes rate changes and arbitrary media
+rates. Nearest-frame plus SRT rounding costs at most half a frame plus
+0.5 ms for representable endpoints. Check actual deltas for unusual rates.
+
+Accuracy alone cannot protect cue duration or concurrency. At 30 fps a
+1,001–1,002 ms cue collapses and currently rejects the import. An end at
+1,001 ms and another start at 1,000 ms independently map to frame 30,
+losing the overlap. Next prototype a disposable check comparing raw and
+rounded intervals. Evaluate retaining source timing only for affected
+boundaries when cues collapse, overlap changes or deviation exceeds 100 ms.
+Preserve every cue in SRT. Surface video representation limits without
+silently shifting speech. Decide exception storage and timing edits before
+changing persistence. Never invent missing precision for legacy cues.
 
 Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
-fractional FPS. Check unchanged SRT timestamps after grouping, style changes,
+fractional FPS. Check stable post-import timestamps after grouping, style changes,
 save/reopen and Undo/Redo. Test invalid intervals separately. The current
 parser, validator, preview mapper and exporter still enforce one lane.
 

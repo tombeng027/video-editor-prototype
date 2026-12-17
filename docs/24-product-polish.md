@@ -13,8 +13,10 @@ The [desktop comparison](15-captions-concept.md#desktop-and-storage-comparison-a
 informs the [unified Text architecture](15-captions-concept.md#unified-text-architecture).
 The internal schema 8 transcript on `feat/text-transcript` passed 31 focused
 tests across transcript, Text, SRT, mapping and speaker analysis, plus type
-checking and targeted lint. Next verify migration reporting and source precision
-before proposing persistence changes. Existing Import rejects overlapping cues
+checking and targeted lint. Migration reporting and SRT timing checks on
+`fix/subtitle-timing-checks` passed 33 focused tests, both package typechecks
+and targeted lint. Next assess [rounding exceptions](15-captions-concept.md#timestamp-tolerance-and-exceptions)
+without writes. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 
