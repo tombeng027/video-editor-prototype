@@ -115,8 +115,14 @@ bulk command before raising limits or splitting one import across saves.
    go to review. Unrecognized cues remain unassigned. Repeated headings can
    look like names, so suggestions require human review. Tests cover Unicode,
    ambiguity and preservation of source text and timing. Import UI is unchanged.
-2. Preview assignments and conflicts on disposable data. Every cue must be
-   accounted for exactly once. Verify cancel and remapping change no project.
+2. **Complete internally**. The [disposable preview](../packages/timeline-core/src/srtPreview.ts)
+   groups parsed cues into a fresh file row by default or suggested speaker
+   rows plus Unassigned. Remap by cue ID to combine, rename or redirect groups.
+   Each cue appears once. Existing rows require explicit IDs and supplied
+   occupancy intervals. Locks and intersections block the proposal. Touching
+   boundaries are valid. Discarding the result cancels the preview. The caller
+   must rebuild from current project data before confirmation. There is no
+   UI, project write, skip or replacement action in this step.
 3. Compare storage options and measure desktop timeline/Preview behavior at
    100 and 1,000 cues. Decide speaker metadata, track styling, output roles,
    overlaps and large-batch handling before committing to persistence.
