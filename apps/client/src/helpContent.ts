@@ -1,4 +1,5 @@
 import metadata from "../package.json";
+import { STORAGE_VERSION } from "@ve/schema";
 
 export const APP_VERSION = metadata.version;
 export const CREDIT_NAME = "Tombeng027";
@@ -28,7 +29,7 @@ export const HELP_GUIDES = [
     "Right-click an asset and add it at the playhead, or drag it to a compatible timeline row. Importing alone does not place it on the timeline.",
   ] },
   { title: "Edit and navigate the timeline", steps: [
-    "Select a clip to inspect it. Drag it to move; drag either edge to trim. Playback pauses when an editing drag starts. Clicking empty timeline space keeps the selection; press Escape to deselect.",
+    "Select a clip to inspect it. Drag it to move or drag either edge to trim. Playback pauses when an editing drag starts. Press Escape during a trim to cancel it. Clicking empty timeline space keeps the selection. Press Escape outside a drag to deselect.",
     "Narrow media clips hide their trim handles to leave room for moving. Zoom in to reveal the handles. At maximum zoom even the shortest clips show both handles.",
     "Place the playhead inside a clip and use Split; use Delete to remove a selected clip. Undo/Redo applies to confirmed edits in this session.",
     "Hover or use keyboard focus on the timeline Split, Delete, Copy and Paste controls for brief descriptions. Unavailable controls explain what is needed; Escape dismisses an open description.",
@@ -61,9 +62,12 @@ export const HELP_GUIDES = [
     "In Text properties, enable Background for a content-fitted rectangular box behind each text line, with color, opacity (0-1) and padding (0-80 project pixels). It wraps each line, not the whole Text box width. Outline has color/width controls; Shadow has color, opacity, blur and signed offsets. Preview updates as you edit. Use Undo to restore the previous saved setting.",
     "Split, Delete, Copy clip and Paste clip also work on selected Text clips. Copy captures saved settings, not unsaved drafts. An overlap offers Cancel or a new Text track with the original visibility; a new-track paste is one Undo/Redo step and does not move media.",
     "Visible saved Text clips export by default, including content-fitted text backgrounds, outlines/shadows and text-only projects over black. They are separate from SRT subtitles and are not included in Export SRT. Burn in captions controls only the subtitle lane, drawn above Text layers. Native font fallback, wrapping and effect edges/blur may differ slightly; review a short export. Text animations are not included yet.",
-    "New saves use project format 6, including formatted words and optional text effects/backgrounds. Older format-1/2/3/4/5 projects migrate in memory without rewriting on open. Keep a separate copy before saving; do not reopen new saves in older app builds.",
+    `New saves use project format ${STORAGE_VERSION}. Opening an older supported project leaves its files untouched. The next edit can autosave in the new format. Copy the project first if you need to use an older build. The automatic backup holds only the previous save.`,
   ] },
   { title: "Write manual captions", steps: [
+    "Choose Expand Dialogue to see each cue's start and end in milliseconds. A ? beside a speaker name means the assignment is unconfirmed. It stays separate from your caption text.",
+    "A ⇄ marks cues that overlap another line by at least 100 ms. Select a cue to see every overlap, including shorter ones. Hide both in Settings > Timeline > Editing aids > Show dialogue overlaps. This leaves timing, locks and speaker labels unchanged.",
+    "Select a Dialogue cue to seek and edit its words. Switch cues or leave Dialogue to save. Locked rows are read only. Timing edits, SRT actions and export are unavailable for these projects. Preview omits Dialogue and may omit styling.",
     "Expand captions below the timeline. The thin collapsed strip shows cue density; the expanded lane shares the timeline zoom, horizontal scroll and playhead. Expanding makes room in the resizable timeline area.",
     "Move to an empty gap and choose New caption at playhead. Enter plain text and whole project-frame start/end values (end is exclusive), then Add caption. Selecting a cue in the lane or text list pauses and seeks to it without changing your media selection.",
     "Reselect the current cue to seek to its saved start without losing your edits. For existing captions, Tab between text and timing fields. Enter adds a line in the text box. Switch cues, collapse or leave Captions to save one Undo step. Cancel draft discards the edit. Finish editing before dragging. New cues still require Add caption.",
@@ -191,7 +195,7 @@ export const FEATURE_GROUPS = [
   ] },
   { title: "Limited / experimental", items: [
     "Source-development builds offer an off-by-default short-segment preview experiment. It prepares nearby short video groups and, while paused, a small window around the playhead in longer groups. It can be combined with the conservative final-frame candidate; that combination keeps one upcoming and one final-frame player. Long groups return to the existing preview source for playback; unavailable segments also fall back. Preparation consumes temporary disk, memory and CPU. Playback, picture accuracy and audio sync are not certified; export still uses originals. This experiment is unavailable in production.",
-    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available; subtitle styling controls and auto-generation are not. New saves use project schema v7; older supported projects migrate in memory with a notice. Opening alone does not rewrite files. Keep a separate pre-upgrade copy and do not open v7 work in older app builds.",
+    "Manual captions have one timeline-fixed, nonoverlapping plain-text lane and fixed styling. Media edits do not move cues. SRT import/export and optional burned-in video output are available. Subtitle styling controls and auto-generation remain planned.",
     "Crop trims edges in place without automatically refitting, enlarging or recentering the picture. Enter Crop to enable constraint choices; the menu radio dot and Properties status indicate the selected mode. Move/resize, Appearance and Fit controls are unavailable while Crop mode is active. Pixel rounding can slightly change the locked ratio. Extreme source/project ratios outside the crop limits cannot be locked.",
     "This is a development prototype, not a fully certified editor. Test important edits on copies and check short exports.",
     "Browser codec support, long-video responsiveness and audio drift vary. Preview is not sample-accurate or broad codec/color certification.",

@@ -582,7 +582,7 @@ describe("experimental short segments", () => {
     } finally { vi.useRealTimers(); }
   });
 });
-const project = (...clips: Clip[]): Project => ({
+const project = (...clips: Clip[]): ReturnType<typeof createEmptyProject> => ({
   ...createEmptyProject({ id: "p", name: "Preview", fps, width: 640, height: 360 }),
   assets: [{
     id: "a", name: "Synthetic", kind: "video", mediaMode: "reference", sourcePath: "C:\\Synthetic.mp4",

@@ -1,6 +1,567 @@
-# 15. Captions
+# 15. Text, captions and subtitle import
 
 [Back to index](./README.md)
+
+## Owner direction — 2026-12-17
+
+Organize manually typed and imported content in one Text workspace. The
+source of the words should not determine which editing tools are available.
+This is the agreed direction. The current editor still has separate Text
+tracks and one subtitle lane. [Schema 9](#schema-9-storage) is active on disk.
+The live API keeps v9 snapshots when a single lane would lose information.
+
+### Target workflow
+
+1. Offer Add text at playhead, Add text track and Import SRT together. Show
+   text and speaker rows on the shared timeline. Selecting an entry opens
+   common content, timing and appearance controls in Properties.
+2. Offer a chronological Transcript view over the same entries. Filter by
+   track or speaker, or proofread the whole conversation in time order.
+   Changes in either view use the same IDs and history. Do not maintain
+   parallel copies. Preserve multiline editing, direct saves and grouped Undo.
+3. Set typography, appearance and placement once per track. Individual
+   overrides survive changes to other defaults. Reset to track style removes
+   only the selected override. Keep existing manual formatting intact.
+4. Distinguish video inclusion from subtitle export. A title can be in the
+   picture only, dialogue can be in both, and translations can be SRT only.
+   Preserve existing projects' output, layer order and duration by default.
+   Explain that SRT carries words and time intervals, not layered styling.
+
+### Import contract
+
+Analyze the file locally before mutating the project. Preview entry count,
+time span, proposed rows, speaker evidence, unresolved entries and conflicts.
+Keep the existing project unchanged on cancellation, stale preview, validation
+failure or rejected save. Recheck the project and frame rate at confirmation.
+An accepted import is one atomic Undo/Redo step, including newly created rows.
+
+| Import choice | Expected behavior |
+| --- | --- |
+| Single track (default) | Create a fresh row named from the file. A name match never authorizes replacement. Keep all manual text, subtitle cues and media unchanged. |
+| By speaker (optional) | Suggest one new row per confirmed label and an Unassigned row. Show counts and samples before creating rows. Allow grouping minor speakers. |
+| Custom mapping | Rename, combine or redirect labels to new or unlocked existing rows. Validate again after combining. Never infer that Speaker 1 and John are the same person. |
+| Replace selected contents (secondary) | Require explicit confirmation showing the destination and affected count. Preserve compatible track settings. Keep other tracks untouched. |
+
+For an occupied destination, show affected intervals and counts before import.
+Offer a separate row for conflicts or an explicit skip with a summary. Never
+silently overwrite, retime, truncate, ripple, duplicate or skip content. Respect
+locks. Adjacent intervals are valid. Concurrent dialogue in a fresh row is
+valid input under the [target timing contract](#timing-organization-and-placement).
+The live single-lane importer still rejects overlapping cues. Reimport that matches corrected lines
+to styled clips is a later design problem, especially after splits and merges.
+
+### Speaker evidence and future generation
+
+Start with deterministic suggestions from written labels such as `John:`,
+`Speaker 1:`, `[Sarah]` or `(Narrator)`. Preserve the source spelling, full
+wording and timing. Prefer repeated patterns. Let the editor review aliases
+and false positives. Unlabelled dialogue, dashes, timestamps, metadata and
+sound descriptions such as `[Music]` must not cause automatic assignments.
+Keep a cue containing multiple speakers intact and mark it for review. A
+single interval cannot tell us when the second person started speaking.
+Show labels by default. Hiding them requires reversible speaker metadata and
+an explicit choice about including them in SRT.
+
+Future auto-captions can supply words and timing through speech recognition.
+Speaker diarization can suggest anonymous voice groups. It does not establish
+people's names. Let users rename, merge and correct groups before insertion.
+Use the same review, mapping, conflict and Undo path as file import. Audio
+analysis, transcription, model downloads and dependencies are deferred.
+
+### Speaker uncertainty
+
+Design decision, 2026-12-18. Apply the [verification policy](25-system-ownership.md#confidence-and-verification)
+to each cue's speaker assignment. A saved edit confirms that the write succeeded.
+It says nothing about who spoke.
+
+- Keep source, evidence strength and user confirmation separate. An imported
+  label suggests a name. A recurring voice suggests a group. Neither verifies
+  identity. Confirming one cue leaves other assignments unchanged.
+- Use unassessed when evidence has never been evaluated, insufficient when it
+  supports no candidate, and low, moderate or high for supported suggestions.
+  A high rating still needs confirmation. With insufficient evidence, leave
+  the cue unassigned. Preserve source wording in every case.
+- In the editor show a small `?` beside an unconfirmed name or group, with
+  accessible text such as “Speaker unconfirmed”. Show a confirmed name alone.
+  Omit the marker when no identity is proposed. Keep scores, source and
+  review controls out of the cue list. No mandatory review step.
+- Keep the marker separate from the name and caption text. Never add it to
+  the video image, burned captions or SRT. Preserve literal punctuation and
+  authored labels. Uncertainty alone must never block editing or export.
+  Existing advanced rendering limits still apply.
+
+**Compatibility.** The [strict v9 schema](../packages/schema/src/dialogueStorage.ts)
+stores an optional speaker ID without confirmation or evidence. Treat existing
+IDs as unassessed and unconfirmed. Phase A derives the marker while showing
+speaker names and read-only timing. Defer confirmation controls and persistent
+fields until a separately reviewed schema change covers older readers, Undo,
+reopening and backup recovery. Never encode review state in names or IDs.
+
+**Acceptance.** Two cues assigned to Jo can have different confirmation
+states. Changing one must leave the other intact. For authored `Jo: Ready?`,
+the editor can show a separate uncertainty marker while the caption remains
+exactly `Jo: Ready?` in every supported output. Changing only the confidence
+classification must leave output unchanged.
+
+### Feasibility at e69caad
+
+The [current schema](./03-data-model.md) supports multiple styled Text rows
+and a single independent cue array. A unified interface can start with those
+representations. Do not convert every cue to a Text clip by default.
+
+- [SRT parsing](../packages/timeline-core/src/srt.ts) preserves literal text.
+  Two overlapping labelled cues at 0–2 s and 1–3 s failed before grouping.
+  Preserve raw and rounded interval checks if parsing and destination
+  validation are eventually separated.
+- [Text commands](../packages/timeline-core/src/text.ts) add empty tracks
+  then clips. Each insertion validates the growing track collection. Text
+  overlap is checked per row. [Caption commands](../packages/timeline-core/src/reducer.ts)
+  validate one lane. Both support inverse batches.
+- [Render planning](../packages/timeline-core/src/renderPlan.ts) includes
+  visible Text by default. Even hidden Text contributes to textEnd today.
+  Optional subtitle burn-in has different duration and inclusion rules.
+  Simply hiding imported text cannot reproduce subtitle behavior.
+
+Focused in-memory probe, one local run per case after 10 entries of warm-up.
+Use 640×360, 30 fps, one manual title and one existing cue. Generate adjacent
+two-second entries alternating John and Sarah with numbered lines. Serialize
+and parse SRT, then time only applyCommands and its returned inverse. Text
+cases use default newTextClip styles and short deterministic IDs.
+
+| Destination | 100 entries, apply / undo (ms) | 1,000 entries, apply / undo (ms) | Existing title and cue preserved on import |
+| --- | ---: | ---: | --- |
+| Replace caption lane | 4 / 1 | 235 / 10 | Title only |
+| One new Text row | 15 / 8 | 684 / 685 | Both |
+| Two new speaker rows | 10 / 7 | 698 / 661 | Both |
+
+Undo restored the original serialized project in all six cases. These are
+directional reducer measurements, excluding transport, disk, rendering and
+desktop interaction. A separate size-only check with 30,000 entries produced
+1,732,782 SRT bytes and 9,304,273 JSON bytes for AddTextClip commands alone.
+The file fits 2 MiB, but the [command endpoint](../apps/engine/src/projectRoutes.ts)
+allows 8 MiB. Preflight expanded payloads and inverse operations. Evaluate a
+bulk command before raising limits or splitting one import across saves.
+
+### Desktop and storage comparison at 987e93b
+
+Reuse the fixtures above with the caption replacement and two Text rows.
+Replacement is a comparison baseline only. Both retain the manual title.
+Text also retains the existing cue. Compact project JSON survived a current
+schema round trip. Median reducer times over 11 middle-line edits include
+separate inverse and redo calls. Serialized history states matched exactly.
+
+| Entries and storage | JSON bytes | Edit / Undo / Redo (ms) | Editor mount (ms) | Expand captions (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 100 captions | 6,783 | 0.28 / 0.28 / 0.34 | 28–32 | 33–34 |
+| 100 Text clips | 25,921 | 0.64 / 0.67 / 0.55 | 28–32 | — |
+| 1,000 captions | 66,500 | 1.70 / 1.65 / 1.79 | 34–39 | 91–100 |
+| 1,000 Text clips | 254,904 | 4.68 / 4.55 / 4.75 | 112–117 | — |
+
+Two opposite-order runs of the production React Editor in offscreen Electron
+at 1440×900, 60 Hz after 10-entry warm-up. Measure through two animation
+callbacks (roughly 33 ms baseline). Four alternating selections via caption
+buttons or Enter on Text stayed near baseline. Six alternating timeline zoom
+actions reached 66 ms for 1,000 captions and 78 ms for 1,000 Text clips.
+Caption expansion adds to mount. All entries mount in the editing surfaces.
+[PreviewText](../apps/client/src/components/PreviewText.tsx) also keeps
+inactive layers in the DOM. Test rendering only active layers if larger
+projects show stalls, preserving selection, editing and boundary behavior.
+
+Over 2.4 seconds of playback, 95th percentile callback gaps were 17–18 ms.
+Checked active preview elements before and after the first speaker change
+for both sizes and representations. This measures renderer scheduling only.
+No media decoding, engine, disk saves, migration, export or sustained playback
+was tested. Discarded a throttled hidden-window run.
+
+Agreed direction. Unify selection and editing over
+existing IDs first. Keep compact dialogue cues and styled titles. Converting
+all cues to clips costs about 3.8× the JSON here and changes output behavior.
+The single lane cannot persist independent speaker rows. Next design compact
+row membership, shared style defaults with overrides and explicit video/SRT
+inclusion. Compare against extending Text tracks. Require legacy output parity,
+atomic bulk history and payload checks before implementing persistence.
+
+### Unified Text architecture
+
+The read-only transcript reads v8 and v9 snapshots. The following
+workspace and output behavior remains the target for editor integration.
+
+#### One workspace, two row presets
+
+Offer **Title** and **Dialogue** when adding a row. Both accept typed text
+and SRT. Add text uses the selected unlocked row. With no selection, create
+a Title row for manual text and a fresh Dialogue row for SRT. A locked target
+requires another choice. Before importing into a Title row, show the resulting
+video inclusion and styling. Never silently change an existing row's role.
+
+| Concern | Proposed decision |
+| --- | --- |
+| Source of truth | Retain styled Text clips for titles. Replace the single caption array in the next schema with ordered dialogue rows containing compact cues. Each entry belongs to exactly one row. Derive the transcript and timeline from those records. |
+| Selection | Address entries by kind, row ID and entry ID. Preserve existing IDs, including legacy IDs shared across kinds. Sort by start, row order and stable ID. Editing either view targets the same record. Keep selection through renames and sorting. |
+| Speaker | A row is an editing group. Keep an optional speaker ID per cue referencing a project-local display name so grouping two speakers preserves their identities. Assign only after review. Renaming a row or speaker never rewrites literal dialogue. Leave ambiguous cues unassigned unless resolved. |
+| Styling | Resolve project defaults, then row defaults, then explicit entry fields. Reset only the chosen override. Keep legacy title styles explicit and match legacy caption appearance. Common Properties cover words, timing and supported styles. Preserve advanced title transforms and animation. Block lossy moves between kinds until conversion is explicitly designed. |
+| Output | Title defaults to video on and SRT off. Dialogue defaults to optional burn-in and SRT on. Show row participation separately from track locks. Keep the export dialog's Burn in captions switch as the final gate for eligible dialogue. Allow SRT-only dialogue. Preview identifies excluded rows. |
+| Duration and order | Preserve current title duration even for hidden titles. Only burned dialogue extends video duration. Keep dialogue above titles in the legacy composition order. Use half-open project frames and existing rational conversions throughout. |
+
+#### Delivery choices and output review
+
+C4.1, 2026-12-18. The internal [subtitle output planner](../packages/timeline-core/src/subtitleOutput.ts)
+reads a confirmed project and choices for one delivery. Project settings supply
+defaults. The editor's display preferences and track locks have no effect on
+output. The current Export dialog and engine still enforce the existing gates.
+
+| Video | Burn in captions | SRT | Requested delivery |
+| --- | --- | --- | --- |
+| Yes | Off | Off | Video with visible titles and no Dialogue |
+| Yes | On | Off | Video with selected Dialogue |
+| Yes | Off | On | Video without Dialogue plus subtitle files |
+| Yes | On | On | Video with selected Dialogue plus subtitle files |
+| No | Ignored | On | Subtitle files without a video render |
+
+- Offer combined SRT or one file per nonempty selected track. Track identity
+  includes kind and ID. Report stale or duplicate overrides before proceeding.
+  Each Dialogue row can participate in video, SRT, both or neither. Title video
+  inclusion still follows visibility. Title SRT is opt-in. Keep literal text
+  and punctuation. Never synthesize speaker names or export editor markers.
+- Burn-in gates every Dialogue video choice. Use positive half-open project
+  frame intervals. Only burned cues can extend the existing video duration.
+  Preserve hidden title and muted audio tails. Video still needs media, unmuted
+  audio or visible titles. SRT-only delivery has no such prerequisite.
+- A cue with equal frame endpoints can retain a positive millisecond interval.
+  Report its exclusion from requested burn-in as information if also selected
+  for SRT, otherwise warn. Never invent a frame. Combined files retain
+  overlapping timestamps and warn about player differences. Check overlaps
+  independently inside each file, including those below the editor threshold.
+- Future dialog review must derive counts, duration, files and issues from
+  the same plan used to produce output. Explain differences, require explicit
+  continuation for readability warnings and block invalid requested outputs.
+  Allow deselecting an affected output and reviewing again. Never silently
+  substitute a partial delivery. Rebuild on project or choice changes.
+
+**C4.2 implemented internally.** [serializePlannedSrt](../packages/timeline-core/src/subtitleOutput.ts)
+returns the complete set of file contents in memory. Each file starts at cue
+one, uses CRLF line endings and keeps the plan's order and timestamps. Combined
+output has a null track reference. Separate files retain track kind and ID,
+including when names match. No automatic speaker prefixes or styling are added.
+Blocking issues reject the entire request. Warning acceptance belongs to the
+specific reviewed plan and must be renewed if choices or project state change.
+Replan as standalone SRT if video cannot be delivered. The shared SRT writer
+rejects whitespace-only lines that could split or truncate a cue.
+
+**Remaining work.** C4.3 assigns stable
+stacking positions for each cue's lifetime and reports overflow without
+changing timestamps. C4.4 and C4.5 connect preview and burn-in. C4.6 verifies
+legacy output, wrapping, downsampling and short cues before relaxing guards.
+Before enabling delivery, cover filename collisions, cancellation, partial
+publication failures and review of the exact outputs. File naming, UI,
+publication and rendered layout are outside C4.2.
+
+#### Timing, organization and placement
+
+Default to one fresh Dialogue row. A valid file needs no speaker review.
+Keep names in the text. Create speaker records only on request. Show grouping,
+mapping, sample lines and any Unassigned row only when needed. A quick import
+must work with no labels, one-off names or multiple speakers in one cue.
+
+Preserve valid overlapping intervals, including identical starts and nested
+cues. Never trim, split, shift or merge words to fit. Display temporary lanes
+within a row where needed. Reuse a lane at its exclusive end. Compute layout
+on relevant edits, outside the playback loop. Renaming, regrouping and
+placement changes leave timing intact. A conflict with an existing title
+should offer a fresh row without moving the title.
+
+Resolve simultaneous visible dialogue across all rows in Preview and burn-in
+with consistent stacking. If text cannot fit, flag the interval and offer
+placement adjustments. This must not block SRT export. Preserve concurrent
+timestamps in combined SRT and explain that players may display them
+differently. Separate exports remain optional.
+
+#### Overlap indicators
+
+Phase B, 2026-12-18. The native Dialogue list shows ⇄ when any single
+intersection with another cue lasts at least 100 ms, including across rows.
+Select a cue to see all positive intersections, including shorter ones.
+Endpoints that only touch are adjacent. Durations display in rounded
+milliseconds. The threshold uses exact timing before rounding.
+
+Settings > Timeline > Editing aids > Show dialogue overlaps controls the
+markers and selected-cue details together. It defaults on and takes effect
+immediately across projects in the current profile.
+
+The marker is an editing aid. It never retimes cues, changes permissions,
+requires verification or appears in output. Track locks reflect explicit user
+choices only. Placement and output conflicts remain separate decisions.
+
+#### Timestamp tolerance and exceptions
+
+Target at most 100 ms of technical deviation per endpoint. Keep frame
+timing for ordinary cues. Never use that tolerance to shift dialogue for
+layout or to correct source synchronization. Speech alignment stays manual
+until a separate optional correction feature is approved.
+
+[SRT tests](../packages/timeline-core/src/srt.test.ts) exercise 1,001 cues
+per preset, starting 20,000 seconds into the timeline, spaced 2,003 ms
+apart and lasting 701 ms. Maximum observed absolute error after import
+and export was 21 ms at 23.976/24 fps, 20 ms at 25, 17 ms at 29.97/30,
+10 ms at 50 and 8 ms at 59.94/60. Ten more same-rate cycles reproduced
+the first export exactly. This excludes rate changes and arbitrary media
+rates. Nearest-frame plus SRT rounding costs at most half a frame plus
+0.5 ms for representable endpoints. Check actual deltas for unusual rates.
+
+Accuracy alone cannot protect cue duration or concurrency. At 30 fps a
+1,001–1,002 ms cue collapses and currently rejects the import. An end at
+1,001 ms and another start at 1,000 ms independently map to frame 30,
+losing the overlap. A brief gap can also disappear.
+
+#### Dialogue import timing
+
+The internal [parseDialogueSrt](../packages/timeline-core/src/srt.ts) path
+shares SRT syntax checks with the single-lane parser. It returns disposable
+candidates in file order and original millisecond pairs keyed by cue ID.
+Keep these review times outside saved cue records. Reading the file grants
+no permission to apply changes. The caller supplies unique provisional IDs.
+The [timing tests](../packages/timeline-core/src/srtTimingPrototype.test.ts)
+exercise this parser directly. The projection
+groups validated millisecond endpoints by nearest frame. For groups containing
+both starts and ends at different source times, or any exported endpoint over
+100 ms from its source, restore original times for the group. Only values
+off the exact frame grid need an offset in a preserved group. This keeps equal
+boundaries together. It does not promise exact ordering among near-simultaneous
+starts alone or ends alone.
+
+#### Disposable timing experiment
+
+| Synthetic input | Extra endpoint values out of 2,000 |
+| --- | ---: |
+| 1,000 adjacent 701 ms cues at 30 and 24000/1001 fps | 0 at either rate |
+| 1,000 cues including one tiny overlap, one gap and one collapsed cue at 30 fps | 4 |
+| 1,000 isolated 1 ms cues aligned to collapse at 30 fps | 2,000 |
+
+Ordinary output matched the live SRT path. For dense, nested and identical
+intervals, every start-to-end comparison survived projection and the output
+was stable on a second pass at 30, 30000/1001 and 2 fps. These counts
+measure values, not serialized bytes or prevalence in user projects.
+Exceptional SRT output is simulated. Native storage accepts the generated
+offsets. The live single-lane parser and exporter retain their restrictions.
+
+#### Timing edits and history
+
+Keep ordinary entries frame-based. Attach exceptional timing to each affected
+endpoint by stable cue identity. The Dialogue parser uses exact offsets in
+units of 1/fps.num milliseconds. Even an offset that currently rounds to zero
+milliseconds can matter after a fractional-rate move. Use BigInt for exact
+intermediate arithmetic and safe integers for JSON.
+
+| Action | Timing policy |
+| --- | --- |
+| Edit words, style, speaker or row | Preserve both endpoints. Deleting a neighbor never recomputes surviving offsets. |
+| Trim | Clear only the deliberately changed edge's offset. A no-op leaves both intact. Require positive exported duration. |
+| Move | Add the same frame delta to all selected entries and retain offsets. Recheck locks and placement. A new overlap triggers stacking. Leave neighbors unchanged. |
+| Before project start | Check effective time as well as frame index. Reject an invalid batch together and offer the earliest valid position. Never silently truncate. |
+| No positive frame span | Keep a positive millisecond interval in the transcript and SRT. Flag video exclusion. A deliberate extension to a positive frame span restores eligibility under the row's output settings. |
+| Change frame rate | Reproject effective times together at the new rate. Never reuse offsets in the old rate's units. Recheck duration, overlaps and video eligibility. Keep original records for Undo. |
+| Undo and Redo | Restore exact affected records including offsets and IDs in one confirmed history action. Do not reconstruct them from rounded export times. |
+
+At 30000/1001 fps, thirty single-frame moves matched one 30-frame move,
+including a 1 ms overlap. Deletion, trimming, new overlap with a stationary
+neighbor, negative start rejection, inverse batches and a collapsed cue
+reprojected at 24000/1001 fps passed in memory. No client history, renderer,
+disk format or migration was exercised. Never infer lost legacy precision.
+The disk schema now validates bounded offsets.
+Runtime timing edits remain deferred.
+
+Test identical, nested, adjacent and three-way overlaps, sub-frame cues and
+fractional FPS. Check stable post-import timestamps after grouping, style changes,
+save/reopen and Undo/Redo. Test invalid intervals separately. The current
+parser, validator, preview mapper and exporter still enforce one lane.
+
+#### Schema 9 storage
+
+[StoredProjectSchema](../packages/schema/src/dialogueStorage.ts) validates
+version 9 disk records. Keep the version 8 fields except `captionCues` and
+the version number. Replace the single lane with required `dialogueTracks`
+and `speakers` arrays. Both default to empty on creation. Do not save a derived
+transcript, display lanes or a second copy of cue text. Keep existing title
+clips intact. The following fragment shows only the changed project fields
+at 30000/1001 fps.
+
+```json
+{
+  "schemaVersion": 9,
+  "speakers": [{ "id": "jo", "name": "Jo" }],
+  "dialogueTracks": [{
+    "id": "d1", "name": "Dialogue", "order": 0,
+    "locked": false, "burn": true, "srt": true,
+    "cues": [
+      { "id": "a", "start": 0, "end": 30, "endOffset": 30000,
+        "speakerId": "jo", "text": "Jo: Hello" },
+      { "id": "b", "start": 30, "end": 30, "endOffset": 30000,
+        "text": "Hi" }
+    ]
+  }]
+}
+```
+
+The first cue ends at 1,002 ms. The second spans 1,001–1,002 ms in SRT
+and has no positive video span. Show its video limitation in the editor.
+
+| Record | Storage validation and defaults |
+| --- | --- |
+| Speaker | Unique nonempty string ID and trimmed name of 1–80 characters. No inferred identity. Deletion must clear or reassign references atomically. |
+| Dialogue row | Unique nonempty string ID, existing track-name rules, unique nonnegative safe integer order within dialogue, three required booleans and a cue array. New rows default to unlocked, burn eligible and SRT enabled. Burn still requires export opt-in. |
+| Cue | Nonempty string ID unique across dialogue rows, safe nonnegative integer start/end frames, legacy caption text constraints, optional valid speakerId and optional signed integer offsets. Permit concurrent intervals. Preserve source array order and derive chronological order for display. |
+| Styling | Optional row and cue `style` objects use partial TextStyle fields with the existing bounds. Omitted fields inherit. Treat each effect as one field, with null disabling an inherited effect. Absent dialogue styling uses the legacy caption renderer. |
+| Titles | Existing visible and locked semantics remain. Optional `srt` defaults to false. Optional row `style` uses the same bounds. Keep all existing clip style fields explicit. Defer title inheritance writes until explicit overrides can be distinguished from defaults. |
+
+Use strict validation for new records. Reject mixed representations before
+schema parsing can discard fields. Scope title and dialogue identities by
+kind. Never reinterpret a legacy clip ID as a dialogue cue ID. Unknown
+versions must fail before fallback or save.
+
+**Offset encoding.** For each exceptional endpoint store a signed safe JSON
+integer in units of 1/fps.num ms. Omit zero. With positive safe FPS components
+let D = 1000 × fps.den and T = frame × D + offset. Require −D/2 ≤ offset < D/2
+to match nearest-frame ties rounded up. Use exact integer arithmetic for
+intermediate values. Reject negative T, reversed timing, unsafe conversions
+or a nonpositive SRT interval after rounding T/fps.num to milliseconds.
+An equal-frame interval requires positive effective duration. Never feed it
+to a video-only path. Capabilities for editing or exporting unsupported
+values must fail explicitly. Reuse the [edit policy](#timing-edits-and-history).
+
+#### Upgrade safeguards
+
+The owner chose lightweight migration during private development. Keep the
+existing version checks, on-open warning, relational validation and rolling
+backup. [ProjectStore](../apps/engine/src/projectStore.ts) reads versions
+1-8 without rewriting. The next save, including autosave, converts a nonempty
+lane into one unlocked Dialogue row with ID `legacy-dialogue`, order 0, both
+output flags true and no inferred speakers. Preserve cue order, IDs, timing,
+titles and other supported fields. Empty lanes create no rows.
+
+Only the lossless subset uses single-lane controls. Other valid snapshots keep
+native rows through live wording commands and history. The editor warns about
+missing Dialogue preview. Expand Dialogue lists cues by start frame and row.
+Select to seek and edit wording. Locked rows are read only. Switching cues or
+leaving the workspace saves valid edits. Timing, SRT and export stay disabled.
+[Compatibility fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
+old versions, current round trips, unsupported data and backup rotation.
+
+The previous validated main becomes the backup. A second save replaces that
+backup. Copy the project before editing if older builds are needed. Before
+public distribution revisit durable pre-upgrade copies, explicit confirmation,
+restoration support and broader compatibility checks. These are deferred.
+
+#### Impact preview
+
+C2 is internal and read-only. [previewDialogueImport](../packages/timeline-core/src/srtPreview.ts)
+consumes the C1 result, current project and proposed grouping. The default
+is one fresh file row. Speaker suggestions stay provisional. Uncertain and
+unlabelled lines appear once in Unassigned when grouping by speaker. Preview
+destination keys are local to the proposal and cannot serve as saved row IDs.
+
+- Report source span through the latest end, individual original and proposed
+  times, changed cue count and cues with no whole-frame duration. Count each
+  source cue involved in an overlap once, including brief intersections
+  hidden by the optional editor display threshold.
+- Show new rows and additions separately from existing titles, Dialogue cues
+  and media clips retained. Concurrent content uses proposed project timing.
+  Only locks and intersections on explicitly targeted existing rows block
+  the proposed mapping. Touching endpoints are safe. No replace or skip path.
+- Display the advanced output warning independently of conflicts. A clear
+  mapping grants no permission to import. Cancel by discarding the result.
+  Rebuild after edits, reparse on FPS changes and require fresh review if
+  impact changes. No preview or confirmation control is wired to the editor yet.
+
+#### Reviewed import transaction
+
+C3 is internal. [ProjectSession](../apps/engine/src/session.ts) queues a fresh
+review against its open snapshot. [DialogueImports](../apps/engine/src/dialogueImport.ts)
+reparses the file, maps zero-based source positions to fresh cue IDs, checks
+destinations and prepares the exact additions. Grouping and creation of
+provisional speaker records are separate opt-ins. New rows are unlocked with
+burn and SRT flags enabled. Existing row settings are preserved.
+
+The engine returns a detached preview and, for eligible proposals, a one-use
+command. The command carries only a session token. No HTTP review endpoint or
+desktop approval action exists yet. C5 must show the latest returned review,
+including speaker creation and output implications, before sending its command.
+Cancel the pending review on dismissal. Never log tokens or subtitle contents.
+
+- A new review, successful edit, project switch or cancellation invalidates
+  the outstanding approval. Recovered projects must be saved first. A failed
+  save leaves the handle usable after checking the operation receipt.
+- The engine retains the before/after Dialogue rows and speakers in session
+  memory. Undo and Redo require matching Dialogue state and FPS and each
+  return a fresh inverse handle. Opening or closing clears these handles.
+  Before C5, measure memory across repeated imports and coordinate disposal
+  of abandoned history with the client.
+- The 2 MiB source limit and 8 MiB review, command and receipt checks apply
+  before approval. Recheck both directions on execution. ProjectStore verifies
+  the expected main before replacement, including when Undo returns to v8 in
+  memory. Disk remains v9. This comparison provides no cross-process file lock.
+
+Transaction requirements for integration testing
+
+1. Use one bulk command. Recheck project identity, revision or equivalent
+   confirmed snapshot, FPS, locks, IDs, conflicts and explicit choices at
+   confirmation. Reject stale previews with a fresh review. Validate the
+   resulting rows together. Preflight serialized command, inverse and redo
+   against transport limits. Reject oversized batches before mutation.
+2. Save once through ProjectSession. Record one confirmed inverse covering
+   added rows, entries, speaker records and any explicitly displaced content.
+   Undo restores original IDs, order and settings. Redo restores the same
+   imported IDs. Keep history session-local. Reconcile uncertain responses
+   before retrying. Failed or cancelled imports leave history unchanged.
+
+#### Acceptance gates
+
+- First slice on schema 8. Project mixed titles and captions into one ordered
+  list. Test tied starts, same IDs across kinds, blank projects, locked rows,
+  and unchanged source JSON. No persistence, playback or export changes.
+- Before enabling advanced rows, verify save, reopen and backup recovery.
+  Compare legacy preview boundaries, layer order, duration, MP4 frames with
+  burn-in on and off, and SRT output against the same source fixtures.
+- Before enabling import. Test mixed manual and imported edits, style reset,
+  combined speaker groups, overlapping output choices, stale confirmation,
+  rejected writes, cancellation and exact Undo/Redo. Repeat 100/1,000-entry
+  measurements with the engine and representative media. Check oversized
+  batches fail before any partial save.
+
+### Delivery order and acceptance
+
+1. **Complete internally**. The [speaker analyzer](../packages/timeline-core/src/speakerLabels.ts)
+   suggests labels recurring in at least two parsed cues, retaining spelling
+   variants. Single occurrences, mixed dialogue and possible inline replies
+   go to review. Unrecognized cues remain unassigned. Repeated headings can
+   look like names, so suggestions require human review. Tests cover Unicode,
+   ambiguity and preservation of source text and timing. Import UI is unchanged.
+2. **Complete internally**. The [disposable preview](../packages/timeline-core/src/srtPreview.ts)
+   groups parsed cues into a fresh file row by default or suggested speaker
+   rows plus Unassigned. Remap by cue ID to combine, rename or redirect groups.
+   Each cue appears once. Existing rows require explicit IDs and supplied
+   occupancy intervals. Locks and intersections block the proposal. Touching
+   boundaries are valid. Discarding the result cancels the preview. The caller
+   must rebuild from current project data before confirmation. There is no
+   UI, project write, skip or replacement action in this step.
+3. Desktop and storage baseline complete. The read-only
+   [transcript projection](../packages/timeline-core/src/transcript.ts) combines
+   confirmed Text clips and captions without changing either collection.
+   Ties follow Text row order, then Dialogue row order and stable IDs
+   within each row. Hidden and locked titles remain searchable by callers.
+   No transcript panel is wired yet. The projection accepts simultaneous
+   entries independently of the current SRT parser's restrictions.
+   Confirm scope before schema, time math or export architecture changes.
+4. **C1 and C2 complete internally.** The Dialogue parser and
+   [impact preview](#impact-preview) support concurrent candidates. Keep
+   the single-lane path in place until transaction and output checks pass.
+5. **C3 complete internally.** Verify output compatibility in C4 before
+   connecting the review and confirmation controls in C5.
+   Integrate non-destructive import, shared Properties and transcript editing
+   incrementally. Verify manual and imported coexistence, lock handling,
+   save/reopen, one-step Undo/Redo and unchanged legacy MP4/SRT output.
+6. Evaluate reimport and AI generation separately after the manual path works.
+
+## Current implementation
 
 Status: **foundation, manual workspace, SRT interchange and optional burned-in export implemented locally; desktop
 acceptance pending.** One plain-text, timeline-fixed cue lane, saved-project
@@ -14,13 +575,7 @@ default and are not SRT cues; SRT cannot preserve layered typography/placement.
 This document's deferred subtitle styling/generation statements refer only to
 the independent SRT lane, not Text properties.
 
-## Idea
-
-Planned speech transcription would create timed caption cues. Captions would have a separate workspace rather than living in the main timeline.
-
-**Principle: separation of concerns.** The main timeline is for video editing (trim, split, move, layer). Captions are a different task (wording, timing, style), so they get their own focused workspace instead of adding more things to the main screen.
-
-## UI
+### Current UI
 
 - A **caption panel** docked directly under the main timeline, **collapsed by default**.
   - Collapsed: a thin strip showing the cue count, a density marker for where captions exist, and an Expand button. Nothing else competes with the main timeline.
@@ -44,7 +599,7 @@ Planned speech transcription would create timed caption cues. Captions would hav
 
 ## How it would work
 
-### Generation (AI quick action)
+### Future generation option (deferred, no model selected)
 
 - Fits the existing quick-action pattern: the assistant proposes "Generate captions", the user confirms, the result is a **reviewable candidate**, and only inserting it changes the project (one undo step).
 - Speech-to-text runs as a new module of the local Python service (the same modular idea as the vision service), using an offline model such as `faster-whisper` on CPU, with word-level timestamps and a language setting. Model choice and licence need a check before we commit.
@@ -63,7 +618,7 @@ type CaptionCue = {
   text: string;
 };
 
-// Version-3 projects have captionCues: CaptionCue[] and separate textTracks.
+// Schema 8 retains captionCues: CaptionCue[] and separate textTracks.
 // Version-1/2 loading migrates explicitly; v1 receives an empty caption lane.
 ```
 
@@ -72,16 +627,22 @@ interpretation). Timing uses safe integer project frames. The lane cannot overla
 itself, but adjacent cues are allowed. Manual cues remain fixed in timeline time
 through media edits; source-following generated cues and stale warnings come later.
 Frame-rate changes/first-import FPS adoption are blocked once cues exist.
-Schema v3, explicit v1/v2 migration, unsupported-version guards and exact save/open
-round-trips are implemented; see [Versioning](./03-data-model.md#versioning).
-The cue array extends editor playback duration and draws subtitles in Preview.
+Disk schema v9, legacy migration, unsupported-version guards and single-lane
+round trips are implemented. See [Versioning](./03-data-model.md#versioning).
+For single-lane projects the cue array extends editor playback duration and draws subtitles in Preview.
 Default video export includes media and visible Text, without SRT subtitles. Optional burn-in renders saved cues and
 extends through trailing cues over black/silence; SRT can be exported separately.
 
 ### Commands (all undoable, same command layer)
 
-Implemented: `AddCaptionCue`, `SetCaptionCue` (atomic text and/or timing changes),
-and `RemoveCaptionCue`, with exact inverses and normal engine autosave. One
+Wording-only edits submit `SetDialogueText` with trackId, cueId and text.
+The [row edit](../packages/timeline-core/src/dialogue.ts) changes only the
+target cue's words. Its inverse uses the same IDs and previous words.
+The legacy editor addresses the default `legacy-dialogue` row. See the
+[integration limits](25-system-ownership.md#step-4-dialogue-integration).
+
+`AddCaptionCue`, `SetCaptionCue` (including combined text and timing edits)
+and `RemoveCaptionCue` retain exact inverses and normal engine autosave. One
 atomic batch can add several cues; a failed batch saves nothing. These commands
 are exposed through the caption workspace. Split batches shorten the
 first cue and add the second, retaining the text on both halves. Merge batches
@@ -119,17 +680,17 @@ anchoring and generated-candidate insertion remain future slices.
 2. **Stale-caption warning** (needed for either option): flag cues whose underlying clip changed.
 3. **Styling depth** for the first version: one track style versus per-cue styling, and whether to offer animated or word-highlight captions (popular on short-form video, and word timestamps make it possible later).
 4. **Languages and accuracy:** target languages, a model-size versus speed setting, and how to show low-confidence words for review.
-5. **Multiple caption tracks** (for example translations): the data model allows it; the UI can start with one.
+5. **Multiple caption tracks:** decide how multiple subtitle destinations map to storage. Today only Text supports multiple rows.
 
 ## What to keep in mind now
 
 - Keep time in integer frames, which the cue model already assumes.
 - Keep the shared playhead clock and zoom independent of one specific timeline component, so a second lane can reuse them (the current `PlayheadClock` and `timelineMath` already are).
-- Maintain the schema version check and explicit migration hook (v1/v2 to v3 implemented).
+- Maintain the schema version check and explicit migration hook.
 - Keep the Python service modular so a speech module can sit next to vision.
 - Plan the layout so a collapsible panel under the timeline fits (the layout is already configuration driven).
 
-## Owner direction (2026-11-10)
+## Historical direction (2026-11-10, superseded by the delivery order above)
 
 Auto-captions are on the plan, after crop. Recommended phasing, awaiting final owner answers:
 
@@ -137,7 +698,7 @@ Auto-captions are on the plan, after crop. Recommended phasing, awaiting final o
 - **Phase 2, auto-generate:** speech to text added as a candidate producer for the same cues. Recommendation: local Whisper (private, offline, no cost) with a model-size choice and progress display; a cloud option could come later as a clearly labelled setting.
 - **Questions still open:** local-only for the first version; model download on first use versus bundled; English only versus multilingual first; plain subtitles first versus word-highlight styling.
 
-## Suggested build order (when we get there)
+### Original suggested build order
 
 1. Schema, migration and cue commands with tests (no UI): implemented locally.
 2. Caption panel: text view and timeline view on the shared axis, manual cues only, with preview overlay: implemented locally; desktop acceptance pending.

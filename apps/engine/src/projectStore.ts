@@ -1,7 +1,10 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
-import { parseStoredProject, type Project } from "@ve/schema";
+import {
+  parseStoredProject, STORAGE_VERSION, StoredProjectSchema, toEditorProject, toStoredProject, type Project,
+} from "@ve/schema";
 import { validateProject } from "@ve/timeline-core";
 
 export const PROJECT_FILE = "project.json";
@@ -29,12 +32,33 @@ const exists = async (file: string) => {
   }
 };
 
-function parseProject(text: string): { project: Project | null; problem: string; migratedFromVersion?: 1 | 2 | 3 | 4 | 5 } {
+// Check before the legacy reader strips fields it does not recognize.
+function containsDialogueFields(input: unknown): boolean {
+  if (!input || typeof input !== "object") return false;
+  const hasFields = (items: unknown, keys: string[]) => Array.isArray(items) &&
+    items.some(item => item && typeof item === "object" && keys.some(key => key in item));
+  return "dialogueTracks" in input || "speakers" in input ||
+    ("textTracks" in input && hasFields(input.textTracks, ["srt", "style"])) ||
+    ("captionCues" in input && hasFields(input.captionCues, ["speakerId", "style", "startOffset", "endOffset"]));
+}
+
+function parseProject(text: string): { project: Project | null; problem: string; migratedFromVersion?: number } {
   let json: unknown;
   try { json = JSON.parse(text); }
   catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     return { project: null, problem: "Invalid JSON." };
+  }
+  if (typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === STORAGE_VERSION) {
+    if ("captionCues" in json) throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Mixed caption formats cannot be opened safely.");
+    const stored = StoredProjectSchema.safeParse(json);
+    if (!stored.success) return { project: null, problem: stored.error.issues[0]?.message ?? "Invalid project." };
+    const project = toEditorProject(stored.data) ?? stored.data;
+    const invalid = validateProject(project);
+    return invalid ? { project: null, problem: invalid.message } : { project, problem: "" };
+  }
+  if (containsDialogueFields(json)) {
+    throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Dialogue data requires the matching project format.");
   }
   const parsed = parseStoredProject(json);
   if (!parsed.ok) {
@@ -42,14 +66,13 @@ function parseProject(text: string): { project: Project | null; problem: string;
     return { project: null, problem: parsed.message };
   }
   const invalid = validateProject(parsed.project);
-  return invalid
-    ? { project: null, problem: `${invalid.code}: ${invalid.message}` }
-    : { project: parsed.project, problem: "", ...(parsed.migrated ? {
-      migratedFromVersion: typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 1 ? 1 as const
-        : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 2 ? 2 as const
-          : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 3 ? 3 as const
-            : typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === 4 ? 4 as const : 5 as const,
-    } : {}) };
+  if (invalid) return { project: null, problem: `${invalid.code}: ${invalid.message}` };
+  // parseStoredProject validated the source version before migrating in memory.
+  if (typeof json === "object" && json !== null && "schemaVersion" in json
+    && typeof json.schemaVersion === "number") {
+    return { project: parsed.project, problem: "", migratedFromVersion: json.schemaVersion };
+  }
+  return { project: parsed.project, problem: "" };
 }
 
 async function readCandidate(file: string) {
@@ -64,6 +87,15 @@ async function readCandidate(file: string) {
 
 /** Only a validated main file may replace the known-good backup. */
 export async function writeProject(folder: string, project: Project): Promise<void> {
+  return persist(folder, project);
+}
+
+/** Compare the exact pre-edit main before an import or its inverse can cross formats. */
+export function writeDialogueTransaction(folder: string, project: Project, expectedMain: Project) {
+  return persist(folder, project, expectedMain);
+}
+
+async function persist(folder: string, project: Project, expectedMain?: Project): Promise<void> {
   const validated = parseProject(JSON.stringify(project));
   if (!validated.project) throw new StoreError("CORRUPT", `Refusing to save an invalid project: ${validated.problem}`);
   const target = path.join(folder, PROJECT_FILE);
@@ -72,7 +104,14 @@ export async function writeProject(folder: string, project: Project): Promise<vo
   const backupTemp = path.join(folder, `${BACKUP_FILE}.${token}.tmp`);
   try {
     const previous = await readCandidate(target);
-    await writeFile(temp, JSON.stringify(validated.project, null, 2), { encoding: "utf8", flag: "wx" });
+    if (expectedMain && (!previous.project ||
+      !isDeepStrictEqual(toStoredProject(previous.project), toStoredProject(expectedMain)))) {
+      throw new StoreError("SAVE_FAILED", "The saved project changed. Reopen it before importing or changing import history.");
+    }
+    if (!expectedMain && previous.project?.schemaVersion === STORAGE_VERSION && validated.project.schemaVersion !== STORAGE_VERSION) {
+      throw new StoreError("SAVE_FAILED", "A single-lane snapshot cannot replace a project with dialogue rows.");
+    }
+    await writeFile(temp, JSON.stringify(toStoredProject(validated.project), null, 2), { encoding: "utf8", flag: "wx" });
     if (previous.project && previous.text !== null) {
       await writeFile(backupTemp, previous.text, { encoding: "utf8", flag: "wx" });
       await rename(backupTemp, path.join(folder, BACKUP_FILE));
@@ -103,7 +142,7 @@ export async function createProjectFolder(folder: string, project: Project): Pro
 /** Loads and validates a project; falls back to the backup when `project.json` is unreadable. */
 export async function readProject(
   folder: string,
-): Promise<{ project: Project; recoveredFromBackup: boolean; migratedFromVersion?: 1 | 2 | 3 | 4 | 5 }> {
+): Promise<{ project: Project; recoveredFromBackup: boolean; migratedFromVersion?: number }> {
   const main = path.join(folder, PROJECT_FILE);
   const backup = path.join(folder, BACKUP_FILE);
   const primary = await readCandidate(main);

@@ -219,7 +219,7 @@ export class Importer {
   private shouldAdoptFps(project: Project): boolean {
     return (
       project.settings.fpsFromFirstImport &&
-      project.captionCues.length === 0 &&
+      ("captionCues" in project ? !project.captionCues.length : project.dialogueTracks.every(row => !row.cues.length)) &&
       project.textTracks.every((track) => track.clips.length === 0) &&
       !project.assets.some((asset) => asset.kind === "video") &&
       project.tracks.every((t) => t.clips.length === 0)

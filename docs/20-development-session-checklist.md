@@ -28,6 +28,9 @@ when an invariant changes.
   handoff. Keep this review focused on the changed feature.
 - [ ] Inspect the video-editor worktree before editing. Preserve existing changes;
   do not clean, commit or modify other projects without agreement.
+- [ ] For shared rules, trace two callers and one cancellation or failure to
+  the [owner](25-system-ownership.md#ownership-map). Keep intentional differences
+  explicit. Update affected rows if ownership changes. Skip a full audit.
 - [ ] Consult the [contribution workflow](../CONTRIBUTING.md#contribution-workflow)
   for our own work as well as external contributions. Confirm the current branch,
   baseline and related issue or agreed scope. Use a short-lived work branch for

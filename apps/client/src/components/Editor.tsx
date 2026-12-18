@@ -15,6 +15,7 @@ import {
   copyTimelineClip, planPasteClip, type CopiedClip, type LayerAction, type Plan,
 } from "../timelineOps.js";
 import { resolveShortcut } from "../shortcuts.js";
+import { pasteDestinationId } from "../pasteDestination.js";
 import { Preview } from "./Preview.js";
 import { Timeline } from "./Timeline.js";
 import { useProxyStatus } from "../useProxyStatus.js";
@@ -158,7 +159,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   // Only Preview sees the unsaved slider value; the saved project, history and export stay unchanged until commit.
   const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft && !textDraft && !captionPreview ? project : {
     ...project,
-    captionCues: captionPreview ? project.captionCues.map(cue => cue.id === captionPreview.id ? captionPreview : cue) : project.captionCues,
+    ...(captionPreview && "captionCues" in project ? { captionCues: project.captionCues.map(cue => cue.id === captionPreview.id ? captionPreview : cue) } : {}),
     textTracks: textDraft ? project.textTracks.map((track) => ({ ...track, clips: track.clips.map((clip) => clip.id === textDraft.id ? textDraft : clip) })) : project.textTracks,
     tracks: !appearanceDraft && !zoomDraft && !cropDraft ? project.tracks : project.tracks.map((track) => track.clips.some((clip) => clip.id === appearanceDraft?.clipId || clip.id === zoomDraft?.clipId || clip.id === cropDraft?.clipId) ? {
       ...track, clips: track.clips.map((clip) => {
@@ -681,7 +682,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       : planPasteClip(projectRef.current, copiedClip, frame, false, undefined, selectedTrackId);
     const copied = copiedText ?? copiedClip;
     if (!plan.ok && "conflict" in plan && copied) {
-      setPasteConflict({ copied, frame, targetId: selectedTrackId ?? copied.trackId });
+      setPasteConflict({ copied, frame, targetId: pasteDestinationId(selectedTrackId, copied.trackId) });
       return;
     }
     void run(plan);
@@ -1074,7 +1075,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           onSegmentsChange={setExperimentalSegments} onTimingsChange={setPreviewTimings} />}
       </div>
 
-      {exportOpen && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
+      {exportOpen && "captionCues" in project && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection}

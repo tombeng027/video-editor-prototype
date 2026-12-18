@@ -55,7 +55,7 @@ function must(result: CommandResult): Extract<CommandResult, { ok: true }> {
 }
 
 function setup(): Project {
-  let p = createEmptyProject({ id: "p", name: "Test", fps, width: 1920, height: 1080, now: "t" });
+  let p: Project = createEmptyProject({ id: "p", name: "Test", fps, width: 1920, height: 1080, now: "t" });
   for (const cmd of [
     { type: "AddAsset", asset: video },
     { type: "AddAsset", asset: image },

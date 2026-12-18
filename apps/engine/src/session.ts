@@ -4,6 +4,7 @@ import { quickHash } from "./media.js";
 import {
   applyCommands,
   createEmptyProject,
+  validateProject,
 } from "@ve/timeline-core";
 import type {
   Command,
@@ -13,8 +14,9 @@ import type {
   Project,
   ProjectResponse,
 } from "@ve/schema";
-import { createProjectFolder, readProject, writeProject } from "./projectStore.js";
-import { SCHEMA_VERSION } from "@ve/schema";
+import { createProjectFolder, readProject, writeDialogueTransaction, writeProject } from "./projectStore.js";
+import { DialogueImports, type ImportChoices } from "./dialogueImport.js";
+import { STORAGE_VERSION } from "@ve/schema";
 import type { RecentProjects } from "./recent.js";
 
 export class SessionError extends Error {
@@ -35,6 +37,7 @@ export class ProjectSession {
   private current: ProjectResponse | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private generation = 0;
+  private imports = new DialogueImports();
 
   constructor(private readonly recent: RecentProjects) {}
 
@@ -93,6 +96,7 @@ export class ProjectSession {
       });
       await createProjectFolder(folder, project);
       this.current = { folder, project, recoveredFromBackup: false };
+      this.imports = new DialogueImports();
       this.generation++;
       this.current.warnings = await this.updateRecent(folder, project.name);
       return { ...this.current };
@@ -104,14 +108,29 @@ export class ProjectSession {
       const folder = ProjectSession.resolveFolder(rawFolder);
       const { project, recoveredFromBackup, migratedFromVersion } = await readProject(folder);
       this.current = { folder, project, recoveredFromBackup };
+      this.imports = new DialogueImports();
       this.generation++;
       this.current.warnings = await this.updateRecent(folder, project.name);
       if (migratedFromVersion !== undefined) this.current.warnings = [...(this.current.warnings ?? []), {
         code: "PROJECT_MIGRATED",
-        message: `Loaded a version-${migratedFromVersion} project using the version-${SCHEMA_VERSION} format in memory. Opening did not rewrite project files; subsequent saves use version ${SCHEMA_VERSION}. Keep a separate copy before using older app builds, which are not safe for this format, text tracks, per-word formatting, text effects, text backgrounds, multi-zoom ranges or regional animations.`,
+        message: `Opened a version-${migratedFromVersion} project without rewriting it. The next save uses version ${STORAGE_VERSION}. Older builds cannot open that format. Keep a separate copy if you need the original, since the automatic backup rotates on save.`,
       }];
       return { ...this.current };
     });
+  }
+
+  /** Internal until the output and UI gates are complete. No preview route yet. */
+  reviewDialogueImport(text: string, options: ImportChoices) {
+    const version = this.version;
+    const choices = structuredClone(options);
+    return this.run(async () => {
+      this.assertVersion(version);
+      return this.imports.review(this.require().project, text, choices);
+    });
+  }
+
+  cancelDialogueImport(token: string) {
+    this.imports.cancel(token);
   }
 
   /** Applies commands atomically and autosaves; an invalid batch changes nothing. */
@@ -120,6 +139,23 @@ export class ProjectSession {
       if (version !== undefined) this.assertVersion(version);
       const { folder, project } = this.require();
       const batch = typeof commands === "function" ? commands(project) : commands;
+      const transaction = batch.find(command => command.type === "ApplyDialogueImport");
+      if (transaction) {
+        if (batch.length !== 1) return { ok: false, error: { code: "INVALID_CAPTION", message: "Submit the import by itself." } };
+        if (this.require().recoveredFromBackup) {
+          return { ok: false, error: { code: "INVALID_CAPTION", message: "Save the recovered project before importing." } };
+        }
+        const plan = this.imports.plan(project, transaction.token);
+        if (!plan) return { ok: false, error: { code: "INVALID_CAPTION", message: "Import review expired. Review the current project again." } };
+        if (plan.error !== undefined) return { ok: false, error: { code: "INVALID_CAPTION", message: plan.error } };
+        const problem = validateProject(plan.next);
+        if (problem) return { ok: false, error: problem };
+        const next = plan.next;
+        await writeDialogueTransaction(folder, next, project);
+        plan.confirmed();
+        this.current = { ...this.require(), project: next, recoveredFromBackup: false };
+        return { ok: true, project: next, inverse: [plan.inverse] };
+      }
       for (const command of batch) {
         if (command.type !== "RelinkAsset") continue;
         const asset = project.assets.find((candidate) => candidate.id === command.assetId);
@@ -147,6 +183,7 @@ export class ProjectSession {
       if (!result.ok) return result;
       const next = { ...result.project, updatedAt: new Date().toISOString() };
       await writeProject(folder, next);
+      this.imports.cancel();
       this.current = { ...this.require(), project: next, recoveredFromBackup: false };
       return { ok: true, project: next, inverse: result.inverse };
     });
@@ -169,6 +206,7 @@ export class ProjectSession {
         throw new SessionError("PROJECT_CHANGED", "A different project is open. Check the active project before retrying close.");
       }
       this.current = null;
+      this.imports = new DialogueImports();
       this.generation++;
     });
   }

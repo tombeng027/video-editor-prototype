@@ -2,11 +2,35 @@
 
 [Milestones](09-milestones.md) · [Session checklist](20-development-session-checklist.md) · [Architecture](ARCHITECTURE.md)
 
-## Resume here
+## Dialogue integration
 
-**2026-12-17 · CAP-02 implemented on feat/direct-caption-edits based on 4919112.**
-Owner acceptance pending. Review switching, grouped Undo and Cancel draft.
-Animation replacement remains a separate assessment.
+See [Milestones](09-milestones.md) for active work and the [ownership
+roadmap](25-system-ownership.md#step-4-dialogue-integration) for integration evidence.
+
+**2026-12-17 · Unified Text and captions.** The owner reported CAP-02 working
+at e69caad and prioritized easier organization of manual and imported text.
+Use the [workflow, feasibility evidence and delivery order](15-captions-concept.md#delivery-order-and-acceptance)
+for the next development slices. Internal speaker analysis and disposable
+mapping previews passed 24 focused tests, type checking and targeted lint.
+The [desktop comparison](15-captions-concept.md#desktop-and-storage-comparison-at-987e93b)
+informs the [unified Text architecture](15-captions-concept.md#unified-text-architecture).
+The internal schema 8 transcript on `feat/text-transcript` passed 31 focused
+tests across transcript, Text, SRT, mapping and speaker analysis, plus type
+checking and targeted lint. Migration reporting and SRT timing checks on
+`fix/subtitle-timing-checks` passed 33 focused tests, both package typechecks
+and targeted lint. The [timing experiment](15-captions-concept.md#disposable-timing-experiment)
+on `test/srt-timing-exceptions` passed 26 focused SRT tests, core type checking
+and targeted lint. The [edit policy](15-captions-concept.md#timing-edits-and-history)
+on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
+and targeted lint. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
+on `feat/dialogue-storage` passed 128 focused tests, schema, engine and
+client type checks and targeted lint. Desktop acceptance pending. Wording edits
+now carry row and cue IDs through the API. Advanced snapshots preserve v9 rows
+with wording edits enabled and timing and export gated. Existing Import rejects overlapping cues
+and still requires confirmation
+to replace existing captions. Animation replacement remains a separate assessment.
+
+CAP-02 implemented on feat/direct-caption-edits based on 4919112.
 
 Existing cues preview valid wording and timing. Tab between fields and use
 Enter for line breaks. Switching, collapsing or leaving Captions saves one

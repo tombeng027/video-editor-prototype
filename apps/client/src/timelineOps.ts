@@ -1,6 +1,7 @@
 import type { Asset, Clip, Command, Project, TrackKind } from "@ve/schema";
 import { assetDurationInProjectFrames, clipDuration, clipEnd } from "@ve/timeline-core";
 import { activeClipAt } from "./playback.js";
+import { resolvePasteDestination } from "./pasteDestination.js";
 
 export type IdFactory = (prefix: string) => string;
 
@@ -41,11 +42,13 @@ export function planPasteClip(
   }
   const source = project.tracks.find((track) => track.id === copied.trackId);
   if (!source || source.kind !== copied.trackKind) return { ok: false, message: "The original track is no longer available. Copy a clip from an existing track." };
-  const target = project.tracks.find((track) => track.id === (selectedTrackId ?? source.id));
-  if (!target || (target.kind === "audio") !== (source.kind === "audio")) {
+  const destination = resolvePasteDestination(project.tracks, selectedTrackId, source.id,
+    track => (track.kind === "audio") === (source.kind === "audio"));
+  if (destination.status === "incompatible") {
     return { ok: false, message: source.kind === "audio" ? "Select an audio track to paste this clip." : "Select a video or overlay track to paste this clip." };
   }
-  if (target.locked) return { ok: false, message: "Unlock the destination track or select another compatible track." };
+  if (destination.status === "locked") return { ok: false, message: "Unlock the destination track or select another compatible track." };
+  const target = destination.track;
   if (!project.assets.some((asset) => asset.id === copied.clip.assetId)) {
     return { ok: false, message: "The copied clip's media was removed from this project. Import it and copy a clip again." };
   }

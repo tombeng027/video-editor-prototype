@@ -2,7 +2,7 @@
 
 [Back to index](./README.md)
 
-**Status:** current version-8 field shapes and target semantics, with explicit version-1 through version-7 loading migration. Saved-project loading/saving and atomic command batches share relational validation. Editable Text tracks are separate from the SRT caption lane; SRT interchange and optional subtitle burn-in are implemented locally. Speech generation remains planned. See [Review status](./16-review-plan-and-system-status.md).
+**Status** — The shapes below describe the version 8 single-lane snapshot. Disk saves use [version 9 dialogue storage](15-captions-concept.md#schema-9-storage). Editable Text tracks remain separate from the SRT caption lane in the editor. SRT interchange and optional burn-in are implemented locally. Speech generation remains planned.
 
 ## Time rules
 
@@ -192,12 +192,15 @@ type EditList = {
 
 ## Versioning
 
-`schemaVersion` is stored in `project.json`. New projects and saves use version 8.
-Saved-file loading explicitly validates versions 1-7 and migrates older data in
+`schemaVersion` is stored in `project.json`. New projects and saves use version 9.
+The disk format replaces `captionCues` with `dialogueTracks` and `speakers`.
+The store uses v8 in memory only for lossless single-lane data. Advanced
+snapshots keep all rows and metadata through editing and recovery.
+Saved-file loading validates versions 1–8 and migrates older data in
 memory; versions 1-4 receive no text background. Versions 1/2 add
 `textTracks: []`, and version 1 also receives `captionCues: []`. Migration happens in memory,
 preserving media/caption edits, optional fields and timestamps. Opening alone
-does not rewrite either file; the next normal save writes version 8 and preserves
+does not rewrite either file. The next normal save writes version 9 and preserves
 the previous validated main as the backup. A project-named informational migration
 notice explains this. It can be dismissed for the current open session without
 saving or changing compatibility; reopening a still-older-format project shows it
@@ -214,7 +217,7 @@ Version-7 projects migrate unchanged in memory. Version 8 adds an optional
 per-region effects with shared percentage timing. It is mutually exclusive with
 regular `animations` and does not reference the local library. Older declared
 versions containing this field are rejected rather than silently dropping it.
-API responses/current payloads require version 8; they do not silently migrate.
+Live responses validate as v8 or v9 according to the snapshot version.
 
 Versions other than 1, 2, 3, 4, 5, 6, 7 or 8 return `UNSUPPORTED_PROJECT_VERSION`. An unsupported
 main must not trigger fallback to an older backup or be overwritten by a save.

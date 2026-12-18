@@ -6,6 +6,10 @@ handoff. Follow the [contribution workflow](CONTRIBUTING.md#contribution-workflo
 On resumption, check the top of [Milestones](docs/09-milestones.md) for the
 active work and approval state. Read only the references relevant to the task.
 
+When behavior crosses features, consult the affected [system ownership](docs/25-system-ownership.md#ownership-map)
+row. Reuse the authoritative rule, keep feature-specific constraints local and
+preserve engine validation. Check another caller and one failure path.
+
 Inspect -> Plan -> Implement -> Review diff -> Verify -> Handoff.
 For reviews and proposals, stop before implementation unless approved.
 Confirm scope before changing saved formats, time math, playback coordination,

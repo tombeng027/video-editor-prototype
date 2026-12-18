@@ -1,5 +1,8 @@
 # Runtime architecture
 
+See the [ownership map](25-system-ownership.md#ownership-map) for the current
+callers, boundaries and proposed maintenance work.
+
 ## Directory map
 
 - [apps/desktop](../apps/desktop): Electron shell, native dialogs, engine lifecycle and packaging.
@@ -16,8 +19,16 @@
 [ProjectSession](../apps/engine/src/session.ts) owns one open project, serializes
 mutations, applies the reducer and writes before adopting the updated project.
 The client receives confirmed state and inverses. Undo/Redo is session-local.
-Stored legacy projects migrate in memory; live API responses and new saves use
-[schema 8](../packages/schema/src/project.ts).
+The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
+and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
+It projects v9 to v8 only when lossless. Native snapshots preserve rows through
+session edits and recovery. CaptionWorkspace supports selection and wording for native
+rows. Dialogue preview, timing, SRT actions and export remain gated.
+
+The internal [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
+uses one session-bound command for a reviewed change. ProjectSession resolves
+the handle before the stateless reducer, verifies the saved base and adopts
+the new state only after a successful write. Desktop Import stays single-lane.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
@@ -30,6 +41,11 @@ FFmpeg composites originals, mixes linked and dedicated audio, renders visible
 Text and optional captions, then converts output size/rate. The engine probes
 the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
+
+The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
+derives video and subtitle selections from one snapshot. Its internal SRT
+writer produces combined or per-track text in memory. File publication and
+the live media render plan remain separate.
 
 ## Strict rules
 
