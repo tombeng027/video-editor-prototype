@@ -33,6 +33,14 @@ verified the preference and unchanged project file. Next review visual
 clarity and the 100 ms list threshold. Confirmation storage and automatic
 scoring remain deferred.
 
+**SRT import C1, 2026-12-18.** On `feat/dialogue-srt-parser`, the internal
+[Dialogue parser](15-captions-concept.md#dialogue-import-timing) accepts
+concurrent and sub-frame cues. 71 focused checks, timeline-core typecheck
+and targeted lint passed. The live Import button still uses the single lane.
+Next proposed C2 is a disposable impact preview comparing original timing,
+proposed rows and effects on current edits before authorization. Keep writes
+and UI integration deferred until transaction and output safeguards pass.
+
 ## Paused - M3 product polish - 2026-12-17
 
 The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)

@@ -47,7 +47,7 @@ Offer a separate row for conflicts or an explicit skip with a summary. Never
 silently overwrite, retime, truncate, ripple, duplicate or skip content. Respect
 locks. Adjacent intervals are valid. Concurrent dialogue in a fresh row is
 valid input under the [target timing contract](#timing-organization-and-placement).
-The current parser still rejects overlapping cues. Reimport that matches corrected lines
+The live single-lane importer still rejects overlapping cues. Reimport that matches corrected lines
 to styled clips is a later design problem, especially after splits and merges.
 
 ### Speaker evidence and future generation
@@ -260,15 +260,23 @@ Accuracy alone cannot protect cue duration or concurrency. At 30 fps a
 1,001 ms and another start at 1,000 ms independently map to frame 30,
 losing the overlap. A brief gap can also disappear.
 
-#### Disposable timing experiment
+#### Dialogue import timing
 
-The [test-only prototype](../packages/timeline-core/src/srtTimingPrototype.test.ts)
+The internal [parseDialogueSrt](../packages/timeline-core/src/srt.ts) path
+shares SRT syntax checks with the single-lane parser. It returns disposable
+candidates in file order and original millisecond pairs keyed by cue ID.
+Keep these review times outside saved cue records. Reading the file grants
+no permission to apply changes. The caller supplies unique provisional IDs.
+The [timing tests](../packages/timeline-core/src/srtTimingPrototype.test.ts)
+exercise this parser directly. The projection
 groups validated millisecond endpoints by nearest frame. For groups containing
 both starts and ends at different source times, or any exported endpoint over
 100 ms from its source, restore original times for the group. Only values
 off the exact frame grid need an offset in a preserved group. This keeps equal
 boundaries together. It does not promise exact ordering among near-simultaneous
-starts alone or ends alone. No production code reads or writes exceptions.
+starts alone or ends alone.
+
+#### Disposable timing experiment
 
 | Synthetic input | Extra endpoint values out of 2,000 |
 | --- | ---: |
@@ -280,12 +288,13 @@ Ordinary output matched the live SRT path. For dense, nested and identical
 intervals, every start-to-end comparison survived projection and the output
 was stable on a second pass at 30, 30000/1001 and 2 fps. These counts
 measure values, not serialized bytes or prevalence in user projects.
-Exceptional output is simulated. The production validator still rejects it.
+Exceptional SRT output is simulated. Native storage accepts the generated
+offsets. The live single-lane parser and exporter retain their restrictions.
 
 #### Timing edits and history
 
 Keep ordinary entries frame-based. Attach exceptional timing to each affected
-endpoint by stable cue identity. The test prototype uses exact offsets in
+endpoint by stable cue identity. The Dialogue parser uses exact offsets in
 units of 1/fps.num milliseconds. Even an offset that currently rounds to zero
 milliseconds can matter after a fractional-rate move. Use BigInt for exact
 intermediate arithmetic and safe integers for JSON.
@@ -440,10 +449,17 @@ restoration support and broader compatibility checks. These are deferred.
    No transcript panel is wired yet. The projection accepts simultaneous
    entries independently of the current SRT parser's restrictions.
    Confirm scope before schema, time math or export architecture changes.
-4. Integrate non-destructive import, shared Properties and transcript editing
+4. **C1 complete internally.** For C2, adapt the disposable preview before
+   connecting any writes. Use original source times for the file span, including
+   the maximum end across nested cues. Distinguish source overlaps from conflicts
+   with existing content and show what stays untouched. Report timing changes
+   and any cues too short for a video frame. Keep speaker grouping optional.
+   The existing preview still validates a single lane and cannot yet consume
+   concurrent candidates safely.
+5. Integrate non-destructive import, shared Properties and transcript editing
    incrementally. Verify manual and imported coexistence, lock handling,
    save/reopen, one-step Undo/Redo and unchanged legacy MP4/SRT output.
-5. Evaluate reimport and AI generation separately after the manual path works.
+6. Evaluate reimport and AI generation separately after the manual path works.
 
 ## Current implementation
 
