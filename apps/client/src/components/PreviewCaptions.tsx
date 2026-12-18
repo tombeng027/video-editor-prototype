@@ -3,7 +3,7 @@ import type { Project, StoredProject } from "@ve/schema";
 import { buildTranscript, dialogueGeometry, planSubtitleStack, subtitleBoundaries } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { useClockTick } from "../useClock.js";
-import { dialogueBox, dialogueLine } from "../dialogueLayout.js";
+import { captionShadow, dialogueBox, dialogueLine } from "../dialogueLayout.js";
 
 export function PreviewCaptions({ project, clock }: { project: Project; clock: PlayheadClock }) {
   const text = useRef<HTMLDivElement>(null);
@@ -21,7 +21,7 @@ export function PreviewCaptions({ project, clock }: { project: Project; clock: P
     <foreignObject x="0" y="0" width={width} height={height}>
       <div className="preview-caption-layout" style={{ padding: `${height * 0.06}px ${width * 0.06}px`,
         fontSize: Math.min(width, height) * 0.055 }}>
-        <div ref={text} className="preview-caption-text" />
+        <div ref={text} className="preview-caption-text" style={{ textShadow: captionShadow }} />
       </div>
     </foreignObject>
   </svg>;

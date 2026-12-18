@@ -9,6 +9,9 @@ import { bindDialogueWorker } from "../../src/dialogueWorker.ts";
 
 const file = name => path.join(process.cwd(), name);
 app.on("window-all-closed", () => {});
+app.on("browser-window-created", (_, win) => {
+  win.webContents.ipc.on("smoke:failure", (_, message) => process.stderr.write(message + "\n"));
+});
 async function check(mode) {
   const child = fork(file("engine.cjs"), [mode], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true,

@@ -11,8 +11,10 @@ with the workspace dependencies and Electron installed. It builds disposable
 bundles and a temporary profile. It needs no project or running editor.
 Expect success, cancellation, loss, stale reply and success again. Each
 case must settle in the engine child and leave no open worker window.
-The fixture expects the Windows default Arial Bold metrics. It checks
-measurement only and cannot enable export.
+The fixture expects the Windows default Arial Bold metrics. The disposable
+preload also checks six portrait layouts, actual text and shadow pixels,
+transparent guard edges, an empty row, stale dimensions and canvas release. The
+fixture cannot enable export and passes no images to the engine.
 
 ### Animation creator prototype
 

@@ -368,7 +368,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .text-style-bold { font-weight: 700; }
 .text-style-italic { font-style: italic; }
 .preview-caption-layout { width: 100%; height: 100%; display: flex; justify-content: center; align-items: flex-end; color: white; font-family: Arial, sans-serif; font-weight: 600; line-height: 1.25; text-align: center; }
-.preview-caption-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; max-width: 100%; text-shadow: -2px -2px 2px black, 2px -2px 2px black, -2px 2px 2px black, 2px 2px 2px black; }
+.preview-caption-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
 .modal progress { width: 100%; }
 .modal[aria-label="Export video"] { max-height: 90vh; overflow: auto; overflow-wrap: anywhere; }
 .modal:has(.help-dialog) { width: min(880px, 94vw); max-width: 94vw; }

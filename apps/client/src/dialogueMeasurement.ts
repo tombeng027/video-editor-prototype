@@ -18,10 +18,12 @@ async function waitForFonts(signal: AbortSignal) {
 
 /** Trusted, typed requests only. The isolated document must load the Preview stylesheet.
  * No playhead, visible editor, project access or rendering side effects are required. */
-export async function measureDialogueBatch(request: DialogueMeasurementRequest, signal: AbortSignal) {
+export async function withDialogueLayout<T>(
+  request: Pick<DialogueMeasurementRequest, "area" | "texts">, signal: AbortSignal, read: (nodes: HTMLDivElement[]) => T,
+) {
   signal.throwIfAborted();
-  const { token, texts, area: { width, height, fontSize } } = request;
-  if (!token || !texts.length || texts.length > dialogueBatchSize ||
+  const { texts, area: { width, height, fontSize } } = request;
+  if (!texts.length || texts.length > dialogueBatchSize ||
       !Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1 ||
       !Number.isFinite(fontSize) || fontSize <= 0) {
     throw new RangeError("Invalid Dialogue measurement batch.");
@@ -44,13 +46,20 @@ export async function measureDialogueBatch(request: DialogueMeasurementRequest, 
     await waitForFonts(signal);
     signal.throwIfAborted();
     if (layer.clientWidth !== width) throw new Error("Dialogue layout is unavailable.");
-    const boxes = nodes.map((node, index) => {
-      const size = dialogueBox(node, width);
-      if (!size.height || node.clientWidth !== width) throw new Error("Incomplete Dialogue layout.");
-      return { index, ...size };
-    });
-    return { token, boxes };
+    return read(nodes);
   } finally {
     layer.remove();
   }
+}
+
+export async function measureDialogueBatch(request: DialogueMeasurementRequest, signal: AbortSignal) {
+  if (!request.token) throw new RangeError("Invalid Dialogue measurement batch.");
+  return withDialogueLayout(request, signal, nodes => {
+    const boxes = nodes.map((node, index) => {
+      const size = dialogueBox(node, request.area.width);
+      if (!size.height || node.clientWidth !== request.area.width) throw new Error("Incomplete Dialogue layout.");
+      return { index, ...size };
+    });
+    return { token: request.token, boxes };
+  });
 }

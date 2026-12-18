@@ -250,7 +250,7 @@ rejects whitespace-only lines that could split or truncate a cue.
 
 **C4.3 implemented internally.** [planSubtitleStack](../packages/timeline-core/src/subtitleStack.ts)
 uses visible cues in transcript order, a caller-defined rectangle and gap,
-and measured wrapped boxes including padding in whole project pixels. It
+and wrapped boxes in whole project pixels, excluding shadow padding. It
 centers each box in the lowest available vertical slot until its exclusive
 end. Earlier cues never move to compact the stack. Zero-frame cues take no
 space. Width, height and occupied-space failures retain the affected cue
@@ -469,7 +469,7 @@ Release ending boxes before starting new ones, including the final clear.
 Any overflow or excess active pixels returns a failure without usable events.
 An invalid measurement aborts the request. Never publish an incomplete set.
 
-This check counts four bytes per pixel of concurrent boxes only. It does
+This check counts four bytes per pixel of concurrent padded surfaces only. It does
 not bound temporary buffers, cached surfaces, engine memory or input count.
 No worker or live export changes are included here.
 
@@ -524,6 +524,43 @@ first batch succeeds. The replay uses a previous token with a valid-sized
 second reply. A fresh delivery verifies recovery. This harness owns a whole
 child channel per attempt. Never disconnect a shared live engine this way.
 Actual renderer crashes, media encoding and publication are outside this check.
+
+**C4.5E isolated foreground instructions.** Recheck a single scheduled
+cue's dimensions using the same hidden typography layer. Group grapheme
+ranges by visual line and keep the browser's left positions. Read alphabetic
+baselines from inline markers in a separate copy with wrapping disabled.
+Round each absolute baseline once. Repeatedly adding a rounded line height
+causes drift. The drawing contains local coordinates, text and font only.
+Track identity, timing and position stay in the delivery schedule.
+
+Allow one RGBA surface in the worker at a time. Check the caller's raw
+pixel budget before allocation and reject ink outside the surface.
+Reset the canvas on completion, consumer failure or cancellation. A consumer
+must stop its own work on cancellation. Extra copies, PNGs and GPU memory
+are outside this bound. The isolated smoke fixture exercises Filipino,
+Japanese and Chinese, a wrapping sentence, an empty interior row, literal
+markup and a six-line token at 1080×1920. Rechecking dimensions
+alone cannot detect a font change with identical dimensions. Verify more
+fonts, complex scripts, edge cases and Preview pixels before enabling use.
+
+**C4.5F shadow and padding.** Four black shadows use ±2 px offsets and
+2 px blur. Preview and Canvas share these settings. The layout box keeps
+its original width and baseline. Add six transparent pixels on each side
+for the shadow and guard edge. Subtract six from both project coordinates
+when composing. Budget a 950×149 cue as 962×161×4 = 619,528 bytes.
+No encoded handoff or live export yet.
+
+An isolated Electron comparison used 1:1 offscreen capture over gray (128)
+with the two overlapping Filipino and Japanese/Chinese cues from the
+portrait experiment. Compare the actual Preview component with padded
+Canvas surfaces at the scheduled offsets. Top and bottom bright pixel
+rows (above 160) agreed at 1920×1080 (712–1009), 1080×1920 (1502–1799)
+and 3840×2160 (1427–2020). Over the union of pixels differing from the
+background, mean absolute intensity differences were 7.63, 7.63 and 8.49
+out of 255. Rounding horizontal origins increased error in these samples.
+Keep fractional positions. This is not pixel identity or encoded video
+acceptance. The repeatable smoke check separately requires dark ink and
+clear outer edges on all six portrait fixtures.
 
 **Adoption gates**
 

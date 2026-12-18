@@ -5,6 +5,21 @@ type Overflow = { cue: Cue; reason: "width" | "height" | "stack" };
 
 export { dialogueBatchSize, type DialogueMeasurementRequest } from "@ve/schema";
 
+export const dialogueShadow = {
+  offsets: [[-2, -2], [2, -2], [-2, 2], [2, 2]], blur: 2, color: "black",
+} as const;
+
+// Three standard deviations of blur plus one transparent guard pixel.
+const padding = Math.max(...dialogueShadow.offsets.flat().map(Math.abs)) +
+  Math.ceil(1.5 * dialogueShadow.blur) + 1;
+
+/** Draw at the scheduled position minus padding. Never change line wrapping. */
+export function dialogueSurfaceSize(box: Size) {
+  checkSize(box);
+  const width = box.width + 2 * padding, height = box.height + 2 * padding;
+  return { width, height, padding, bytes: width * height * 4 };
+}
+
 /** Default Dialogue geometry in unscaled project pixels. */
 export function dialogueGeometry({ width, height }: Size) {
   checkSize({ width, height });
@@ -20,7 +35,7 @@ function checkSize({ width, height }: Size) {
 }
 
 /** Plan once in project pixels. Supply visible cues in transcript order and
- * final wrapped bounds including padding. Coordinates are relative to the
+ * wrapped layout bounds excluding shadow padding. Coordinates are relative to the
  * available rectangle. A nonempty overflow list means the layout is incomplete. */
 export function planSubtitleStack(
   cues: readonly Cue[], area: Size & { gap: number }, measure: (cue: Cue) => Size,

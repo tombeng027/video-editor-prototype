@@ -21,7 +21,7 @@ function valid({ token, texts }: Request) {
 }
 function setup() {
   const cancel = new AbortController(), loss = new AbortController();
-  const job = { signal: cancel.signal, maxActiveBytes: 8000, timeoutMs: 1000, assertCurrent: vi.fn() };
+  const job = { signal: cancel.signal, maxActiveBytes: 14336, timeoutMs: 1000, assertCurrent: vi.fn() };
   const worker: DialogueMeasurer = { lost: loss.signal, measure: vi.fn(async request => valid(request)) };
   return { job, worker, cancel, loss, plan: planSubtitleOutput(project(), choices) };
 }
@@ -39,7 +39,7 @@ describe("Dialogue measurement contract", () => {
     expect(new Set(requests.map(r => r.token)).size).toBe(3);
     expect(requests[1]!.texts[36]).toBe("Line 100");
     expect(requests[0]!.area.width).toBe(564);
-    expect(result).toMatchObject({ ok: true, peakBytes: 8000, totalFrames: 130 });
+    expect(result).toMatchObject({ ok: true, peakBytes: 14336, totalFrames: 130 });
   });
 
   it.each(["stale", "missing", "duplicate", "invalid"])("rejects a %s reply", async fault => {

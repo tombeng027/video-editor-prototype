@@ -206,7 +206,10 @@ measures default-style wrapping using [Preview DOM helpers](../apps/client/src/d
 the hidden window and sender checks. [The engine channel](../apps/engine/src/dialogueChannel.ts)
 owns a single pending request on a dedicated process connection. The
 [shared message schemas](../packages/schema/src/dialogueMeasurement.ts)
-are separate from project storage. Rasterization remains unconnected.
+are separate from project storage. The stack module also owns default
+shadow offsets and padded allocation sizes. [The isolated renderer](../apps/client/src/dialogueRaster.ts)
+owns local drawing instructions and the temporary canvas lifetime. Only the
+disposable smoke preload exercises it. The engine receives measurements only.
 The engine owns delivery cancellation, resource limits,
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
 The [static rendering experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)

@@ -2,7 +2,7 @@ import { dialogueRows, hasUnsupportedCaptionControls, type Project } from "@ve/s
 import { baseVideoFrames, timelineHasClips } from "./renderPlan.js";
 import { canSerializeSrtText, dialogueMilliseconds, formatSrtTime, serializeSrtEntries } from "./srt.js";
 import { buildTranscript } from "./transcript.js";
-import { dialogueGeometry, planSubtitleStack, subtitleBoundaries } from "./subtitleStack.js";
+import { dialogueGeometry, dialogueSurfaceSize, planSubtitleStack, subtitleBoundaries } from "./subtitleStack.js";
 
 type TrackRef = { kind: "title" | "dialogue"; trackId: string };
 type EntryRef = TrackRef & { id: string };
@@ -137,8 +137,8 @@ export function reviewedDialogueVideo(plan: OutputPlan, options: DialogueDeliver
   return plan.video;
 }
 
-/** Internal default-style preflight. Measurements must include wrapping and padding.
- * Budget covers simultaneously visible RGBA pixels only, before allocating images. */
+/** Measurements describe wrapped layout boxes. Charge shadow padding only
+ * to the active RGBA budget so it cannot move cues or change wrapping. */
 export function prepareDialogueDelivery(
   plan: OutputPlan,
   measure: (cue: Parameters<typeof planSubtitleStack>[0][number],
@@ -155,9 +155,9 @@ export function prepareDialogueDelivery(
   const events = subtitleBoundaries(stack);
   let activeBytes = 0, peakBytes = 0;
   for (const event of events) {
-    for (const box of event.remove) activeBytes -= box.width * box.height * 4;
+    for (const box of event.remove) activeBytes -= dialogueSurfaceSize(box).bytes;
     for (const box of event.add) {
-      activeBytes += box.width * box.height * 4;
+      activeBytes += dialogueSurfaceSize(box).bytes;
       if (activeBytes > options.maxActiveBytes) {
         return { ok: false as const, reason: "budget" as const, frame: event.frame };
       }

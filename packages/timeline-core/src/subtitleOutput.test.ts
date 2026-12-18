@@ -77,7 +77,7 @@ describe("subtitle stacking", () => {
 describe("static Dialogue delivery preflight", () => {
   const selected: SubtitleOutputChoices = { ...both, overrides: [{ kind: "dialogue", trackId: "titles", burn: true }] };
   const measure = () => ({ width: 100, height: 20 });
-  const options = { maxActiveBytes: 16000, acceptWarnings: true };
+  const options = { maxActiveBytes: 28672, acceptWarnings: true };
 
   it("plans the complete reviewed timeline independently of later edits and the playhead", () => {
     const project = multi();
@@ -88,7 +88,7 @@ describe("static Dialogue delivery preflight", () => {
     if (!result?.ok) throw new Error("Expected a complete plan");
     expect(result.area).toMatchObject({ width: 564, height: 316, x: 38, y: 22, gap: 4 });
     expect(result.totalFrames).toBe(120);
-    expect(result.peakBytes).toBe(16000);
+    expect(result.peakBytes).toBe(28672);
     expect(result.events.map(e => [e.frame, e.remove.map(b => b.cue.id), e.add.map(b => b.cue.id)])).toEqual([
       [0, [], ["a"]], [30, [], ["b"]], [60, ["a"], []], [120, ["b"], []],
     ]);
@@ -100,14 +100,14 @@ describe("static Dialogue delivery preflight", () => {
   it("releases adjacent cues before charging the next and scales with concurrency", () => {
     const project = original();
     project.captionCues = Array.from({ length: 1000 }, (_, i) => ({ id: String(i), start: i, end: i + 1, text: "Next" }));
-    const result = prepareDialogueDelivery(planSubtitleOutput(project, both), measure, { maxActiveBytes: 8000 });
-    expect(result).toMatchObject({ ok: true, peakBytes: 8000, totalFrames: 1000 });
+    const result = prepareDialogueDelivery(planSubtitleOutput(project, both), measure, { maxActiveBytes: 14336 });
+    expect(result).toMatchObject({ ok: true, peakBytes: 14336, totalFrames: 1000 });
   });
 
   it("rejects partial delivery for overflow or budget without changing standalone SRT", () => {
     const plan = planSubtitleOutput(multi(), selected);
     const before = serializePlannedSrt(plan, options);
-    expect(prepareDialogueDelivery(plan, measure, { ...options, maxActiveBytes: 15999 }))
+    expect(prepareDialogueDelivery(plan, measure, { ...options, maxActiveBytes: 28671 }))
       .toEqual({ ok: false, reason: "budget", frame: 30 });
     const overflow = prepareDialogueDelivery(plan, () => ({ width: 100, height: 310 }), options);
     expect(overflow).toMatchObject({ ok: false, reason: "overflow", overflow: [{ cue: { id: "b" } }] });

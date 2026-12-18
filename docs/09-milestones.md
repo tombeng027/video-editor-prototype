@@ -121,9 +121,23 @@ connects the engine contract to the browser adapter through a hidden
 sandboxed Electron window. Two successful 65-cue runs surrounded second-batch
 cancellation, worker destruction and stale token checks. All five closed
 their windows. 159 focused tests, five typechecks and targeted lint passed.
-Normal launch and advanced export remain unchanged. Next establish how to
-carry measured line breaks and baselines into bounded rasterization before
-connecting image generation. No live project or media changes.
+Normal launch and advanced export remain unchanged. C4.5C and D are
+checkpointed at `cc683c5`.
+
+**C4.5E, 2026-12-18.** The isolated [foreground renderer](../apps/client/src/dialogueRaster.ts)
+records visual lines and baselines and draws one bounded transparent canvas
+at a time. Six portrait fixtures passed inside the five desktop lifecycle
+checks. 163 focused tests, client typecheck, targeted lint and staged
+client build passed (chunk size warning). No image transport or live export.
+
+**C4.5F, 2026-12-18.** Preview and isolated rendering share the default
+shadow settings. Delivery and allocation include six pixels per side in
+the raw RGBA budget. The [pixel comparison](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
+matched vertical text bounds at three sizes with some pixel differences.
+163 focused tests, three affected typechecks, lint, the hidden Electron
+smoke check and staged client build passed (chunk size warning).
+Next test bounded transfer and composition of padded
+images with the existing frame schedule before considering live export.
 
 ## Paused - M3 product polish - 2026-12-17
 
