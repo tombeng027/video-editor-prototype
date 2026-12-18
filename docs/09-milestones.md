@@ -108,9 +108,22 @@ No advanced export or new settings enabled.
 reviewed video cues, request identity, cancellation, worker loss and timeout.
 35 focused tests passed with simulated workers, along with timeline-core,
 engine and client typechecks and targeted lint. No desktop worker or IPC
-is connected. Next validate a default-style measurement adapter on disposable
-fixtures, including wrapping, font fallback and matching Preview bounds.
-Keep live export gated.
+is connected. C4.5A and B are checkpointed at `0f2879a`.
+
+**C4.5C, 2026-12-18.** The [browser adapter](../apps/client/src/dialogueMeasurement.ts)
+matched Preview box dimensions in 24 isolated Electron cases. The multilingual
+portrait sample also matched fallback fonts. 159 focused tests, three
+typechecks, targeted lint and a staged client build passed (chunk size
+warning). No live export connected.
+
+**C4.5D, 2026-12-18.** The [isolated round trip](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+connects the engine contract to the browser adapter through a hidden
+sandboxed Electron window. Two successful 65-cue runs surrounded second-batch
+cancellation, worker destruction and stale token checks. All five closed
+their windows. 159 focused tests, five typechecks and targeted lint passed.
+Normal launch and advanced export remain unchanged. Next establish how to
+carry measured line breaks and baselines into bounded rasterization before
+connecting image generation. No live project or media changes.
 
 ## Paused - M3 product polish - 2026-12-17
 

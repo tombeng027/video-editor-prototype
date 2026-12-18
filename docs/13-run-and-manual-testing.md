@@ -4,6 +4,16 @@
 
 How to launch the prototype on a Windows PC and walk through the manual test checklist. Update the checklist as each slice lands.
 
+### Isolated Dialogue measurement
+
+From the repository root run `node apps/desktop/scripts/dialogue/smoke.mjs`
+with the workspace dependencies and Electron installed. It builds disposable
+bundles and a temporary profile. It needs no project or running editor.
+Expect success, cancellation, loss, stale reply and success again. Each
+case must settle in the engine child and leave no open worker window.
+The fixture expects the Windows default Arial Bold metrics. It checks
+measurement only and cannot enable export.
+
 ### Animation creator prototype
 
 - [ ] Open Animation creator from the editor. Choose whole, vertical halves, horizontal halves and four quarters; select each region and assign different entrance and exit effects.

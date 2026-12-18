@@ -3,6 +3,7 @@ import type { Project, StoredProject } from "@ve/schema";
 import { buildTranscript, dialogueGeometry, planSubtitleStack, subtitleBoundaries } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { useClockTick } from "../useClock.js";
+import { dialogueBox, dialogueLine } from "../dialogueLayout.js";
 
 export function PreviewCaptions({ project, clock }: { project: Project; clock: PlayheadClock }) {
   const text = useRef<HTMLDivElement>(null);
@@ -50,14 +51,6 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
     const cues = buildTranscript({ dialogueTracks, textTracks: [], speakers: [] })
       .filter(cue => cue.end > cue.start);
     const area = { width: availableWidth, height: availableHeight, gap };
-    function line(text: string) {
-      const node = document.createElement("div");
-      node.className = "preview-caption-text";
-      node.style.position = "absolute";
-      node.style.width = "100%";
-      node.textContent = text;
-      return node;
-    }
     let frames: ReturnType<typeof indexStack> = [];
     let current = -2, waitingForLayout = false;
     function sync() {
@@ -72,7 +65,7 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
       current = low - 1;
       const state = frames[current];
       root.replaceChildren(...(state?.boxes ?? []).map(box => {
-        const node = line(box.cue.text);
+        const node = dialogueLine(box.cue.text);
         node.style.top = box.top + "px";
         node.style.left = box.left + "px";
         return node;
@@ -81,7 +74,7 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
     }
     function measure() {
       // Batch writes before reads. Scroll dimensions are unscaled project pixels.
-      const nodes = cues.map(cue => line(cue.text));
+      const nodes = cues.map(cue => dialogueLine(cue.text));
       root.replaceChildren(...nodes);
       waitingForLayout = nodes.length > 0 && !root.clientWidth;
       if (waitingForLayout) {
@@ -91,8 +84,8 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
       }
       let index = 0;
       frames = indexStack(planSubtitleStack(cues, area, () => {
-        const node = nodes[index++]!;
-        return { width: Math.max(area.width, node.scrollWidth), height: Math.max(1, node.scrollHeight) };
+        const { width, height } = dialogueBox(nodes[index++]!, area.width);
+        return { width, height: Math.max(1, height) };
       }));
       current = -2;
       sync();

@@ -53,7 +53,10 @@ delivery share default geometry, stacking and exclusive frame boundaries.
 Only Preview reads the playback clock. The delivery preflight requires
 measured boxes and cannot publish files or launch a renderer. The internal
 engine measurement contract validates batches against a copied video plan.
-Only simulated workers implement it today. Live export remains separate.
+The isolated browser adapter shares Preview's DOM measurement helpers.
+Engine tests use simulated workers. A [separate smoke launcher](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+connects a dedicated engine child to an isolated Electron page for one
+measurement job. The live launcher and exporter do not use this channel.
 
 ## Strict rules
 

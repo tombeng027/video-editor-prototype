@@ -1,16 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import { DialogueMeasurementReplySchema as reply } from "@ve/schema";
 import {
-  dialogueGeometry, prepareDialogueDelivery, reviewedDialogueVideo,
-  type DialogueDeliveryOptions, type planSubtitleOutput,
+  dialogueBatchSize as batchSize, dialogueGeometry, prepareDialogueDelivery, reviewedDialogueVideo,
+  type DialogueDeliveryOptions, type DialogueMeasurementRequest as Request, type planSubtitleOutput,
 } from "@ve/timeline-core";
-
-const batchSize = 64;
-type Request = {
-  token: string;
-  area: ReturnType<typeof dialogueGeometry>;
-  texts: string[];
-};
 
 /** One delivery owns the worker. Loss includes destruction and process exit.
  * The adapter must reject missing fonts or incomplete layout instead of guessing. */
@@ -24,11 +17,6 @@ type Job = DialogueDeliveryOptions & {
   timeoutMs: number;
   assertCurrent(): void;
 };
-
-const box = z.strictObject({
-  index: z.int().nonnegative(), width: z.int().positive(), height: z.int().positive(),
-});
-const reply = z.strictObject({ token: z.string(), boxes: z.array(box).max(batchSize) });
 
 async function requestBoxes(worker: DialogueMeasurer, request: Request, signal: AbortSignal) {
   const { token } = request;
@@ -75,7 +63,7 @@ export async function measureDialogueDelivery(
   const timer = setTimeout(() => deadline.abort(new Error("Dialogue measurement timed out.")), job.timeoutMs);
   const signal = AbortSignal.any([job.signal, worker.lost, deadline.signal]);
   try {
-    const sizes = new Map<string, z.infer<typeof box>>();
+    const sizes = new Map<string, { width: number; height: number }>();
     for (let i = 0; i < cues.length; i += batchSize) {
       job.assertCurrent();
       const batch = cues.slice(i, i + batchSize);

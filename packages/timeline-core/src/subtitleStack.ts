@@ -3,6 +3,8 @@ type Size = { width: number; height: number };
 type Placement = { cue: Cue; left: number; top: number } & Size;
 type Overflow = { cue: Cue; reason: "width" | "height" | "stack" };
 
+export { dialogueBatchSize, type DialogueMeasurementRequest } from "@ve/schema";
+
 /** Default Dialogue geometry in unscaled project pixels. */
 export function dialogueGeometry({ width, height }: Size) {
   checkSize({ width, height });

@@ -491,6 +491,40 @@ fonts or incomplete layout. No automatic fallback. The adapter and delivery
 owner still need to enforce transport limits, stop underlying work and
 release resources. The current tests simulate these signals without IPC.
 
+**C4.5C browser adapter.** In an isolated page with the Preview stylesheet,
+measureDialogueBatch creates a hidden layout at project width, waits for
+the default bold Arial face and document fonts, reads the wrapped boxes,
+then removes its nodes even after failure or cancellation. It uses the same
+literal text and scroll dimensions as Preview. It requires a trusted typed
+request. The isolated transport validates messages before use. It has no
+access to project data beyond the supplied text and geometry.
+
+Disposable Electron checks compared six inputs at 640×360, 1920×1080,
+1080×1920 and 3840×2160. Filipino and Japanese/Chinese multiline cues,
+a wrapping sentence, 93 unbroken W characters, literal markup and a blank
+interior line all matched Preview width and height. Two simultaneous
+cues matched both stack positions at each size. The portrait sentence
+wrapped to four lines against two in landscape. Electron reported the same
+Yu Gothic Bold and Microsoft YaHei Bold glyph counts on the two multilingual
+nodes. This is machine-specific evidence. Missing fallback glyph detection,
+other font installations, rasterization and production integration remain
+open. No SRT or export behavior changes.
+
+**C4.5D isolated transport.** A dedicated child runs the engine measurement
+contract on synthetic plans. The desktop opens a sandboxed page lazily for
+the first valid batch. A separate preload calls the adapter without exposing
+native dialogs or an editor API. Accept replies only from that page's main
+frame with the outstanding token. The engine checks ordered box indices
+and completeness. Closing the channel destroys the window and a lost window
+disconnects the child. The whole attempt fails on stale messages.
+
+The [repeatable smoke check](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+uses 65 overlapping cues to cross the batch boundary. Faults occur after the
+first batch succeeds. The replay uses a previous token with a valid-sized
+second reply. A fresh delivery verifies recovery. This harness owns a whole
+child channel per attempt. Never disconnect a shared live engine this way.
+Actual renderer crashes, media encoding and publication are outside this check.
+
 **Adoption gates**
 
 - Compare explicit breaks and coordinates (B) against shared surfaces (D)

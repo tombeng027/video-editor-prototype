@@ -200,8 +200,14 @@ native rows and indexes frame boundaries for seeking.
 preflights selected burn cues and active pixel costs without a clock.
 [measureDialogueDelivery](../apps/engine/src/dialogueMeasurement.ts) owns
 batch identity, response validation and interruption of pending measurement.
-The planned worker owns wrapping and rasterization within one delivery.
-The engine owns worker lifetime, cancellation, resource limits,
+[The isolated browser adapter](../apps/client/src/dialogueMeasurement.ts)
+measures default-style wrapping using [Preview DOM helpers](../apps/client/src/dialogueLayout.ts).
+[The isolated desktop host](../apps/desktop/src/dialogueWorker.ts) owns
+the hidden window and sender checks. [The engine channel](../apps/engine/src/dialogueChannel.ts)
+owns a single pending request on a dedicated process connection. The
+[shared message schemas](../packages/schema/src/dialogueMeasurement.ts)
+are separate from project storage. Rasterization remains unconnected.
+The engine owns delivery cancellation, resource limits,
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
 The [static rendering experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
 remains isolated. Any future image cache is disposable and
