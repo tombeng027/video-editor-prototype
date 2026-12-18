@@ -23,7 +23,7 @@ The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
 and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
 It projects v9 to v8 only when lossless. Native snapshots preserve rows through
 session edits and recovery. CaptionWorkspace supports selection and wording for native
-rows. Dialogue preview, timing, SRT actions and export remain gated.
+rows. Native Dialogue timing edits, SRT actions and export remain gated.
 
 The internal [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
 uses one session-bound command for a reviewed change. ProjectSession resolves
@@ -32,7 +32,9 @@ the new state only after a successful write. Desktop Import stays single-lane.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
-transforms, animations, Text and captions. Browser players follow the clock
+transforms, animations, Text and captions. Native Dialogue preview measures
+default-style wrapped boxes in project pixels and indexes stack changes by
+frame boundary outside clock ticks. Browser players follow the clock
 using originals or prepared sources; synchronization is approximate.
 
 **Export.** The engine builds a [render plan](../packages/timeline-core/src/renderPlan.ts)

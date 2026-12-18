@@ -192,7 +192,11 @@ The planned SRT writer consumes those exact entries after issue review.
 Both export paths share block formatting and blank-line validation. Only
 the legacy lane rejects overlapping cues as a format constraint.
 The editor will own temporary selections. Keep project defaults unchanged.
-Preview and burn-in should share stable placement decisions. The engine owns
+[planSubtitleStack](../packages/timeline-core/src/subtitleStack.ts) owns stable
+placement and overflow given measured boxes.
+[PreviewCaptions](../apps/client/src/components/PreviewCaptions.tsx) measures
+native rows and indexes frame boundaries. Burn-in still needs equivalent
+measurements and the same planner. The engine owns
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
 
 ### SRT impact review

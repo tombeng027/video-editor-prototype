@@ -248,9 +248,25 @@ specific reviewed plan and must be renewed if choices or project state change.
 Replan as standalone SRT if video cannot be delivered. The shared SRT writer
 rejects whitespace-only lines that could split or truncate a cue.
 
-**Remaining work.** C4.3 assigns stable
-stacking positions for each cue's lifetime and reports overflow without
-changing timestamps. C4.4 and C4.5 connect preview and burn-in. C4.6 verifies
+**C4.3 implemented internally.** [planSubtitleStack](../packages/timeline-core/src/subtitleStack.ts)
+uses visible cues in transcript order, a caller-defined rectangle and gap,
+and measured wrapped boxes including padding in whole project pixels. It
+centers each box in the lowest available vertical slot until its exclusive
+end. Earlier cues never move to compact the stack. Zero-frame cues take no
+space. Width, height and occupied-space failures retain the affected cue
+and its entire interval. A cue that cannot fit at its start stays unresolved
+for its lifetime, even if space opens later. Never render the partial list
+as a complete layout. Review placement and replan. SRT remains independent.
+
+**C4.4 Preview.** Native rows use the default caption font and a 6% inset
+on each side. Measure full-width wrapped lines before playback, with a gap
+of 20% of font size rounded up to a project pixel. Preview includes all
+rows regardless of burn and SRT choices. It skips zero-frame intervals
+and shows a count of active cues that cannot fit. This warning is editor
+only. Legacy preview and saved text are unchanged. Custom styles and exact
+native renderer parity have not been verified.
+
+**Remaining work.** C4.5 connects burn-in. C4.6 verifies
 legacy output, wrapping, downsampling and short cues before relaxing guards.
 Before enabling delivery, cover filename collisions, cancellation, partial
 publication failures and review of the exact outputs. File naming, UI,
@@ -439,8 +455,8 @@ output flags true and no inferred speakers. Preserve cue order, IDs, timing,
 titles and other supported fields. Empty lanes create no rows.
 
 Only the lossless subset uses single-lane controls. Other valid snapshots keep
-native rows through live wording commands and history. The editor warns about
-missing Dialogue preview. Expand Dialogue lists cues by start frame and row.
+native rows through live wording commands and history. Preview uses the
+default style. Expand Dialogue lists cues by start frame and row.
 Select to seek and edit wording. Locked rows are read only. Switching cues or
 leaving the workspace saves valid edits. Timing, SRT and export stay disabled.
 [Compatibility fixtures](../apps/engine/src/dialogueStorage.test.ts) cover

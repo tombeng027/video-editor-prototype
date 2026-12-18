@@ -19,7 +19,7 @@ Undo/Redo, reopening and backup recovery. Isolated Electron checks passed at
 `6c612cc` for rename, Undo/Redo, reopen and switching to single-lane controls.
 `feat/dialogue-wording` adds cue selection and direct wording edits for native
 rows. Desktop verification passed on disposable data. Owner UX review remains
-open. Timing edits, SRT actions, Dialogue preview and export remain gated for
+open. Timing edits, SRT actions and export remain gated for
 these projects. The 2026-12-18 desktop review reproduced identical labels for
 two speakers on the same row with matching start times and words. Phase A on
 `feat/dialogue-labels` displays speaker names, read-only millisecond ranges
@@ -60,8 +60,24 @@ generates combined and per-track SRT content in memory. 85 focused tests,
 timeline-core typecheck, targeted lint and a staged production build passed
 (bundle size warning). The shared text check also rejects whitespace-only
 boundary lines on legacy export. The live dialog and advanced export guards
-remain unchanged. Next C4.3 covers stable stacking and overflow analysis.
+remain unchanged.
 Desktop acceptance, player checks and file publication remain pending.
+
+**C4.3, 2026-12-18.** On `feat/dialogue-stacking-overflow`, the internal
+[stack planner](15-captions-concept.md#delivery-choices-and-output-review)
+holds each placed cue steady and identifies cues that cannot fit. 19 focused
+tests, timeline-core typecheck and targeted lint passed using synthetic
+measurements.
+Burn-in, visual acceptance and advanced output guards remain unchanged.
+
+**C4.4, 2026-12-18.** On the same branch, native Dialogue Preview stacks
+all rows using measured default-style boxes and reports active overflow.
+Legacy preview is unchanged. 254 focused tests, client typecheck, targeted
+lint and staged client build passed (chunk size warning). An isolated Edge
+fixture verified wrapping, separation and stable placement after a cue ends
+at 1920x1080, 1080x1920 and 640x360. Desktop acceptance and long-project
+performance remain open. Next C4.5 requires burn-in design review before
+changing the engine. Preserve advanced export guards through C4.6.
 
 ## Paused - M3 product polish - 2026-12-17
 

@@ -325,7 +325,7 @@ export function CaptionWorkspace({ ref, onDraft, project, clock, zoom, width, la
         else afterEdit(() => setExpanded(false));
       }}>{expanded ? "Collapse" : "Expand"} {native ? "Dialogue" : "captions"}</button>
       <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>
-      {native && <span role="status">Preview omits Dialogue and may omit styling. Timing edits and export are unavailable.</span>}
+      {native && <span role="status">Preview stacks Dialogue using the default style. Timing edits and export are unavailable.</span>}
       {!native && expanded && <button disabled={locked || blocked} onClick={() => afterEdit(newCue)}>New caption at playhead</button>}
       {!native && expanded && <>
         <button disabled={locked || dirty} onClick={() => fileInput.current?.click()}>Import SRT</button>

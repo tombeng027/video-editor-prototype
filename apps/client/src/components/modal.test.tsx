@@ -661,7 +661,7 @@ describe("shared modal input policy", () => {
     const project = toStoredProject(clipboardProject());
     project.speakers = [{ id: "jo", name: "Jo" }];
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    expect(screen.getByText(/Preview omits Dialogue/)).toBeTruthy();
+    expect(screen.getByText(/Preview stacks Dialogue/)).toBeTruthy();
     expect(screen.queryByText("Expand captions")).toBeNull();
     expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(true);
   });

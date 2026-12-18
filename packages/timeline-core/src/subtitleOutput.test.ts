@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toStoredProject } from "@ve/schema";
 import { createEmptyProject } from "./project.js";
+import { planSubtitleStack } from "./subtitleStack.js";
 import { buildRenderPlan } from "./renderPlan.js";
 import { parseDialogueSrt, serializeSrt } from "./srt.js";
 import { planSubtitleOutput, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
@@ -29,6 +30,49 @@ function multi() {
     cues: [{ id: "b", start: 30, end: 120, text: "Reply" }] });
   return project;
 }
+
+describe("subtitle stacking", () => {
+  const area = { width: 100, height: 32, gap: 2 };
+  const size = () => ({ width: 80, height: 10 });
+  const cue = (id: string, start: number, end: number) => ({ id, trackId: "row", start, end, text: id });
+
+  it("keeps simultaneous cues stable and reuses a vacated slot at the exclusive end", () => {
+    const cues = [cue("a", 0, 5), cue("b", 0, 12), cue("c", 2, 3), cue("d", 5, 10)];
+    const result = planSubtitleStack(cues, area, item => item.id === "b" ? { width: 100, height: 20 } : size());
+    expect(result.placements.map(box => [box.cue.id, box.left, box.top])).toEqual([
+      ["a", 10, 22], ["b", 0, 0], ["d", 10, 22],
+    ]);
+    expect(result.overflow).toEqual([{ cue: cues[2], reason: "stack" }]);
+  });
+
+  it("reports oversized boxes without reserving space or measuring zero-frame cues", () => {
+    const result = planSubtitleStack([cue("instant", 0, 0), cue("wide", 1, 4), cue("tall", 1, 4),
+      cue("fits", 2, 4)], area, item => {
+      if (item.id === "instant") throw new Error("Unexpected measurement");
+      return { width: item.id === "wide" ? 101 : 100, height: item.id === "tall" ? 33 : 32 };
+    });
+    expect(result.overflow.map(issue => issue.reason)).toEqual(["width", "height"]);
+    expect(result.placements).toMatchObject([{ cue: { id: "fits" }, top: 0 }]);
+  });
+
+  it("uses selected burn rows across tracks without changing planned SRT bytes or timing", () => {
+    const project = multi();
+    const plan = planSubtitleOutput(project, { ...both, overrides: [{ kind: "dialogue", trackId: "titles", burn: true }] });
+    const before = serializePlannedSrt(plan, { acceptWarnings: true });
+    const cues = plan.video!.burned;
+    expect(planSubtitleStack(cues, area, size).placements.map(box => box.top)).toEqual([22, 10]);
+    expect(planSubtitleStack(cues, { ...area, height: 10 }, size).overflow).toMatchObject([
+      { cue: { trackId: "titles", id: "b", start: 30, end: 120 }, reason: "stack" },
+    ]);
+    expect(serializePlannedSrt(plan, { acceptWarnings: true })).toEqual(before);
+    expect(planSubtitleStack(planSubtitleOutput(project, both).video!.burned, area, size).placements).toHaveLength(1);
+  });
+
+  it("rejects invalid measurements and out-of-order intervals", () => {
+    expect(() => planSubtitleStack([cue("a", 0, 1)], area, () => ({ width: NaN, height: 1 }))).toThrow(RangeError);
+    expect(() => planSubtitleStack([cue("a", 2, 3), cue("b", 1, 4)], area, size)).toThrow(RangeError);
+  });
+});
 
 describe("planned SRT files", () => {
   it("matches legacy bytes and produces no sidecar when SRT is off", () => {

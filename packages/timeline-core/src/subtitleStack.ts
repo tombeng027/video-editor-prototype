@@ -1,0 +1,57 @@
+type Cue = Readonly<{ trackId: string; id: string; start: number; end: number; text: string }>;
+type Size = { width: number; height: number };
+type Placement = { cue: Cue; left: number; top: number } & Size;
+type Overflow = { cue: Cue; reason: "width" | "height" | "stack" };
+
+function checkSize({ width, height }: Size) {
+  if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) {
+    throw new RangeError("Expected positive whole pixel dimensions.");
+  }
+}
+
+/** Plan once in project pixels. Supply visible cues in transcript order and
+ * final wrapped bounds including padding. Coordinates are relative to the
+ * available rectangle. A nonempty overflow list means the layout is incomplete. */
+export function planSubtitleStack(
+  cues: readonly Cue[], area: Size & { gap: number }, measure: (cue: Cue) => Size,
+) {
+  checkSize(area);
+  if (!Number.isSafeInteger(area.gap) || area.gap < 0) throw new RangeError("Invalid subtitle gap.");
+  const placements: Placement[] = [];
+  const overflow: Overflow[] = [];
+  // Bottom to top. Only successfully placed, still visible boxes occupy space.
+  let active: Placement[] = [];
+  let previousStart = 0;
+  for (const cue of cues) {
+    if (!Number.isSafeInteger(cue.start) || !Number.isSafeInteger(cue.end) ||
+        cue.start < previousStart || cue.end < cue.start) {
+      throw new RangeError("Expected chronological subtitle frame intervals.");
+    }
+    previousStart = cue.start;
+    if (cue.start === cue.end) continue;
+    const { width, height } = measure(cue);
+    checkSize({ width, height });
+    if (width > area.width || height > area.height) {
+      overflow.push({ cue, reason: width > area.width ? "width" : "height" });
+      continue;
+    }
+
+    // Fill the lowest available hole without moving a surviving cue.
+    active = active.filter(box => box.cue.end > cue.start);
+    let bottom = area.height;
+    let slot = 0;
+    for (const box of active) {
+      if (bottom - height >= box.top + box.height + area.gap) break;
+      bottom = box.top - area.gap;
+      slot++;
+    }
+    if (bottom < height) {
+      overflow.push({ cue, reason: "stack" });
+      continue;
+    }
+    const box = { cue, width, height, left: Math.floor((area.width - width) / 2), top: bottom - height };
+    active.splice(slot, 0, box);
+    placements.push(box);
+  }
+  return { placements, overflow };
+}
