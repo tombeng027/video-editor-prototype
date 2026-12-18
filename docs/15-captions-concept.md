@@ -238,13 +238,23 @@ output. The current Export dialog and engine still enforce the existing gates.
   Allow deselecting an affected output and reviewing again. Never silently
   substitute a partial delivery. Rebuild on project or choice changes.
 
-**Remaining work.** C4.2 serializes the planned SRT files. C4.3 assigns stable
+**C4.2 implemented internally.** [serializePlannedSrt](../packages/timeline-core/src/subtitleOutput.ts)
+returns the complete set of file contents in memory. Each file starts at cue
+one, uses CRLF line endings and keeps the plan's order and timestamps. Combined
+output has a null track reference. Separate files retain track kind and ID,
+including when names match. No automatic speaker prefixes or styling are added.
+Blocking issues reject the entire request. Warning acceptance belongs to the
+specific reviewed plan and must be renewed if choices or project state change.
+Replan as standalone SRT if video cannot be delivered. The shared SRT writer
+rejects whitespace-only lines that could split or truncate a cue.
+
+**Remaining work.** C4.3 assigns stable
 stacking positions for each cue's lifetime and reports overflow without
 changing timestamps. C4.4 and C4.5 connect preview and burn-in. C4.6 verifies
 legacy output, wrapping, downsampling and short cues before relaxing guards.
 Before enabling delivery, cover filename collisions, cancellation, partial
 publication failures and review of the exact outputs. File naming, UI,
-publication and rendered layout are outside C4.1.
+publication and rendered layout are outside C4.2.
 
 #### Timing, organization and placement
 

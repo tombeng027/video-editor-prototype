@@ -43,8 +43,9 @@ the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
 
 The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
-derives video and subtitle selections from one snapshot. It does not yet
-drive file creation or replace the live media render plan.
+derives video and subtitle selections from one snapshot. Its internal SRT
+writer produces combined or per-track text in memory. File publication and
+the live media render plan remain separate.
 
 ## Strict rules
 

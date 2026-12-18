@@ -1,6 +1,6 @@
 import { dialogueRows, hasUnsupportedCaptionControls, type Project } from "@ve/schema";
 import { baseVideoFrames, timelineHasClips } from "./renderPlan.js";
-import { canSerializeSrtText, dialogueMilliseconds, formatSrtTime } from "./srt.js";
+import { canSerializeSrtText, dialogueMilliseconds, formatSrtTime, serializeSrtEntries } from "./srt.js";
 import { buildTranscript } from "./transcript.js";
 
 type TrackRef = { kind: "title" | "dialogue"; trackId: string };
@@ -103,4 +103,17 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
     video: choices.video ? { fps: { ...fps }, totalFrames, burned } : null,
     subtitles: [...files.values()], issues,
   };
+}
+
+/** Materialize the whole reviewed set in memory. Naming and publication belong to the engine. */
+export function serializePlannedSrt(plan: ReturnType<typeof planSubtitleOutput>, options: { acceptWarnings?: boolean } = {}) {
+  const error = plan.issues.find(issue => issue.severity === "error");
+  if (error) throw new Error(`Resolve the export issue before generating files: ${error.code}`);
+  if (!options.acceptWarnings && plan.issues.some(issue => issue.severity === "warning")) {
+    throw new Error("Review and accept the export warnings before generating files.");
+  }
+  return plan.subtitles.map(({ track, entries }) => {
+    if (!entries.length) throw new Error("An empty subtitle track cannot be exported.");
+    return { track: track && { ...track }, content: serializeSrtEntries(entries) };
+  });
 }

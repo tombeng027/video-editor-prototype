@@ -53,9 +53,15 @@ explicit user authorization. No new desktop import workflow is available yet.
 [delivery planner](15-captions-concept.md#delivery-choices-and-output-review)
 resolves per-track burn-in and separate SRT choices without project edits.
 71 focused tests, three affected typechecks, targeted lint and a staged
-production build passed (bundle size warning). Next C4.2 serializes combined
-and per-track SRT from the plan. The live dialog, advanced export guards and
-renderer behavior remain unchanged. Desktop and output acceptance are pending.
+production build passed (bundle size warning).
+
+**C4.2, 2026-12-18.** On `feat/dialogue-srt-output`, the internal writer
+generates combined and per-track SRT content in memory. 85 focused tests,
+timeline-core typecheck, targeted lint and a staged production build passed
+(bundle size warning). The shared text check also rejects whitespace-only
+boundary lines on legacy export. The live dialog and advanced export guards
+remain unchanged. Next C4.3 covers stable stacking and overflow analysis.
+Desktop acceptance, player checks and file publication remain pending.
 
 ## Paused - M3 product polish - 2026-12-17
 

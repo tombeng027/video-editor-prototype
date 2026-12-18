@@ -9,6 +9,11 @@ const safeNumber = (value: bigint) => value <= BigInt(Number.MAX_SAFE_INTEGER) ?
 type SourceCue = { start: bigint; end: bigint; text: string };
 type ParseFailure = { ok: false; message: string };
 
+function parseTimestamp(value: string) {
+  const match = timestamp.exec(value);
+  return match && ((BigInt(match[1]!) * 60n + BigInt(match[2]!)) * 60n + BigInt(match[3]!)) * 1000n + BigInt(match[4]!);
+}
+
 function readSrt(text: string): { ok: true; source: SourceCue[] } | ParseFailure {
   const content = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, "");
   if (!content.trim()) return { ok: false, message: "The SRT file is empty. Existing captions were not changed." };
@@ -20,13 +25,11 @@ function readSrt(text: string): { ok: true; source: SourceCue[] } | ParseFailure
     const lines = block.split("\n");
     if (/^\d+$/.test(lines[0]!.trim())) lines.shift();
     const times = lines.shift()?.trim().split(/\s+-->\s+/);
-    const matches = times?.map((time) => timestamp.exec(time));
-    if (matches?.length !== 2 || !matches[0] || !matches[1]) {
+    const start = times?.length === 2 ? parseTimestamp(times[0]!) : null;
+    const end = times?.length === 2 ? parseTimestamp(times[1]!) : null;
+    if (start === null || end === null) {
       return { ok: false, message: `SRT cue ${index + 1} needs HH:MM:SS,mmm --> HH:MM:SS,mmm timing.` };
     }
-    const milliseconds = (match: RegExpExecArray) =>
-      ((BigInt(match[1]!) * 60n + BigInt(match[2]!)) * 60n + BigInt(match[3]!)) * 1000n + BigInt(match[4]!);
-    const start = milliseconds(matches[0]), end = milliseconds(matches[1]);
     if (start >= end) return { ok: false, message: `SRT cue ${index + 1} must end after it starts.` };
     source.push({ start, end, text: lines.join("\n") });
   }
@@ -117,7 +120,27 @@ export function formatDialogueTimestamp(frame: number, fps: Rational, offset = 0
 }
 
 export function canSerializeSrtText(text: string) {
-  return !hasUnsupportedCaptionControls(text) && !/\r|\n[ \t]*\n|^\n|\n$/.test(text);
+  return !hasUnsupportedCaptionControls(text) && !/\r|(?:^|\n)[ \t]*(?:\n|$)/.test(text);
+}
+
+function srtBlock(index: number, startTime: string, endTime: string, text: string) {
+  if (!canSerializeSrtText(text)) {
+    throw new Error("SRT cannot preserve caption control characters or blank lines inside a cue. Edit the text before exporting.");
+  }
+  return `${index + 1}\r\n${startTime} --> ${endTime}\r\n${text.replace(/\n/g, "\r\n")}\r\n`;
+}
+
+/** Write the reviewed sequence verbatim. Overlaps are allowed and each file restarts at one. */
+export function serializeSrtEntries(entries: readonly { startTime: string; endTime: string; text: string }[]): string {
+  let previous = -1n;
+  return entries.map(({ startTime, endTime, text }, index) => {
+    const start = parseTimestamp(startTime), end = parseTimestamp(endTime);
+    if (start === null || end === null || start < previous || start >= end) {
+      throw new Error("SRT entries require valid, chronological timestamps and positive durations.");
+    }
+    previous = start;
+    return srtBlock(index, startTime, endTime, text);
+  }).join("\r\n");
 }
 
 export function serializeSrt(cues: CaptionCue[], fps: Rational): string {
@@ -126,9 +149,6 @@ export function serializeSrt(cues: CaptionCue[], fps: Rational): string {
   return [...cues].sort((a, b) => a.start - b.start).map((cue, index) => {
     const start = dialogueMilliseconds(cue.start, fps), end = dialogueMilliseconds(cue.end, fps);
     if (start >= end) throw new Error("A caption is shorter than SRT's millisecond precision. Lengthen it before exporting.");
-    if (!canSerializeSrtText(cue.text)) {
-      throw new Error("SRT cannot preserve caption control characters or blank lines inside a cue. Edit the text before exporting.");
-    }
-    return `${index + 1}\r\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\r\n${cue.text.replace(/\n/g, "\r\n")}\r\n`;
+    return srtBlock(index, formatSrtTime(start), formatSrtTime(end), cue.text);
   }).join("\r\n");
 }

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { toStoredProject } from "@ve/schema";
 import { createEmptyProject } from "./project.js";
 import { buildRenderPlan } from "./renderPlan.js";
-import { serializeSrt } from "./srt.js";
-import { planSubtitleOutput, type SubtitleOutputChoices } from "./subtitleOutput.js";
+import { parseDialogueSrt, serializeSrt } from "./srt.js";
+import { planSubtitleOutput, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
 
 const video: SubtitleOutputChoices = { video: true, burnCaptions: false, srt: "off" };
 const both: SubtitleOutputChoices = { ...video, burnCaptions: true, srt: "combined" };
@@ -29,6 +29,88 @@ function multi() {
     cues: [{ id: "b", start: 30, end: 120, text: "Reply" }] });
   return project;
 }
+
+describe("planned SRT files", () => {
+  it("matches legacy bytes and produces no sidecar when SRT is off", () => {
+    const project = original();
+    project.captionCues.push({ id: "second", start: 60, end: 90, text: "  你好\n<b>Literal?</b> " });
+    expect(serializePlannedSrt(planSubtitleOutput(project, both))).toEqual([
+      { track: null, content: serializeSrt(project.captionCues, project.settings.fps) },
+    ]);
+    expect(serializePlannedSrt(planSubtitleOutput(project, video))).toEqual([]);
+  });
+
+  it("requires overlap acknowledgement and round-trips every reviewed timestamp including a 1 ms cue", () => {
+    const project = multi();
+    const plan = planSubtitleOutput(project, both);
+    const before = JSON.stringify(plan);
+    expect(() => serializePlannedSrt(plan)).toThrow(/warnings/);
+    const files = serializePlannedSrt(plan, { acceptWarnings: true });
+    expect(files).toEqual([{ track: null, content:
+      "1\r\n00:00:00,000 --> 00:00:02,002\r\nReady?\r\n\r\n" +
+      "2\r\n00:00:01,001 --> 00:00:04,004\r\nReply\r\n\r\n" +
+      "3\r\n00:00:03,003 --> 00:00:03,004\r\nBrief\r\n" }]);
+    let id = 0;
+    const parsed = parseDialogueSrt(files[0]!.content, project.settings.fps, () => String(++id));
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect([...parsed.sourceTimes.values()]).toEqual([
+      { startMs: 0, endMs: 2002 }, { startMs: 1001, endMs: 4004 }, { startMs: 3003, endMs: 3004 },
+    ]);
+    expect(JSON.stringify(plan)).toBe(before);
+  });
+
+  it("keeps tracks distinct across kinds, restarts numbering and honors exclusions", () => {
+    const project = multi();
+    const plan = planSubtitleOutput(project, { ...both, video: false, srt: "per-track", overrides: [
+      { kind: "title", trackId: "titles", srt: true },
+      { kind: "dialogue", trackId: "legacy-dialogue", srt: false },
+    ] });
+    expect(serializePlannedSrt(plan)).toEqual([
+      { track: { kind: "title", trackId: "titles" }, content: "1\r\n00:00:00,000 --> 00:00:01,001\r\nTitle\r\n" },
+      { track: { kind: "dialogue", trackId: "titles" }, content: "1\r\n00:00:01,001 --> 00:00:04,004\r\nReply\r\n" },
+    ]);
+  });
+
+  it("preserves equal starts, nested ends and negative offsets in reviewed row order", () => {
+    const project = multi();
+    const first = project.dialogueTracks[0]!.cues[0]!;
+    first.start = 30;
+    first.startOffset = -30000;
+    project.dialogueTracks[1]!.cues[0]!.startOffset = -30000;
+    const plan = planSubtitleOutput(project, { ...both, video: false });
+    const [file] = serializePlannedSrt(plan, { acceptWarnings: true });
+    expect(file!.content).toContain("1\r\n00:00:01,000 --> 00:00:02,002\r\nReady?\r\n\r\n" +
+      "2\r\n00:00:01,000 --> 00:00:04,004\r\nReply");
+  });
+
+  it.each([" \t\nLine", "Line\n \t"])("blocks ambiguous whitespace-only boundaries in %j", text => {
+    const project = original();
+    project.captionCues[0]!.text = text;
+    expect(() => serializePlannedSrt(planSubtitleOutput(project, both))).toThrow(/INVALID_SRT_TEXT/);
+    expect(() => serializeSrt(project.captionCues, project.settings.fps)).toThrow(/blank lines/);
+  });
+
+  it("rejects the complete requested set on a blocking issue even if warnings were accepted", () => {
+    const project = multi();
+    project.dialogueTracks[1]!.cues[0]!.text = "Bad\n\nline";
+    const plan = planSubtitleOutput(project, { ...both, srt: "per-track" });
+    expect(() => serializePlannedSrt(plan, { acceptWarnings: true })).toThrow(/INVALID_SRT_TEXT/);
+    project.textTracks = [];
+    project.dialogueTracks.pop();
+    expect(() => serializePlannedSrt(planSubtitleOutput(project, both))).toThrow(/EMPTY_VIDEO/);
+    expect(serializePlannedSrt(planSubtitleOutput(project, { ...both, video: false }))).toHaveLength(1);
+  });
+
+  it("rejects malformed or out-of-order entries instead of silently rewriting the review", () => {
+    const plan = planSubtitleOutput(multi(), { ...both, srt: "per-track" });
+    const entries = plan.subtitles[0]!.entries;
+    entries.reverse();
+    expect(() => serializePlannedSrt(plan)).toThrow(/chronological/);
+    entries.reverse();
+    entries[0]!.endTime = "invalid";
+    expect(() => serializePlannedSrt(plan)).toThrow(/timestamps/);
+  });
+});
 
 describe("subtitle delivery planning", () => {
   it.each([false, true])("matches legacy rendering and separate SRT with burn-in %s", burnCaptions => {

@@ -188,6 +188,9 @@ per-delivery choices, video cue eligibility, subtitle file membership and
 output-specific issues. It uses the transcript's chronological order,
 [shared video duration and content checks](../packages/timeline-core/src/renderPlan.ts)
 and [SRT timing and text rules](../packages/timeline-core/src/srt.ts).
+The planned SRT writer consumes those exact entries after issue review.
+Both export paths share block formatting and blank-line validation. Only
+the legacy lane rejects overlapping cues as a format constraint.
 The editor will own temporary selections. Keep project defaults unchanged.
 Preview and burn-in should share stable placement decisions. The engine owns
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
