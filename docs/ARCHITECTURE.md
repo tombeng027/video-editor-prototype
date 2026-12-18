@@ -47,7 +47,13 @@ over black when at least one unmuted audio track contains a clip.
 The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
 derives video and subtitle selections from one snapshot. Its internal SRT
 writer produces combined or per-track text in memory. File publication and
-the live media render plan remain separate.
+the live media render plan remain separate. Internal static Dialogue delivery
+uses project dimensions and selected cues from that snapshot. Preview and
+delivery share default geometry, stacking and exclusive frame boundaries.
+Only Preview reads the playback clock. The delivery preflight requires
+measured boxes and cannot publish files or launch a renderer. The internal
+engine measurement contract validates batches against a copied video plan.
+Only simulated workers implement it today. Live export remains separate.
 
 ## Strict rules
 

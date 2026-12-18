@@ -92,10 +92,25 @@ and image handoff dominated short-clip cost. Cancellation left an unpublished
 partial. The isolated Electron comparison measured 527 ms median warm D
 vs 445 ms B and about 78 MiB additional idle private memory. Explicit
 worker-loss cancellation unblocked the caller and recovered frame checksums
-matched. Recommend an on-demand worker scoped to one delivery, pending
-owner review. Keep export gated. Next design bounded, playhead-independent
-delivery from confirmed data. Real project recovery, wrapping, desktop
+matched. Approved direction is an on-demand worker scoped to one delivery.
+Keep export gated. Real project recovery, wrapping, desktop
 responsiveness and long-project memory remain unverified.
+
+**C4.5A, 2026-12-18.** On `feat/dialogue-render-delivery`, the internal
+preflight shares default geometry and frame boundaries with Preview. It
+rejects overflow and excessive concurrent pixel costs without emitting a
+partial schedule. 142 focused tests, client and timeline-core typechecks,
+targeted lint and a staged client build passed (chunk size warning).
+No advanced export or new settings enabled.
+
+**C4.5B, 2026-12-18.** On the same branch, the internal engine
+[measurement contract](../apps/engine/src/dialogueMeasurement.ts) checks
+reviewed video cues, request identity, cancellation, worker loss and timeout.
+35 focused tests passed with simulated workers, along with timeline-core,
+engine and client typechecks and targeted lint. No desktop worker or IPC
+is connected. Next validate a default-style measurement adapter on disposable
+fixtures, including wrapping, font fallback and matching Preview bounds.
+Keep live export gated.
 
 ## Paused - M3 product polish - 2026-12-17
 

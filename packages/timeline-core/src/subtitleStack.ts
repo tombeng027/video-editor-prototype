@@ -3,6 +3,14 @@ type Size = { width: number; height: number };
 type Placement = { cue: Cue; left: number; top: number } & Size;
 type Overflow = { cue: Cue; reason: "width" | "height" | "stack" };
 
+/** Default Dialogue geometry in unscaled project pixels. */
+export function dialogueGeometry({ width, height }: Size) {
+  checkSize({ width, height });
+  const x = Math.round(width * 0.06), y = Math.round(height * 0.06);
+  const fontSize = Math.min(width, height) * 0.055;
+  return { x, y, fontSize, width: width - 2 * x, height: height - 2 * y, gap: Math.ceil(fontSize * 0.2) };
+}
+
 function checkSize({ width, height }: Size) {
   if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) {
     throw new RangeError("Expected positive whole pixel dimensions.");
@@ -54,4 +62,26 @@ export function planSubtitleStack(
     placements.push(box);
   }
   return { placements, overflow };
+}
+
+/** Apply removals before additions at the same frame. Includes the final clear. */
+export function subtitleBoundaries(plan: ReturnType<typeof planSubtitleStack>) {
+  const events = new Map<number, { frame: number; add: Placement[]; remove: Placement[]; overflow: number }>();
+  function at(frame: number) {
+    let event = events.get(frame);
+    if (!event) {
+      event = { frame, add: [], remove: [], overflow: 0 };
+      events.set(frame, event);
+    }
+    return event;
+  }
+  for (const box of plan.placements) {
+    at(box.cue.start).add.push(box);
+    at(box.cue.end).remove.push(box);
+  }
+  for (const { cue } of plan.overflow) {
+    at(cue.start).overflow++;
+    at(cue.end).overflow--;
+  }
+  return [...events.values()].sort((a, b) => a.frame - b.frame);
 }

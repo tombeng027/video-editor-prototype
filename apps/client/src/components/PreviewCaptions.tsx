@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { Project, StoredProject } from "@ve/schema";
-import { buildTranscript, planSubtitleStack } from "@ve/timeline-core";
+import { buildTranscript, dialogueGeometry, planSubtitleStack, subtitleBoundaries } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { useClockTick } from "../useClock.js";
 
@@ -30,31 +30,13 @@ type Box = ReturnType<typeof planSubtitleStack>["placements"][number];
 
 // Build one snapshot per boundary so scrubbing in either direction needs no layout reads.
 function indexStack(plan: ReturnType<typeof planSubtitleStack>) {
-  const events = new Map<number, { add: Box[]; remove: Box[]; overflow: number }>();
-  function at(frame: number) {
-    let event = events.get(frame);
-    if (!event) {
-      event = { add: [], remove: [], overflow: 0 };
-      events.set(frame, event);
-    }
-    return event;
-  }
-  for (const box of plan.placements) {
-    at(box.cue.start).add.push(box);
-    at(box.cue.end).remove.push(box);
-  }
-  for (const { cue } of plan.overflow) {
-    at(cue.start).overflow++;
-    at(cue.end).overflow--;
-  }
   const active = new Set<Box>();
   let count = 0;
-  return [...events.keys()].sort((a, b) => a - b).map(frame => {
-    const event = at(frame);
+  return subtitleBoundaries(plan).map(event => {
     for (const box of event.remove) active.delete(box);
     for (const box of event.add) active.add(box);
     count += event.overflow;
-    return { frame, boxes: [...active], overflow: count };
+    return { frame: event.frame, boxes: [...active], overflow: count };
   });
 }
 
@@ -62,13 +44,12 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
   const layer = useRef<HTMLDivElement>(null);
   const warning = useRef<HTMLSpanElement>(null);
   const { dialogueTracks, settings: { width, height } } = project;
-  const x = Math.round(width * 0.06), y = Math.round(height * 0.06);
-  const fontSize = Math.min(width, height) * 0.055;
+  const { x, y, fontSize, width: availableWidth, height: availableHeight, gap } = dialogueGeometry(project.settings);
   useLayoutEffect(() => {
     const root = layer.current!, status = warning.current!;
     const cues = buildTranscript({ dialogueTracks, textTracks: [], speakers: [] })
       .filter(cue => cue.end > cue.start);
-    const area = { width: width - 2 * x, height: height - 2 * y, gap: Math.ceil(fontSize * 0.2) };
+    const area = { width: availableWidth, height: availableHeight, gap };
     function line(text: string) {
       const node = document.createElement("div");
       node.className = "preview-caption-text";
@@ -128,10 +109,10 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
       document.fonts?.removeEventListener("loadingdone", measure);
       unsubscribe();
     };
-  }, [dialogueTracks, clock, width, height, x, y, fontSize]);
+  }, [dialogueTracks, clock, availableWidth, availableHeight, gap, fontSize]);
   return <>
     <svg className="preview-captions" viewBox={`0 0 ${width} ${height}`} aria-label="Preview captions">
-      <foreignObject x={x} y={y} width={width - 2 * x} height={height - 2 * y}>
+      <foreignObject x={x} y={y} width={availableWidth} height={availableHeight}>
         <div className="preview-caption-layout" ref={layer} style={{ position: "relative", fontSize }} />
       </foreignObject>
     </svg>

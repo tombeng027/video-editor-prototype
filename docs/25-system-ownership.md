@@ -192,14 +192,19 @@ The planned SRT writer consumes those exact entries after issue review.
 Both export paths share block formatting and blank-line validation. Only
 the legacy lane rejects overlapping cues as a format constraint.
 The editor will own temporary selections. Keep project defaults unchanged.
-[planSubtitleStack](../packages/timeline-core/src/subtitleStack.ts) owns stable
-placement and overflow given measured boxes.
+[The stack module](../packages/timeline-core/src/subtitleStack.ts) owns
+default geometry, stable placement, overflow and frame transitions.
 [PreviewCaptions](../apps/client/src/components/PreviewCaptions.tsx) measures
-native rows and indexes frame boundaries. Burn-in still needs equivalent
-measurements and the same planner. The engine owns
+native rows and indexes frame boundaries for seeking.
+[prepareDialogueDelivery](../packages/timeline-core/src/subtitleOutput.ts)
+preflights selected burn cues and active pixel costs without a clock.
+[measureDialogueDelivery](../apps/engine/src/dialogueMeasurement.ts) owns
+batch identity, response validation and interruption of pending measurement.
+The planned worker owns wrapping and rasterization within one delivery.
+The engine owns worker lifetime, cancellation, resource limits,
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
 The [static rendering experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
-does not change these owners. Any future image cache is disposable and
+remains isolated. Any future image cache is disposable and
 must never be authoritative for project data or required for recovery.
 
 ### SRT impact review

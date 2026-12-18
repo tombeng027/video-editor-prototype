@@ -4,7 +4,7 @@ import { createEmptyProject } from "./project.js";
 import { planSubtitleStack } from "./subtitleStack.js";
 import { buildRenderPlan } from "./renderPlan.js";
 import { parseDialogueSrt, serializeSrt } from "./srt.js";
-import { planSubtitleOutput, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
+import { planSubtitleOutput, prepareDialogueDelivery, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
 
 const video: SubtitleOutputChoices = { video: true, burnCaptions: false, srt: "off" };
 const both: SubtitleOutputChoices = { ...video, burnCaptions: true, srt: "combined" };
@@ -71,6 +71,59 @@ describe("subtitle stacking", () => {
   it("rejects invalid measurements and out-of-order intervals", () => {
     expect(() => planSubtitleStack([cue("a", 0, 1)], area, () => ({ width: NaN, height: 1 }))).toThrow(RangeError);
     expect(() => planSubtitleStack([cue("a", 2, 3), cue("b", 1, 4)], area, size)).toThrow(RangeError);
+  });
+});
+
+describe("static Dialogue delivery preflight", () => {
+  const selected: SubtitleOutputChoices = { ...both, overrides: [{ kind: "dialogue", trackId: "titles", burn: true }] };
+  const measure = () => ({ width: 100, height: 20 });
+  const options = { maxActiveBytes: 16000, acceptWarnings: true };
+
+  it("plans the complete reviewed timeline independently of later edits and the playhead", () => {
+    const project = multi();
+    const plan = planSubtitleOutput(project, selected);
+    project.settings.width = 1280;
+    project.dialogueTracks.length = 0;
+    const result = prepareDialogueDelivery(plan, measure, options);
+    if (!result?.ok) throw new Error("Expected a complete plan");
+    expect(result.area).toMatchObject({ width: 564, height: 316, x: 38, y: 22, gap: 4 });
+    expect(result.totalFrames).toBe(120);
+    expect(result.peakBytes).toBe(16000);
+    expect(result.events.map(e => [e.frame, e.remove.map(b => b.cue.id), e.add.map(b => b.cue.id)])).toEqual([
+      [0, [], ["a"]], [30, [], ["b"]], [60, ["a"], []], [120, ["b"], []],
+    ]);
+    plan.video!.burned[0]!.text = "Later";
+    expect(result.events[0]!.add[0]!.cue.text).toBe("Ready?");
+    expect(result.events[1]!.add[0]!.top).toBe(272);
+  });
+
+  it("releases adjacent cues before charging the next and scales with concurrency", () => {
+    const project = original();
+    project.captionCues = Array.from({ length: 1000 }, (_, i) => ({ id: String(i), start: i, end: i + 1, text: "Next" }));
+    const result = prepareDialogueDelivery(planSubtitleOutput(project, both), measure, { maxActiveBytes: 8000 });
+    expect(result).toMatchObject({ ok: true, peakBytes: 8000, totalFrames: 1000 });
+  });
+
+  it("rejects partial delivery for overflow or budget without changing standalone SRT", () => {
+    const plan = planSubtitleOutput(multi(), selected);
+    const before = serializePlannedSrt(plan, options);
+    expect(prepareDialogueDelivery(plan, measure, { ...options, maxActiveBytes: 15999 }))
+      .toEqual({ ok: false, reason: "budget", frame: 30 });
+    const overflow = prepareDialogueDelivery(plan, () => ({ width: 100, height: 310 }), options);
+    expect(overflow).toMatchObject({ ok: false, reason: "overflow", overflow: [{ cue: { id: "b" } }] });
+    expect(overflow).not.toHaveProperty("events");
+    expect(serializePlannedSrt(plan, options)).toEqual(before);
+  });
+
+  it("checks review and video eligibility before measuring anything", () => {
+    const unexpected = (): never => { throw new Error("Unexpected measurement"); };
+    expect(() => prepareDialogueDelivery(planSubtitleOutput(multi(), selected), unexpected, { maxActiveBytes: 1 }))
+      .toThrow(/accept the export warnings/);
+    expect(prepareDialogueDelivery(planSubtitleOutput(original(), video), unexpected, options)).toBeNull();
+    expect(prepareDialogueDelivery(planSubtitleOutput(original(), { ...both, video: false }), unexpected, options)).toBeNull();
+    const empty = original();
+    empty.textTracks = [];
+    expect(() => prepareDialogueDelivery(planSubtitleOutput(empty, both), unexpected, options)).toThrow(/EMPTY_VIDEO/);
   });
 });
 

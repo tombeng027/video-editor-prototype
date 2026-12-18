@@ -449,16 +449,47 @@ payloads. FFmpeg frame checksums matched across all 90 frames of cold,
 last warm, last flushed and recovered exports in that run. Destruction is
 a controlled loss simulation, not proof of OS crash recovery.
 
-**Design recommendation pending owner approval.** Prefer D for static
+**Approved direction for incremental implementation.** Use D for static
 Dialogue fidelity. Create a worker lazily, reuse it within a delivery and
 release it at completion or cancellation. Avoid a permanently warm worker
 and cross-project cache. Keep existing single-lane behavior. Require a
 bounded request lifetime, explicit loss handling, generation checks and
 cleanup of owned partials before retry. Do not fall back silently to B.
-Before changing production, design delivery from the confirmed plan for
-all intervals independent of the playhead. Bound in-flight bytes and
+Before enabling delivery, bound in-flight bytes and
 FFmpeg inputs as cue count grows. Validate real wrapping, font fallback,
 effects, long-project costs and the adoption gates below.
+
+**C4.5A implemented internally.** The output plan snapshots project dimensions.
+After the same error and warning checks as SRT, prepareDialogueDelivery
+returns null when no cues need burning. Otherwise the caller supplies
+default-style measurements in project pixels and a positive active RGBA
+budget. The planner uses only the selected, copied cues. Positions are
+relative to the shared inset rectangle. Add its origin once at composition.
+Release ending boxes before starting new ones, including the final clear.
+Any overflow or excess active pixels returns a failure without usable events.
+An invalid measurement aborts the request. Never publish an incomplete set.
+
+This check counts four bytes per pixel of concurrent boxes only. It does
+not bound temporary buffers, cached surfaces, engine memory or input count.
+No worker or live export changes are included here.
+
+**C4.5B measurement contract.** The engine copies the reviewed video snapshot
+and issues before waiting. A selected row or cue with a style override
+blocks default-style burn-in. Standalone SRT remains independent.
+Each request contains at most 64 texts in transcript order, shared layout
+geometry and a fresh token. Only one batch is outstanding. The reply must
+echo that token and return one positive whole-pixel box per index in order.
+Reject incomplete or replayed replies. The index identifies the cue within
+this request only. No raster data or project paths cross this interface.
+
+The delivery owner supplies a session check, cancellation signal, active
+pixel budget and one timeout for all batches. Check currency before sending
+each batch and before returning a schedule. Signal cancellation immediately
+on invalidation so a hung request cannot delay a project switch. A worker
+adapter must signal loss on destruction or process exit and reject missing
+fonts or incomplete layout. No automatic fallback. The adapter and delivery
+owner still need to enforce transport limits, stop underlying work and
+release resources. The current tests simulate these signals without IPC.
 
 **Adoption gates**
 
