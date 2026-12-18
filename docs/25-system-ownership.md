@@ -198,6 +198,9 @@ placement and overflow given measured boxes.
 native rows and indexes frame boundaries. Burn-in still needs equivalent
 measurements and the same planner. The engine owns
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
+The [static rendering experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
+does not change these owners. Any future image cache is disposable and
+must never be authoritative for project data or required for recovery.
 
 ### SRT impact review
 

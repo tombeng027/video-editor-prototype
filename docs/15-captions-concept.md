@@ -266,7 +266,78 @@ and shows a count of active cues that cannot fit. This warning is editor
 only. Legacy preview and saved text are unchanged. Custom styles and exact
 native renderer parity have not been verified.
 
-**Remaining work.** C4.5 connects burn-in. C4.6 verifies
+#### C4.5 static Dialogue feasibility (2026-12-18)
+
+Decision pending. Keep native export disabled. Legacy projects keep the
+existing caption path. No new project fields, dependencies or cache files
+in project folders. Retain the current Preview until a replacement passes
+visual and interaction checks. Keep SRT independent of rendering.
+
+**Option D experiment.** For static Dialogue only, render a transparent
+text surface once and reuse it in Preview and export. Keep timing, position
+and speaker metadata outside the image key unless they change appearance.
+The stack planner owns placement. A future renderer would own wrapping,
+font fallback, glyphs and padding. Key by all visual inputs including
+resolved font identity, dimensions, renderer version and style. Pin active
+surfaces until consumers release them. Bound caches by bytes. Never make a
+cache hit or an open Preview a prerequisite for export.
+
+**Disposable evidence.** One English fixture used “A long reply with many
+words that should wrap automatically across multiple lines at the current
+width.” Edge Canvas used 600 Arial at 5.5% of the shorter dimension, 6%
+side insets, greedy word wrapping and a shadow. FFmpeg composited the same
+transparent PNG after browser exit over RGB (34,68,102). Compare against
+Canvas over that background before encoding.
+
+| Project | Current Preview lines | Current ASS lines | Shared surface lines | Raw surface bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 640×360 | 2 | 2 | 2 | 139872 |
+| 1920×1080 | 2 | 2 | 2 | 1088360 |
+| 1080×1920 | 4 | 3 | 4 | 1174200 |
+| 3840×2160 | untested | untested | 2 | 4177680 |
+
+Maximum absolute RGB channel difference between the two shared-surface
+composites was 1/255 in each case. This checks compositing only. The
+prototype does not reproduce all CSS effects or prove final MP4 parity.
+Current ASS uses automatic wrapping. A disposable Option B variant kept
+the existing ASS style, inserted the same explicit breaks, disabled auto
+wrapping (q2) and anchored bottom center at the 6% inset. White pixel
+bands on black confirmed 2, 2, 4 and 2 lines in table order. Both methods
+fixed this example. Line counts alone cannot establish equivalent glyph
+shape, spacing, clipping or stacked placement.
+
+A separate synthetic FIFO cache used 1690×100 canvases, a 16 MiB trial
+budget and 30 consecutive requests per unique label. 100 and 1,000 labels
+required 100 and 1,000 draws, with 2,900 and 29,000 hits respectively.
+Both evicted old entries and returned distinct canvases after wording or
+font size changes. Peak retained pixel accounting was 16,224,000 bytes,
+excluding overhead, in-flight allocations and GPU memory. Single runs took
+331 and 1,398 ms including forced readback. Avoid eager work on the editing
+thread. These are neither playback benchmarks nor process memory limits.
+
+**Adoption gates**
+
+- Compare explicit breaks and coordinates (B) against shared surfaces (D)
+  on identical overlapping, multiline, multilingual, long-token and
+  short-cue fixtures. Require matching visible text, line breaks, layer
+  order and frame boundaries at project rate, no clipping or jumping.
+  Check conversion and encoded output separately. Prefer B if equally
+  consistent with lower measured overhead.
+- Verify legacy open/save/reopen, Undo/Redo, SRT bytes and burn on/off
+  against the same baseline. Never change project data to fix rendering.
+  Recheck after edits, seeks, project switches and font changes. Discard
+  stale responses. Never display another project's cached content.
+- Test cold and warm caches, eviction, missing fonts, lost assets,
+  cancellation and renderer failure. Rebuild from the confirmed snapshot
+  without the editor. If fidelity cannot be restored, explain the failure,
+  preserve the original and prior outputs, and allow retry or a separately
+  reviewed delivery. Never silently substitute a renderer or omit a cue.
+- Compare actual editing latency, dropped frames, export time and peak
+  process memory at 100/1,000 cues including 4K before setting budgets.
+  No production integration until reviewed. Keep titles and animation out
+  of this experiment.
+
+**Remaining work.** C4.5 assesses burn-in. C4.6 verifies
 legacy output, wrapping, downsampling and short cues before relaxing guards.
 Before enabling delivery, cover filename collisions, cancellation, partial
 publication failures and review of the exact outputs. File naming, UI,

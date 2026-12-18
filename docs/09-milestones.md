@@ -79,6 +79,13 @@ at 1920x1080, 1080x1920 and 640x360. Desktop acceptance and long-project
 performance remain open. Next C4.5 requires burn-in design review before
 changing the engine. Preserve advanced export guards through C4.6.
 
+**C4.5 exploration, 2026-12-18.** C4.3–C4.4 checkpoint `4555cba`.
+The [static Dialogue experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
+preserved the portrait fixture's four lines across browser and FFmpeg
+composites. Explicit ASS breaks also restored four lines. No runtime
+adoption. Next compare overlapping and multilingual placement. Project safety,
+failure recovery and desktop responsiveness remain unverified for Option D.
+
 ## Paused - M3 product polish - 2026-12-17
 
 The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)
