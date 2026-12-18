@@ -46,9 +46,16 @@ typecheck and targeted lint passed.
 [reviewed transaction](15-captions-concept.md#reviewed-import-transaction)
 uses session-owned approvals, one save and one inverse. 84 focused tests,
 four typechecks, targeted lint and a staged production build passed (bundle
-size warning). Next review C4 preview and output compatibility before any
-rendering changes. Keep live Import unchanged until C4 passes and C5 connects
+size warning). Keep live Import unchanged until C4 passes and C5 connects
 explicit user authorization. No new desktop import workflow is available yet.
+
+**C4.1, 2026-12-18.** On `feat/dialogue-output-plan`, the internal
+[delivery planner](15-captions-concept.md#delivery-choices-and-output-review)
+resolves per-track burn-in and separate SRT choices without project edits.
+71 focused tests, three affected typechecks, targeted lint and a staged
+production build passed (bundle size warning). Next C4.2 serializes combined
+and per-track SRT from the plan. The live dialog, advanced export guards and
+renderer behavior remain unchanged. Desktop and output acceptance are pending.
 
 ## Paused - M3 product polish - 2026-12-17
 

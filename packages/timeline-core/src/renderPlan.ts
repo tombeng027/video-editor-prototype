@@ -37,6 +37,21 @@ export type RenderPlan = {
   textClips?: { clip: TextClip; layer: number }[];
 };
 
+export function timelineHasClips(project: Project): boolean {
+  return project.tracks.some((t) => t.clips.length > 0 && (t.kind !== "audio" || !t.muted)) ||
+    project.textTracks.some((track) => track.visible && track.clips.length > 0);
+}
+
+/** Preserve muted audio and hidden title tails independently of subtitle selection. */
+export function baseVideoFrames(project: Project): number {
+  let end = 0;
+  for (const track of project.tracks) for (const clip of track.clips) end = Math.max(end, clipEnd(clip));
+  for (const track of project.textTracks) {
+    for (const clip of track.clips) end = Math.max(end, clip.timelineStart + clip.durationFrames);
+  }
+  return end;
+}
+
 /**
  * Splits the timeline where visual clip membership changes. Layers are ordered back to front,
  * matching the preview; uncovered stretches become gaps. Audio clips remain independent
@@ -57,9 +72,6 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
       ...(clip.speed !== 1 ? { speed: clip.speed, sourceOutFrame: clip.sourceOut } : {}),
       ...(clip.volume !== undefined && clip.volume !== 1 ? { volume: clip.volume } : {}),
     })));
-  const allAudioEnd = Math.max(0, ...project.tracks
-    .filter((track) => track.kind === "audio")
-    .flatMap((track) => track.clips.map(clipEnd)));
   const base = {
     fps: project.settings.fps,
     width: project.settings.width,
@@ -71,14 +83,11 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
       ...(clip.style.shadow ? { shadow: { ...clip.style.shadow } } : {}),
       ...(clip.style.background ? { background: { ...clip.style.background } } : {}) }, transform: { ...clip.transform },
       ...(clip.runs ? { runs: clip.runs.map((run) => ({ ...run })) } : {}) }, layer: layer + 1 })) : []);
-  const textEnd = Math.max(0, ...project.textTracks.flatMap((track) => track.clips.map((clip) => clip.timelineStart + clip.durationFrames)));
-  if (clips.length === 0 && allAudioEnd === 0 && textEnd === 0) return { ...base, totalFrames: 0, segments: [], audioClips };
+  const baseFrames = baseVideoFrames(project);
+  if (clips.length === 0 && baseFrames === 0) return { ...base, totalFrames: 0, segments: [], audioClips };
 
   const totalFrames = Math.max(
-    0,
-    ...clips.map(({ clip }) => clipEnd(clip)),
-    allAudioEnd,
-    textEnd,
+    baseFrames,
     burnCaptions ? project.captionCues.reduce((end, cue) => Math.max(end, cue.end), 0) : 0,
   );
   const cuts = [...new Set([0, totalFrames, ...clips.flatMap(({ clip }) => [clip.timelineStart, clipEnd(clip)])])].sort(

@@ -1,5 +1,6 @@
 import type { Project } from "@ve/schema";
-import { buildRenderPlan, planAssetIds } from "@ve/timeline-core";
+import { buildRenderPlan, planAssetIds, timelineHasClips } from "@ve/timeline-core";
+export { timelineHasClips };
 
 export type SaveStatus = "saved" | "saving" | "error" | "unknown" | "recovered";
 
@@ -9,11 +10,6 @@ export function saveLabel(status: SaveStatus): string {
   if (status === "unknown") return "Save unconfirmed";
   if (status === "recovered") return "Backup loaded";
   return "Autosaved";
-}
-
-export function timelineHasClips(project: Project): boolean {
-  return project.tracks.some((t) => t.clips.length > 0 && (t.kind !== "audio" || !t.muted)) ||
-    project.textTracks.some((track) => track.visible && track.clips.length > 0);
 }
 
 export function exportDisabledReason(project: Project, offline: ReadonlySet<string>): string | null {

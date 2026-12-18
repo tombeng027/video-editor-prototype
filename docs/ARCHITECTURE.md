@@ -42,6 +42,10 @@ Text and optional captions, then converts output size/rate. The engine probes
 the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
 
+The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
+derives video and subtitle selections from one snapshot. It does not yet
+drive file creation or replace the live media render plan.
+
 ## Strict rules
 
 - Keep reducers I/O-free. Treat projects and render inputs as immutable;

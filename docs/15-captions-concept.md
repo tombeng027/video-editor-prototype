@@ -203,6 +203,49 @@ video inclusion and styling. Never silently change an existing row's role.
 | Output | Title defaults to video on and SRT off. Dialogue defaults to optional burn-in and SRT on. Show row participation separately from track locks. Keep the export dialog's Burn in captions switch as the final gate for eligible dialogue. Allow SRT-only dialogue. Preview identifies excluded rows. |
 | Duration and order | Preserve current title duration even for hidden titles. Only burned dialogue extends video duration. Keep dialogue above titles in the legacy composition order. Use half-open project frames and existing rational conversions throughout. |
 
+#### Delivery choices and output review
+
+C4.1, 2026-12-18. The internal [subtitle output planner](../packages/timeline-core/src/subtitleOutput.ts)
+reads a confirmed project and choices for one delivery. Project settings supply
+defaults. The editor's display preferences and track locks have no effect on
+output. The current Export dialog and engine still enforce the existing gates.
+
+| Video | Burn in captions | SRT | Requested delivery |
+| --- | --- | --- | --- |
+| Yes | Off | Off | Video with visible titles and no Dialogue |
+| Yes | On | Off | Video with selected Dialogue |
+| Yes | Off | On | Video without Dialogue plus subtitle files |
+| Yes | On | On | Video with selected Dialogue plus subtitle files |
+| No | Ignored | On | Subtitle files without a video render |
+
+- Offer combined SRT or one file per nonempty selected track. Track identity
+  includes kind and ID. Report stale or duplicate overrides before proceeding.
+  Each Dialogue row can participate in video, SRT, both or neither. Title video
+  inclusion still follows visibility. Title SRT is opt-in. Keep literal text
+  and punctuation. Never synthesize speaker names or export editor markers.
+- Burn-in gates every Dialogue video choice. Use positive half-open project
+  frame intervals. Only burned cues can extend the existing video duration.
+  Preserve hidden title and muted audio tails. Video still needs media, unmuted
+  audio or visible titles. SRT-only delivery has no such prerequisite.
+- A cue with equal frame endpoints can retain a positive millisecond interval.
+  Report its exclusion from requested burn-in as information if also selected
+  for SRT, otherwise warn. Never invent a frame. Combined files retain
+  overlapping timestamps and warn about player differences. Check overlaps
+  independently inside each file, including those below the editor threshold.
+- Future dialog review must derive counts, duration, files and issues from
+  the same plan used to produce output. Explain differences, require explicit
+  continuation for readability warnings and block invalid requested outputs.
+  Allow deselecting an affected output and reviewing again. Never silently
+  substitute a partial delivery. Rebuild on project or choice changes.
+
+**Remaining work.** C4.2 serializes the planned SRT files. C4.3 assigns stable
+stacking positions for each cue's lifetime and reports overflow without
+changing timestamps. C4.4 and C4.5 connect preview and burn-in. C4.6 verifies
+legacy output, wrapping, downsampling and short cues before relaxing guards.
+Before enabling delivery, cover filename collisions, cancellation, partial
+publication failures and review of the exact outputs. File naming, UI,
+publication and rendered layout are outside C4.1.
+
 #### Timing, organization and placement
 
 Default to one fresh Dialogue row. A valid file needs no speaker review.

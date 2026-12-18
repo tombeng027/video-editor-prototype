@@ -102,7 +102,7 @@ export function parseDialogueSrt(text: string, fps: Rational, newId: () => strin
   return { ok: true, fps: { ...fps }, cues, sourceTimes };
 }
 
-function time(ms: bigint) {
+export function formatSrtTime(ms: bigint) {
   const pad = (value: bigint, length = 2) => String(value).padStart(length, "0");
   return `${pad(ms / 3600000n)}:${pad(ms / 60000n % 60n)}:${pad(ms / 1000n % 60n)},${pad(ms % 1000n, 3)}`;
 }
@@ -113,19 +113,22 @@ export function dialogueMilliseconds(frame: number, fps: Rational, offset = 0): 
 }
 
 export function formatDialogueTimestamp(frame: number, fps: Rational, offset = 0): string {
-  return time(dialogueMilliseconds(frame, fps, offset));
+  return formatSrtTime(dialogueMilliseconds(frame, fps, offset));
+}
+
+export function canSerializeSrtText(text: string) {
+  return !hasUnsupportedCaptionControls(text) && !/\r|\n[ \t]*\n|^\n|\n$/.test(text);
 }
 
 export function serializeSrt(cues: CaptionCue[], fps: Rational): string {
   const problem = captionCuesError(cues);
   if (problem) throw new Error(problem);
-  const milliseconds = (frame: number) => rounded(BigInt(frame) * BigInt(fps.den) * 1000n, BigInt(fps.num));
   return [...cues].sort((a, b) => a.start - b.start).map((cue, index) => {
-    const start = milliseconds(cue.start), end = milliseconds(cue.end);
+    const start = dialogueMilliseconds(cue.start, fps), end = dialogueMilliseconds(cue.end, fps);
     if (start >= end) throw new Error("A caption is shorter than SRT's millisecond precision. Lengthen it before exporting.");
-    if (hasUnsupportedCaptionControls(cue.text) || /\r|\n[ \t]*\n|^\n|\n$/.test(cue.text)) {
+    if (!canSerializeSrtText(cue.text)) {
       throw new Error("SRT cannot preserve caption control characters or blank lines inside a cue. Edit the text before exporting.");
     }
-    return `${index + 1}\r\n${time(start)} --> ${time(end)}\r\n${cue.text.replace(/\n/g, "\r\n")}\r\n`;
+    return `${index + 1}\r\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\r\n${cue.text.replace(/\n/g, "\r\n")}\r\n`;
   }).join("\r\n");
 }

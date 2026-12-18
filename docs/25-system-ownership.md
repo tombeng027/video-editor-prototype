@@ -181,6 +181,17 @@ matched the fixture except for the rename and update time. The rolling backup
 matched the original except for update time. Switching to a simple project
 cleared the warning and restored the expandable caption lane. The harness
 supplied folder choices. Native picker and visual layout remain unverified.
+### Subtitle delivery
+
+[planSubtitleOutput](../packages/timeline-core/src/subtitleOutput.ts) resolves
+per-delivery choices, video cue eligibility, subtitle file membership and
+output-specific issues. It uses the transcript's chronological order,
+[shared video duration and content checks](../packages/timeline-core/src/renderPlan.ts)
+and [SRT timing and text rules](../packages/timeline-core/src/srt.ts).
+The editor will own temporary selections. Keep project defaults unchanged.
+Preview and burn-in should share stable placement decisions. The engine owns
+final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
+
 ### SRT impact review
 
 The [parser](../packages/timeline-core/src/srt.ts) owns source times and
