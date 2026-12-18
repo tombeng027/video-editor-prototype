@@ -172,6 +172,8 @@ export function applyCommand(project: Project, command: Command): CommandResult 
   }
   if (isTextCommand(command)) return applyTextCommand(project, command, allIds(project));
   switch (command.type) {
+    case "ApplyDialogueImport":
+      return fail("INVALID_CAPTION", "A reviewed import must run through its owning project session.");
     case "SetDialogueText": {
       const result = applyDialogueText(dialogueRows(project), command);
       if (!result.ok) return result;

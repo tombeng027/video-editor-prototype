@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import {
   parseStoredProject, STORAGE_VERSION, StoredProjectSchema, toEditorProject, toStoredProject, type Project,
@@ -86,6 +87,15 @@ async function readCandidate(file: string) {
 
 /** Only a validated main file may replace the known-good backup. */
 export async function writeProject(folder: string, project: Project): Promise<void> {
+  return persist(folder, project);
+}
+
+/** Compare the exact pre-edit main before an import or its inverse can cross formats. */
+export function writeDialogueTransaction(folder: string, project: Project, expectedMain: Project) {
+  return persist(folder, project, expectedMain);
+}
+
+async function persist(folder: string, project: Project, expectedMain?: Project): Promise<void> {
   const validated = parseProject(JSON.stringify(project));
   if (!validated.project) throw new StoreError("CORRUPT", `Refusing to save an invalid project: ${validated.problem}`);
   const target = path.join(folder, PROJECT_FILE);
@@ -94,7 +104,11 @@ export async function writeProject(folder: string, project: Project): Promise<vo
   const backupTemp = path.join(folder, `${BACKUP_FILE}.${token}.tmp`);
   try {
     const previous = await readCandidate(target);
-    if (previous.project?.schemaVersion === STORAGE_VERSION && validated.project.schemaVersion !== STORAGE_VERSION) {
+    if (expectedMain && (!previous.project ||
+      !isDeepStrictEqual(toStoredProject(previous.project), toStoredProject(expectedMain)))) {
+      throw new StoreError("SAVE_FAILED", "The saved project changed. Reopen it before importing or changing import history.");
+    }
+    if (!expectedMain && previous.project?.schemaVersion === STORAGE_VERSION && validated.project.schemaVersion !== STORAGE_VERSION) {
       throw new StoreError("SAVE_FAILED", "A single-lane snapshot cannot replace a project with dialogue rows.");
     }
     await writeFile(temp, JSON.stringify(toStoredProject(validated.project), null, 2), { encoding: "utf8", flag: "wx" });

@@ -16,6 +16,7 @@ import { z } from "zod";
 import { StoreError } from "./projectStore.js";
 import { RecentError, type RecentProjects } from "./recent.js";
 import { ProjectSession, SessionError } from "./session.js";
+import { COMMAND_BODY_LIMIT } from "./dialogueImport.js";
 import { reportDiagnostic } from "./diagnostics.js";
 
 const apiError = (code: string, message: string): ApiError => ({ error: { code, message } });
@@ -154,7 +155,7 @@ export function registerProjectRoutes(
   });
 
   // SRT replacement is one atomic batch; allow JSON overhead above the 2 MiB file limit.
-  app.post("/project/commands", { bodyLimit: 8 * 1024 * 1024 }, async (req, reply) => {
+  app.post("/project/commands", { bodyLimit: COMMAND_BODY_LIMIT }, async (req, reply) => {
     const reject = (status: number, code: string, message: string) =>
       reply.code(status).send({ ...apiError(code, message), outcome: "not-applied" } satisfies ApiError);
     const parsed = CommandsRequestSchema.safeParse(req.body);

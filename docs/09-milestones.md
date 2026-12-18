@@ -40,10 +40,15 @@ and targeted lint passed. The live Import button still uses the single lane.
 **C2, 2026-12-18.** On `feat/dialogue-import-preview`, the internal
 [impact preview](15-captions-concept.md#impact-preview) compares source timing,
 proposed rows and effects on current edits. 92 focused checks, timeline-core
-typecheck and targeted lint passed. Next review C3 transaction safeguards,
-including stale approval, transport limits and reversible conversion between
-single-lane and native snapshots. Keep live import unchanged until C4 output
-compatibility is verified and C5 user authorization is connected.
+typecheck and targeted lint passed.
+
+**C3, 2026-12-18.** On `feat/dialogue-import-transaction`, the internal
+[reviewed transaction](15-captions-concept.md#reviewed-import-transaction)
+uses session-owned approvals, one save and one inverse. 84 focused tests,
+four typechecks, targeted lint and a staged production build passed (bundle
+size warning). Next review C4 preview and output compatibility before any
+rendering changes. Keep live Import unchanged until C4 passes and C5 connects
+explicit user authorization. No new desktop import workflow is available yet.
 
 ## Paused - M3 product polish - 2026-12-17
 

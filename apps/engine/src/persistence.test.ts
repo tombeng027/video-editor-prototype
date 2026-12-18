@@ -132,6 +132,22 @@ describe("persistence integrity", () => {
     expect((await readdir(folder)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
+  it("retains the reviewed import and original media on a failed replacement", async () => {
+    const session = new ProjectSession(new RecentProjects(path.join(tmp, "recent.json")));
+    const { project } = await session.openFolder(folder);
+    const before = await readFile(path.join(folder, PROJECT_FILE));
+    const review = await session.reviewDialogueImport("00:00:00,000 --> 00:00:01,000\nHello", { fileName: "test.srt" });
+    vi.mocked(rename).mockRejectedValueOnce(new Error("Replacement denied"));
+    await expect(session.apply([review.approval!])).rejects.toMatchObject({ code: "SAVE_FAILED" });
+    expect(session.open!.project).toEqual(project);
+    expect(await readFile(path.join(folder, PROJECT_FILE))).toEqual(before);
+    const saved = await session.apply([review.approval!]);
+    if (!saved.ok) throw new Error(saved.error.message);
+    expect(saved.project.tracks).toEqual(project.tracks);
+    expect(saved.project.assets).toEqual(project.assets);
+    expect(saved.inverse).toHaveLength(1);
+  });
+
   it.each(["corrupt", "missing"] as const)("preserves a recovered backup across failed and successful saves with %s main", async (state) => {
     await writeProject(folder, sample("Second"));
     const backup = await readFile(path.join(folder, BACKUP_FILE));

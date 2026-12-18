@@ -187,8 +187,12 @@ The [parser](../packages/timeline-core/src/srt.ts) owns source times and
 frame projection. The [preview](../packages/timeline-core/src/srtPreview.ts)
 owns proposed grouping, occupancy checks and impact reporting. It reuses
 the speaker analyzer and the transcript interval sweep. Review state is
-disposable. Only a separately approved engine transaction may apply a reviewed
-mapping. Never infer approval from successful analysis or a clear destination.
+disposable. [DialogueImports](../apps/engine/src/dialogueImport.ts) owns the
+pending review and reversible Dialogue changes. ProjectSession serializes
+review, application and saves. The ordinary command route records receipts
+and the stateless reducer rejects session handles. Never infer approval from
+successful analysis or a clear destination. See the
+[transaction checks](../apps/engine/src/dialogueImport.test.ts).
 
 ### Dialogue overlap analysis
 

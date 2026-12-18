@@ -419,7 +419,35 @@ destination keys are local to the proposal and cannot serve as saved row IDs.
   Rebuild after edits, reparse on FPS changes and require fresh review if
   impact changes. No preview or confirmation control is wired to the editor yet.
 
-#### Future import transaction
+#### Reviewed import transaction
+
+C3 is internal. [ProjectSession](../apps/engine/src/session.ts) queues a fresh
+review against its open snapshot. [DialogueImports](../apps/engine/src/dialogueImport.ts)
+reparses the file, maps zero-based source positions to fresh cue IDs, checks
+destinations and prepares the exact additions. Grouping and creation of
+provisional speaker records are separate opt-ins. New rows are unlocked with
+burn and SRT flags enabled. Existing row settings are preserved.
+
+The engine returns a detached preview and, for eligible proposals, a one-use
+command. The command carries only a session token. No HTTP review endpoint or
+desktop approval action exists yet. C5 must show the latest returned review,
+including speaker creation and output implications, before sending its command.
+Cancel the pending review on dismissal. Never log tokens or subtitle contents.
+
+- A new review, successful edit, project switch or cancellation invalidates
+  the outstanding approval. Recovered projects must be saved first. A failed
+  save leaves the handle usable after checking the operation receipt.
+- The engine retains the before/after Dialogue rows and speakers in session
+  memory. Undo and Redo require matching Dialogue state and FPS and each
+  return a fresh inverse handle. Opening or closing clears these handles.
+  Before C5, measure memory across repeated imports and coordinate disposal
+  of abandoned history with the client.
+- The 2 MiB source limit and 8 MiB review, command and receipt checks apply
+  before approval. Recheck both directions on execution. ProjectStore verifies
+  the expected main before replacement, including when Undo returns to v8 in
+  memory. Disk remains v9. This comparison provides no cross-process file lock.
+
+Transaction requirements for integration testing
 
 1. Use one bulk command. Recheck project identity, revision or equivalent
    confirmed snapshot, FPS, locks, IDs, conflicts and explicit choices at
@@ -473,7 +501,9 @@ destination keys are local to the proposal and cannot serve as saved row IDs.
 4. **C1 and C2 complete internally.** The Dialogue parser and
    [impact preview](#impact-preview) support concurrent candidates. Keep
    the single-lane path in place until transaction and output checks pass.
-5. Integrate non-destructive import, shared Properties and transcript editing
+5. **C3 complete internally.** Verify output compatibility in C4 before
+   connecting the review and confirmation controls in C5.
+   Integrate non-destructive import, shared Properties and transcript editing
    incrementally. Verify manual and imported coexistence, lock handling,
    save/reopen, one-step Undo/Redo and unchanged legacy MP4/SRT output.
 6. Evaluate reimport and AI generation separately after the manual path works.

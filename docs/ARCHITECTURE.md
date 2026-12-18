@@ -25,6 +25,11 @@ It projects v9 to v8 only when lossless. Native snapshots preserve rows through
 session edits and recovery. CaptionWorkspace supports selection and wording for native
 rows. Dialogue preview, timing, SRT actions and export remain gated.
 
+The internal [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
+uses one session-bound command for a reviewed change. ProjectSession resolves
+the handle before the stateless reducer, verifies the saved base and adopts
+the new state only after a successful write. Desktop Import stays single-lane.
+
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
 transforms, animations, Text and captions. Browser players follow the clock
