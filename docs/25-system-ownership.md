@@ -181,6 +181,15 @@ matched the fixture except for the rename and update time. The rolling backup
 matched the original except for update time. Switching to a simple project
 cleared the warning and restored the expandable caption lane. The harness
 supplied folder choices. Native picker and visual layout remain unverified.
+### SRT impact review
+
+The [parser](../packages/timeline-core/src/srt.ts) owns source times and
+frame projection. The [preview](../packages/timeline-core/src/srtPreview.ts)
+owns proposed grouping, occupancy checks and impact reporting. It reuses
+the speaker analyzer and the transcript interval sweep. Review state is
+disposable. Only a separately approved engine transaction may apply a reviewed
+mapping. Never infer approval from successful analysis or a clear destination.
+
 ### Dialogue overlap analysis
 
 [Transcript](../packages/timeline-core/src/transcript.ts) orders same-frame

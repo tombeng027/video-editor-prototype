@@ -37,9 +37,13 @@ scoring remain deferred.
 [Dialogue parser](15-captions-concept.md#dialogue-import-timing) accepts
 concurrent and sub-frame cues. 71 focused checks, timeline-core typecheck
 and targeted lint passed. The live Import button still uses the single lane.
-Next proposed C2 is a disposable impact preview comparing original timing,
-proposed rows and effects on current edits before authorization. Keep writes
-and UI integration deferred until transaction and output safeguards pass.
+**C2, 2026-12-18.** On `feat/dialogue-import-preview`, the internal
+[impact preview](15-captions-concept.md#impact-preview) compares source timing,
+proposed rows and effects on current edits. 92 focused checks, timeline-core
+typecheck and targeted lint passed. Next review C3 transaction safeguards,
+including stale approval, transport limits and reversible conversion between
+single-lane and native snapshots. Keep live import unchanged until C4 output
+compatibility is verified and C5 user authorization is connected.
 
 ## Paused - M3 product polish - 2026-12-17
 

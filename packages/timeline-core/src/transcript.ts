@@ -54,16 +54,8 @@ export function buildTranscript(project: Pick<SingleLaneProject, "textTracks" | 
 
 type DialogueEntry = Extract<TranscriptEntry, { kind: "dialogue" }>;
 
-/** Validated project cues have unique IDs across rows. Keep exact ticks until display. */
-export function analyzeDialogueOverlaps(entries: readonly DialogueEntry[], fps: Rational, minimumMs: number) {
-  const unit = 1000n * BigInt(fps.den);
-  const rate = BigInt(fps.num);
-  const minimum = BigInt(minimumMs) * rate;
-  const spans = entries.map(entry => ({
-    entry,
-    start: BigInt(entry.start) * unit + BigInt(entry.startOffset ?? 0),
-    end: BigInt(entry.end) * unit + BigInt(entry.endOffset ?? 0),
-  })).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+/** Chronological spans and minimum must use the same time unit. */
+export function overlappingCueIds(spans: readonly { entry: { id: string }; start: bigint; end: bigint }[], minimum: bigint) {
   const marked = new Set<string>();
   let longest: typeof spans[number] | undefined;
   // Earlier eligible spans still covering this start already overlap one another.
@@ -76,6 +68,19 @@ export function analyzeDialogueOverlaps(entries: readonly DialogueEntry[], fps: 
     }
     if (!longest || longest.end < span.end) longest = span;
   }
+  return marked;
+}
+
+/** Validated project cues have unique IDs across rows. Keep exact ticks until display. */
+export function analyzeDialogueOverlaps(entries: readonly DialogueEntry[], fps: Rational, minimumMs: number) {
+  const unit = 1000n * BigInt(fps.den);
+  const rate = BigInt(fps.num);
+  const spans = entries.map(entry => ({
+    entry,
+    start: BigInt(entry.start) * unit + BigInt(entry.startOffset ?? 0),
+    end: BigInt(entry.end) * unit + BigInt(entry.endOffset ?? 0),
+  })).sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
+  const marked = overlappingCueIds(spans, BigInt(minimumMs) * rate);
   // Only materialize pairs for the selected cue, including sub-threshold matches.
   function details(id: string) {
     const selected = spans.find(span => span.entry.id === id);

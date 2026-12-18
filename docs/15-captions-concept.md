@@ -398,6 +398,27 @@ backup. Copy the project before editing if older builds are needed. Before
 public distribution revisit durable pre-upgrade copies, explicit confirmation,
 restoration support and broader compatibility checks. These are deferred.
 
+#### Impact preview
+
+C2 is internal and read-only. [previewDialogueImport](../packages/timeline-core/src/srtPreview.ts)
+consumes the C1 result, current project and proposed grouping. The default
+is one fresh file row. Speaker suggestions stay provisional. Uncertain and
+unlabelled lines appear once in Unassigned when grouping by speaker. Preview
+destination keys are local to the proposal and cannot serve as saved row IDs.
+
+- Report source span through the latest end, individual original and proposed
+  times, changed cue count and cues with no whole-frame duration. Count each
+  source cue involved in an overlap once, including brief intersections
+  hidden by the optional editor display threshold.
+- Show new rows and additions separately from existing titles, Dialogue cues
+  and media clips retained. Concurrent content uses proposed project timing.
+  Only locks and intersections on explicitly targeted existing rows block
+  the proposed mapping. Touching endpoints are safe. No replace or skip path.
+- Display the advanced output warning independently of conflicts. A clear
+  mapping grants no permission to import. Cancel by discarding the result.
+  Rebuild after edits, reparse on FPS changes and require fresh review if
+  impact changes. No preview or confirmation control is wired to the editor yet.
+
 #### Future import transaction
 
 1. Use one bulk command. Recheck project identity, revision or equivalent
@@ -449,13 +470,9 @@ restoration support and broader compatibility checks. These are deferred.
    No transcript panel is wired yet. The projection accepts simultaneous
    entries independently of the current SRT parser's restrictions.
    Confirm scope before schema, time math or export architecture changes.
-4. **C1 complete internally.** For C2, adapt the disposable preview before
-   connecting any writes. Use original source times for the file span, including
-   the maximum end across nested cues. Distinguish source overlaps from conflicts
-   with existing content and show what stays untouched. Report timing changes
-   and any cues too short for a video frame. Keep speaker grouping optional.
-   The existing preview still validates a single lane and cannot yet consume
-   concurrent candidates safely.
+4. **C1 and C2 complete internally.** The Dialogue parser and
+   [impact preview](#impact-preview) support concurrent candidates. Keep
+   the single-lane path in place until transaction and output checks pass.
 5. Integrate non-destructive import, shared Properties and transcript editing
    incrementally. Verify manual and imported coexistence, lock handling,
    save/reopen, one-step Undo/Redo and unchanged legacy MP4/SRT output.

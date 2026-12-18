@@ -49,9 +49,10 @@ export function parseSrt(text: string, fps: Rational, newId: () => string): Pars
   return { ok: true, cues: cues.sort((a, b) => a.start - b.start) };
 }
 
-type DialogueCandidate = CaptionCue & { startOffset?: number; endOffset?: number };
-type ParsedDialogue = {
+export type DialogueCandidate = CaptionCue & { startOffset?: number; endOffset?: number };
+export type ParsedDialogue = {
   ok: true;
+  fps: Rational;
   cues: DialogueCandidate[];
   sourceTimes: Map<string, { startMs: number; endMs: number }>;
 } | ParseFailure;
@@ -98,7 +99,7 @@ export function parseDialogueSrt(text: string, fps: Rational, newId: () => strin
     sourceTimes.set(id, { startMs, endMs });
     cues.push({ id, start, end, text: pair.text, ...(startOffset && { startOffset }), ...(endOffset && { endOffset }) });
   }
-  return { ok: true, cues, sourceTimes };
+  return { ok: true, fps: { ...fps }, cues, sourceTimes };
 }
 
 function time(ms: bigint) {
@@ -106,9 +107,13 @@ function time(ms: bigint) {
   return `${pad(ms / 3600000n)}:${pad(ms / 60000n % 60n)}:${pad(ms / 1000n % 60n)},${pad(ms % 1000n, 3)}`;
 }
 
-/** Display a validated Dialogue endpoint, including its signed sub-frame residual. */
+/** Project a validated Dialogue endpoint, including its signed sub-frame residual. */
+export function dialogueMilliseconds(frame: number, fps: Rational, offset = 0): bigint {
+  return rounded(BigInt(frame) * BigInt(fps.den) * 1000n + BigInt(offset), BigInt(fps.num));
+}
+
 export function formatDialogueTimestamp(frame: number, fps: Rational, offset = 0): string {
-  return time(rounded(BigInt(frame) * BigInt(fps.den) * 1000n + BigInt(offset), BigInt(fps.num)));
+  return time(dialogueMilliseconds(frame, fps, offset));
 }
 
 export function serializeSrt(cues: CaptionCue[], fps: Rational): string {
