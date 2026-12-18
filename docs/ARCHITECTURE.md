@@ -44,7 +44,14 @@ Text and optional captions, then converts output size/rate. The engine probes
 the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
 
-The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
+The editor reviews single-lane MP4 settings through the
+[export routes](../apps/engine/src/exportRoutes.ts). ProjectSession queues
+review and job reservation behind pending edits. Consume the single-use
+review against the same confirmed project and settings before the exporter
+reserves work. Media I/O runs outside the edit queue. Older direct API
+starts remain supported. Advanced projects still cannot start an export.
+
+The [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
 derives video and subtitle selections from one snapshot. Its internal SRT
 writer produces combined or per-track text in memory. File publication and
 the live media render plan remain separate. Internal static Dialogue delivery

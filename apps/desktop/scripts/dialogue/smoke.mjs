@@ -23,7 +23,7 @@ try {
     <link rel="stylesheet" href="preview.css"><body></body>`);
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const extra = process.argv.includes("--stream") ? ["--stream"] : [];
+  const extra = process.argv.filter(arg => arg === "--stream" || arg === "--conversion");
   execFileSync(electron, [path.join(root, "host.cjs"), "--user-data-dir=" + path.join(root, "profile"), ...extra], {
     cwd: root, env, windowsHide: true, stdio: "inherit", timeout: 95000,
   });

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createEmptyProject } from "@ve/timeline-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_EXPORT_SETTINGS, resolveExportSettings } from "@ve/schema";
 import * as api from "../projectApi.js";
 import { ExportDialog } from "./ExportDialog.js";
 
 vi.mock("../projectApi.js", () => ({
+  exportTicket: vi.fn(), openExportReview: vi.fn(), closeExportReview: vi.fn(), reviewExport: vi.fn(), startReviewedExport: vi.fn(),
   startExport: vi.fn(), getExport: vi.fn(), cancelExport: vi.fn(), recordUnknownEditError: vi.fn(),
 }));
 const config = { url: "http://engine", token: "test" };
@@ -23,6 +25,63 @@ const select = (name: string, value: string) => fireEvent.change(screen.getByRol
 const settingsGroup = () => screen.getByText(/^(Output settings|Next export settings)$/).closest("fieldset")!;
 
 describe("export settings form", () => {
+  it("retries a failed review and reconciles a lost reviewed start without resubmission", async () => {
+    const project = createEmptyProject({ id: "p", name: "Preview", ...projectSettings });
+    vi.mocked(api.exportTicket).mockResolvedValue({ ok: true, data: { generation: 1, sequence: 1 } });
+    vi.mocked(api.openExportReview).mockResolvedValue({ ok: true, data: { dialogId: "dialog" } });
+    vi.mocked(api.reviewExport).mockResolvedValueOnce({ ok: false, code: "REQUEST_TIMEOUT", message: "Timeout" })
+      .mockImplementation(async (_, dialogId, revision) => ({ ok: true, data: { dialogId, revision, token: "safe",
+        blocked: false, totalFrames: 30, captionCount: 0, outputFps: projectSettings.fps, missed: [] } }));
+    vi.mocked(api.startReviewedExport).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timeout" });
+    const { unmount } = render(<ExportDialog config={config} project={project} folder="folder"
+      projectSettings={projectSettings} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry review" }));
+    const start = screen.getByRole("button", { name: "Start export" });
+    await waitFor(() => expect(start).toHaveProperty("disabled", false));
+    fireEvent.click(start);
+    const check = await screen.findByRole("button", { name: "Check export status" });
+    const attemptId = vi.mocked(api.startReviewedExport).mock.calls[0]![1];
+    expect(api.startReviewedExport).toHaveBeenCalledWith(config, attemptId, DEFAULT_EXPORT_SETTINGS, "safe", false);
+    vi.mocked(api.getExport).mockResolvedValue({ ok: true, data: { state: "done", percent: 100, attemptId, outputPath: "output.mp4" } });
+    fireEvent.click(check);
+    await screen.findByRole("button", { name: "Export again" });
+    expect(api.startReviewedExport).toHaveBeenCalledTimes(1);
+    expect(api.startExport).not.toHaveBeenCalled();
+    unmount();
+    expect(api.closeExportReview).toHaveBeenCalledWith(config, "dialog");
+  });
+
+  it("reviews the current choices, restores project rate without starting and recovers a rejected warning start", async () => {
+    const project = createEmptyProject({ id: "p", name: "Preview", ...projectSettings });
+    vi.mocked(api.exportTicket).mockResolvedValue({ ok: true, data: { generation: 1, sequence: 1 } });
+    vi.mocked(api.openExportReview).mockResolvedValue({ ok: true, data: { dialogId: "dialog" } });
+    vi.mocked(api.reviewExport).mockImplementation(async (_, dialogId, revision, settings) => ({
+      ok: true, data: { dialogId, revision, token: "review-" + revision, blocked: false, totalFrames: 8,
+        captionCount: settings.burnCaptions ? 1 : 0, outputFps: resolveExportSettings(projectSettings, settings).fps,
+        missed: settings.burnCaptions && settings.frameRate === "24" ? [{ id: "short", start: 2 }] : [] },
+    }));
+    vi.mocked(api.startReviewedExport).mockResolvedValueOnce({ ok: false, code: "REVIEW_REQUIRED", message: "Expired" });
+    render(<ExportDialog config={config} project={project} folder="folder" projectSettings={projectSettings} captionCount={1} onClose={vi.fn()} />);
+    const button = (name: string) => screen.getByRole("button", { name });
+    expect(button("Start export")).toHaveProperty("disabled", true);
+    await waitFor(() => expect(button("Start export")).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Burn in captions" }));
+    select("Frame rate", "24");
+    await screen.findByText("1 caption may disappear at 24 fps.");
+    fireEvent.click(button("Use project rate (30 fps)"));
+    await waitFor(() => expect(button("Start export")).toHaveProperty("disabled", false));
+    expect(api.startReviewedExport).not.toHaveBeenCalled();
+    select("Frame rate", "24");
+    fireEvent.click(await screen.findByRole("button", { name: "Export with warnings" }));
+    await screen.findByText("Export review expired");
+    await waitFor(() => expect(button("Export with warnings")).toHaveProperty("disabled", false));
+    expect(api.startReviewedExport).toHaveBeenCalledWith(config, expect.any(String),
+      expect.objectContaining({ burnCaptions: true, frameRate: "24" }), "review-5", true);
+    expect(api.reviewExport).toHaveBeenCalledTimes(6);
+    expect(api.startExport).not.toHaveBeenCalled();
+    expect(screen.queryByText("Check export status")).toBeNull();
+  });
+
   it("keeps saved captions out of export by default and explains opt-in burn-in", () => {
     render(<ExportDialog config={config} projectSettings={projectSettings} captionCount={2} onClose={vi.fn()} />);
     const notice = screen.getByRole("status");

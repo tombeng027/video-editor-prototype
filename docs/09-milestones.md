@@ -156,9 +156,61 @@ the original six smoke cases and the separate stream run passed.
 matched per-frame hashes and timestamps across 7,026 frames in eight
 isolated cases. Both cancellation checks, 41 focused tests and targeted
 lint passed. The 4K case saved 93% of pipe bytes. The dense case saved
-5%. No general speedup established. Next review bounded timing metadata
-and C4.6 compatibility checks before deciding production integration.
-Live export remains gated.
+5%. No general speedup established. C4.5G–I checkpointed at `71563c2`.
+
+**C4.5J and C4.6 first checks, 2026-12-18.** The internal
+[selector](15-captions-concept.md#composition-selection-and-frame-conversion)
+chose boundary updates in six cases and per-frame in two dense cases.
+All eight comparisons and both cancellation checks passed. 84 focused
+tests, engine typecheck and targeted lint passed. A legacy 60-to-30 fps
+export lost one of two one-frame cues.
+
+**C4.6 conversion review, 2026-12-18.** The internal plan now groups
+at-risk burned cues into one warning. The legacy render and review agree
+on which cue disappears. 86 focused tests passed.
+
+**C4.6 advanced conversion checks, 2026-12-18.** All eight isolated
+H.264 cases matched the review, including fractional rates and padding.
+The eight stream comparisons and both cancellation checks passed again.
+
+**C4.6 [dialog review design](15-captions-concept.md#export-dialog-warning-behavior),
+2026-12-18.** One explicit start action, grouped consequences and fresh
+review on changes. The current settings and attempt ID cannot establish
+which cues were reviewed.
+
+**C4.6 isolated review freshness, 2026-12-18.** The engine checks session
+generation, confirmed project identity and delivery choices before consuming
+one review. 42 focused tests, both affected typechecks and targeted lint
+passed.
+
+**C4.6 isolated request ordering, 2026-12-18.** Older requests cannot
+replace a newer review. Delayed responses cannot restore an obsolete
+decision. 47 focused tests, client, engine and timeline-core typechecks
+and targeted lint passed.
+
+**C4.6 isolated reopen checks, 2026-12-18.** Engine-issued dialog IDs
+separate repeated revisions. Delayed requests, replies, old tokens and
+close messages were checked across a simulated transport. 49 focused
+tests, all three affected typechecks and targeted lint passed.
+
+**C4.6 [live integration assessment](15-captions-concept.md#live-export-integration-review),
+2026-12-18.** The test-only legacy MP4 review and start contract passed
+11 cases, 45 focused tests total. Engine typecheck and targeted lint
+passed. The harness simulates confirmed edits and job reservation.
+
+**C4.6 reviewed single-lane MP4, 2026-12-18.** The dialog and live engine
+now review confirmed edits and warn about frame-rate loss. The legacy
+start API, renderer, standalone SRT and advanced guards remain intact.
+152 focused tests passed, including decoded 24 and 30 fps exports.
+Four affected typechecks, targeted lint and client build passed with the
+chunk-size warning.
+
+**C4.6 automated desktop acceptance, 2026-12-19.** An isolated Electron
+production build passed the [single-lane MP4 check](15-captions-concept.md#live-export-integration-review).
+The dialog identified only the affected cue, restored defaults on reopen
+and produced the expected decoded frames for both choices. Owner UX
+feedback remains open. Advanced delivery and combined publication remain
+gated pending separate review.
 
 ## Paused - M3 product polish - 2026-12-17
 

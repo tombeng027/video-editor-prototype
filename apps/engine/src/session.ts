@@ -119,6 +119,16 @@ export class ProjectSession {
     });
   }
 
+  /** Order review and synchronous job reservation behind pending edits. */
+  withConfirmedExport<T>(reserve: (project: Project, folder: string) => T) {
+    const version = this.version;
+    return this.run(async () => {
+      this.assertVersion(version);
+      const { project, folder } = this.require();
+      return reserve(project, folder);
+    });
+  }
+
   /** Internal until the output and UI gates are complete. No preview route yet. */
   reviewDialogueImport(text: string, options: ImportChoices) {
     const version = this.version;

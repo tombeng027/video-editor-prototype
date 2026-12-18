@@ -1,5 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { StartExportRequestSchema, type ApiError } from "@ve/schema";
+import { ExportReviewDialogSchema, ExportReviewOpenSchema, ExportReviewRequestSchema, ReviewedStartSchema,
+  StartExportRequestSchema, type ApiError, type ExportReview, type ExportSettings } from "@ve/schema";
+import { OutputReviewError } from "@ve/timeline-core";
+import { DeliveryReview, ReviewExpired } from "./deliveryReview.js";
 import { ExportError, findOfflineAssets, type Exporter } from "./exporter.js";
 import { SessionError, type ProjectSession } from "./session.js";
 
@@ -43,6 +46,77 @@ export function registerExportRoutes(
 
   app.get("/project/export", async () => exporter.state);
 
+  const guard = new DeliveryReview(session);
+  const draft = (settings: ExportSettings) => ({ video: true, srt: "off" as const, settings });
+  let issued = 0, opened = 0, generation = -1;
+  const expired = () => apiError("REVIEW_REQUIRED", "Review the current project and settings again.");
+  const invalid = () => apiError("INVALID_REQUEST", "Invalid export review request.");
+  // Allocating a ticket cannot invalidate another dialog. Only a mounted
+  // client proceeds to open, and an older open cannot replace a newer one.
+  app.post("/project/export/ticket", async () => ({ generation: session.version, sequence: ++issued }));
+  app.post("/project/export/open", async (req, reply) => {
+    const parsed = ExportReviewOpenSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(invalid());
+    const input = parsed.data;
+    try {
+      return await session.withConfirmedExport((project, folder) => {
+        if (input.generation !== session.version || input.sequence <= opened || input.sequence > issued ||
+            project.id !== input.projectId || folder !== input.folder || "dialogueTracks" in project) throw new ReviewExpired();
+        opened = input.sequence;
+        generation = input.generation;
+        return { dialogId: guard.reopen() };
+      });
+    } catch (error) {
+      if (error instanceof SessionError || error instanceof ReviewExpired) return reply.code(409).send(expired());
+      throw error;
+    }
+  });
+  app.post("/project/export/close", async (req, reply) => {
+    const parsed = ExportReviewDialogSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(invalid());
+    guard.close(parsed.data.dialogId);
+    return parsed.data;
+  });
+  app.post("/project/export/review", async (req, reply) => {
+    const parsed = ExportReviewRequestSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(invalid());
+    const { dialogId, revision, settings } = parsed.data;
+    try {
+      return await session.withConfirmedExport((project): ExportReview => {
+        if (generation !== session.version || "dialogueTracks" in project) throw new ReviewExpired();
+        const { plan, token } = guard.review(dialogId, revision, draft(settings));
+        const video = plan.video!;
+        const loss = plan.issues.find(issue => issue.code === "FRAME_RATE_LOSS");
+        const ids = new Set(loss?.entries.map(entry => entry.id));
+        return { dialogId, revision, token, totalFrames: video.totalFrames, outputFps: video.outputFps,
+          captionCount: video.burned.length,
+          missed: video.burned.filter(cue => ids.has(cue.id)).map(({ id, start }) => ({ id, start })),
+          blocked: plan.issues.some(issue => issue.severity === "error" || (issue.severity === "warning" && issue !== loss)) };
+      });
+    } catch (error) {
+      if (error instanceof SessionError || error instanceof ReviewExpired) return reply.code(409).send(expired());
+      throw error;
+    }
+  });
+  app.post("/project/export/reviewed-start", async (req, reply) => {
+    const parsed = ReviewedStartSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(invalid());
+    const { token, action, settings, attemptId } = parsed.data;
+    try {
+      const { started } = await session.withConfirmedExport(() => {
+        const accepted = guard.consume(token, draft(settings), action);
+        // Reserve synchronously, release the session queue before media I/O.
+        return { started: exporter.start(attemptId, accepted.draft.settings) };
+      });
+      return reply.code(202).send(await started);
+    } catch (error) {
+      if (error instanceof ReviewExpired || error instanceof OutputReviewError) return reply.code(409).send(expired());
+      if (error instanceof ExportError) return reply.code(EXPORT_STATUS[error.code]).send(apiError(error.code, error.message));
+      if (error instanceof SessionError) return reply.code(409).send(apiError(error.code, error.message));
+      throw error;
+    }
+  });
+
   app.post("/project/export", async (req, reply) => {
     const parsed = StartExportRequestSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
@@ -60,4 +134,5 @@ export function registerExportRoutes(
   });
 
   app.post("/project/export/cancel", async () => exporter.cancel());
+  return () => guard.close(guard.dialogId);
 }

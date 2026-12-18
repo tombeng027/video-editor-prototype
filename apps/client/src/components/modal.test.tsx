@@ -28,6 +28,7 @@ vi.mock("../projectApi.js", async (importOriginal) => ({
   createProject: vi.fn(), getDefaultFolder: vi.fn(), listRecent: vi.fn(), openProject: vi.fn(),
   getMediaStatus: vi.fn(), getProxyStates: vi.fn(), getProject: vi.fn(), getProjectOperation: vi.fn(), getCommandOperation: vi.fn(), sendCommands: vi.fn(),
   startExport: vi.fn(), getExport: vi.fn(), cancelExport: vi.fn(),
+  exportTicket: vi.fn(), openExportReview: vi.fn(), closeExportReview: vi.fn(), reviewExport: vi.fn(), startReviewedExport: vi.fn(),
   closeProject: vi.fn(), importFiles: vi.fn(),
   updatePreviewJob: vi.fn(),
   getUnknownEditErrors: vi.fn(), recordUnknownEditError: vi.fn(),
@@ -97,6 +98,12 @@ beforeEach(() => {
   ] } });
   vi.mocked(api.getMediaStatus).mockResolvedValue({ ok: true, data: { projectId: response.project.id, offline: [] } });
   vi.mocked(api.getExport).mockResolvedValue({ ok: true, data: { state: "running", percent: 10 } });
+  vi.mocked(api.exportTicket).mockResolvedValue({ ok: true, data: { generation: 1, sequence: 1 } });
+  vi.mocked(api.openExportReview).mockResolvedValue({ ok: true, data: { dialogId: "dialog" } });
+  vi.mocked(api.reviewExport).mockImplementation(async (_, dialogId, revision) => ({
+    ok: true, data: { dialogId, revision, token: "review", blocked: false, totalFrames: 60,
+      captionCount: 0, outputFps: response.project.settings.fps, missed: [] },
+  }));
   vi.mocked(api.getUnknownEditErrors).mockResolvedValue({ ok: true, data: { records: [], capacityReached: false } });
   vi.mocked(api.recordUnknownEditError).mockResolvedValue({ ok: true, data: { records: [], capacityReached: false } });
   vi.mocked(api.getAnimationLibrary).mockResolvedValue({ ok: true, data: { version: 1, revision: 0, lastOperationId: null, designs: [] } });
@@ -2625,6 +2632,7 @@ describe("export dialog input isolation", () => {
     fireEvent.pointerDown(content.querySelector("[data-clip-id]")!, { button: 0, clientX: 220, pointerId: 1 });
     await user.click(screen.getByRole("button", { name: "Export" }));
     const dialog = screen.getByRole("dialog");
+    expect(api.reviewExport).toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "s", code: "KeyS" });
     fireEvent.keyDown(window, { key: "Delete", code: "Delete" });
     fireEvent.keyDown(window, { key: " ", code: "Space" });

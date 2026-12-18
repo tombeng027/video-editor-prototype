@@ -1,4 +1,5 @@
-import { dialogueRows, hasUnsupportedCaptionControls, type Project } from "@ve/schema";
+import { DEFAULT_EXPORT_SETTINGS, dialogueRows, hasUnsupportedCaptionControls, resolveExportSettings, type ExportSettings, type Project } from "@ve/schema";
+import { convertFrames, framesToSeconds, secondsToFrames } from "./time.js";
 import { baseVideoFrames, timelineHasClips } from "./renderPlan.js";
 import { canSerializeSrtText, dialogueMilliseconds, formatSrtTime, serializeSrtEntries } from "./srt.js";
 import { buildTranscript } from "./transcript.js";
@@ -9,6 +10,7 @@ type EntryRef = TrackRef & { id: string };
 export type SubtitleOutputChoices = {
   video: boolean;
   burnCaptions: boolean;
+  frameRate?: ExportSettings["frameRate"];
   srt: "off" | "combined" | "per-track";
   overrides?: readonly (
     | { kind: "dialogue"; trackId: string; burn?: boolean; srt?: boolean }
@@ -22,6 +24,13 @@ type OutputIssue = {
   code: "NO_OUTPUT" | "EMPTY_VIDEO" | "EMPTY_SRT" | "NO_VIDEO_FRAME" | "INVALID_SRT_INTERVAL" |
     "INVALID_SRT_TEXT" | "SRT_OVERLAP" | "INVALID_VIDEO_TEXT";
   entry?: EntryRef;
+} | {
+  severity: "warning";
+  output: "video";
+  code: "FRAME_RATE_LOSS";
+  entries: EntryRef[];
+  message: string;
+  entry?: never;
 };
 type SubtitleFile = {
   track: TrackRef | null;
@@ -32,6 +41,9 @@ const key = (row: TrackRef) => JSON.stringify([row.kind, row.trackId]);
 /** Internal delivery snapshot. The caller supplies a validated, confirmed project. */
 export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoices) {
   const fps = project.settings.fps;
+  const outputFps = resolveExportSettings(project.settings, {
+    ...DEFAULT_EXPORT_SETTINGS, frameRate: choices.frameRate ?? "project",
+  }).fps;
   const issues: OutputIssue[] = [];
   const tracks = new Map<string, { burn: boolean; srt: boolean }>();
   const styled = new Set<string>();
@@ -104,9 +116,23 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
     files.set(fileId, file);
   }
   if (choices.srt !== "off" && !files.size) issues.push({ output: "srt", severity: "error", code: "EMPTY_SRT" });
+  if (burned.length && outputFps.num * fps.den < fps.num * outputFps.den) {
+    // Match exportArgs' fps rounding and final trim. The padded last picture
+    // can still supply the minimum one output frame on very short timelines.
+    const limit = Math.max(1, secondsToFrames(framesToSeconds(totalFrames, fps), outputFps));
+    const entries: EntryRef[] = [];
+    for (const { start, end, kind, trackId, id } of burned) {
+      const after = end === totalFrames ? limit : Math.min(limit, convertFrames(end, fps, outputFps));
+      if (convertFrames(start, fps, outputFps) >= after) entries.push({ kind, trackId, id });
+    }
+    if (entries.length) issues.push({
+      severity: "warning", output: "video", code: "FRAME_RATE_LOSS", entries,
+      message: `${entries.length} burned-in caption${entries.length === 1 ? "" : "s"} may disappear at this frame rate. Use the project frame rate to keep them or continue with this setting.`,
+    });
+  }
   return {
     video: choices.video ? {
-      fps: { ...fps }, width: project.settings.width, height: project.settings.height, totalFrames, burned,
+      fps: { ...fps }, outputFps, width: project.settings.width, height: project.settings.height, totalFrames, burned,
     } : null,
     subtitles: [...files.values()], issues,
   };
@@ -114,11 +140,13 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
 
 type OutputPlan = ReturnType<typeof planSubtitleOutput>;
 
-function requireReviewedOutput(plan: OutputPlan, options: { acceptWarnings?: boolean }) {
+export class OutputReviewError extends Error {}
+
+export function requireReviewedOutput(plan: OutputPlan, options: { acceptWarnings?: boolean }) {
   const error = plan.issues.find(issue => issue.severity === "error");
-  if (error) throw new Error(`Resolve the export issue before generating files: ${error.code}`);
+  if (error) throw new OutputReviewError(`Resolve the export issue before generating files: ${error.code}`);
   if (!options.acceptWarnings && plan.issues.some(issue => issue.severity === "warning")) {
-    throw new Error("Review and accept the export warnings before generating files.");
+    throw new OutputReviewError("Review and accept the export warnings before generating files.");
   }
 }
 

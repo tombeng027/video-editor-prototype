@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DEFAULT_EXPORT_SETTINGS, EXPORT_FRAME_RATES, ExportSettingsSchema, exportFrameRateLabel, resolveExportSettings,
   type ErrorContext, type ExportState, type ExportSettings, type ExportProjectSettings } from "@ve/schema";
 import { getBridge } from "../desktop.js";
 import type { EngineConfig } from "../engine.js";
-import { cancelExport, getExport, startExport } from "../projectApi.js";
+import { cancelExport, getExport, startExport, startReviewedExport } from "../projectApi.js";
+import type { Project } from "@ve/schema";
+import { formatTimecode } from "@ve/timeline-core";
+import { useExportReview } from "./useExportReview.js";
 import { Modal } from "./Modal.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { exportProblem } from "../exportErrors.js";
 
-type Props = { config: EngineConfig; projectSettings: ExportProjectSettings; captionCount?: number; onClose: () => void };
+type Props = { config: EngineConfig; projectSettings: ExportProjectSettings; captionCount?: number; onClose: () => void } &
+  ({ project: Project; folder: string } | { project?: undefined; folder?: undefined });
 type ExportProblem = { context: ErrorContext; detail: string };
 const rejectedStartCodes = new Set(["EMPTY_TIMELINE", "OFFLINE_MEDIA", "TOO_MANY_CUTS", "MISSING_ASSET",
-  "EXPORT_BUSY", "EXPORT_CANCELLED", "NO_PROJECT", "PROJECT_CHANGED", "INVALID_REQUEST", "INVALID_EXPORT_SETTINGS"]);
+  "EXPORT_BUSY", "EXPORT_CANCELLED", "NO_PROJECT", "PROJECT_CHANGED", "INVALID_REQUEST", "INVALID_EXPORT_SETTINGS", "REVIEW_REQUIRED"]);
 
-export function ExportDialog({ config, projectSettings, captionCount = 0, onClose }: Props) {
+export function ExportDialog({ config, projectSettings, captionCount = 0, project, folder, onClose }: Props) {
   const [settings, setSettings] = useState<ExportSettings>({ ...DEFAULT_EXPORT_SETTINGS });
   const [state, setState] = useState<ExportState>({ state: "idle", percent: 0 });
   const [error, setError] = useState<ExportProblem | null>(null);
@@ -33,14 +37,20 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
   const revision = useRef(0);
   const mounted = useRef(true);
   const bridge = getBridge();
+  const running = state.state === "running";
+  const settingsLocked = running || starting || unknownStart || checkingStart || cancelling;
+  const review = useExportReview(config, project, folder, settings, settingsLocked);
+  const ready = review.state.status === "ready" ? review.state.review : undefined;
+  const missed = ready?.missed ?? [];
+  const needsReview = Boolean(project && (!ready || ready.blocked));
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; revision.current++; };
   }, []);
 
-  const start = useCallback(async () => {
-    if (pendingStart.current || unknownStart || pendingCheck.current) return;
+  const start = async () => {
+    if (pendingStart.current || settingsLocked || pendingCheck.current || needsReview) return;
     pendingStart.current = true;
     const request = ++revision.current;
     setStarting(true);
@@ -51,7 +61,10 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
     setCancelRequested(false);
     setCancelUnconfirmed(false);
     attempt.current = crypto.randomUUID();
-    const result = await startExport(config, attempt.current, undefined, settings);
+    if (project) review.consume();
+    const result = project
+      ? await startReviewedExport(config, attempt.current, settings, ready!.token, ready!.missed.length > 0)
+      : await startExport(config, attempt.current, undefined, settings);
     if (!mounted.current || request !== revision.current) return;
     if (result.ok && result.data.state !== "idle" && result.data.attemptId === attempt.current) setState(result.data);
     else if (result.ok) {
@@ -66,7 +79,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
     }
     pendingStart.current = false;
     setStarting(false);
-  }, [config, unknownStart, settings]);
+  };
 
   const checkStart = async (checkActive = false) => {
     if (pendingCheck.current || (!unknownStart && !checkActive)) return;
@@ -139,8 +152,6 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
     setPollAttempt((attempt) => attempt + 1);
   };
 
-  const running = state.state === "running";
-  const settingsLocked = running || starting || unknownStart || checkingStart || cancelling;
   const resolved = resolveExportSettings(projectSettings, settings);
   const summary = state.state !== "idle" ? state.settings : resolved;
   const updateSetting = (key: "frameRate" | "resolution" | "quality", value: string) => {
@@ -159,7 +170,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
     <Modal label="Export video" dismissible={!running && !starting && !unknownStart && !checkingStart} onClose={close}>
         <h2>Export video</h2>
         <p className="muted">Renders the whole timeline from original media. Output settings do not change your project or clip speed.</p>
-        {captionCount > 0 && <p role="status">{summary?.burnCaptions
+        {captionCount > 0 && <p role="status">{(settingsLocked ? summary : resolved)?.burnCaptions
           ? "Saved captions will be burned into the video. Later cues extend the video over black, with silence after media ends."
           : "Captions are not included unless Burn in captions is enabled. Export SRT separately from the caption workspace."}</p>}
         {summary
@@ -206,7 +217,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
 
         {starting && <p role="status">Starting export... Please wait.</p>}
         {unknownStart && <p role="status">Export start is unconfirmed. Check this attempt's status before retrying or closing.</p>}
-        {state.state === "idle" && !error && !starting && <p>Ready to export into the project's exports folder.</p>}
+        {state.state === "idle" && !error && !starting && !needsReview && !missed.length && <p>Ready to export into the project's exports folder.</p>}
         {running && (
           <>
             <progress value={state.percent} max={100} aria-label="Export progress" />
@@ -224,6 +235,25 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
             state.message ?? "Export failed without details.", "export", "failed", state.diagnosticId)} />
         )}
         {error && <RecoveryErrorNotice config={config} problem={error} />}
+        {project && !settingsLocked && <div id="export-review">
+          {ready && !ready.blocked && <p>Next MP4 · {formatTimecode(ready.totalFrames, projectSettings.fps)} (project time)
+            {settings.burnCaptions && ` · ${ready.captionCount} caption${ready.captionCount === 1 ? "" : "s"} selected`}</p>}
+          <div role="status">
+            {review.state.status === "pending" && "Checking export settings…"}
+            {review.state.status === "failed" && "Could not review this export. Check the project and try again."}
+            {ready?.blocked && "This output cannot be rendered. Check timeline content and captions."}
+            {ready && !ready.blocked && missed.length > 0 &&
+              <strong>{missed.length} {missed.length === 1 ? "caption" : "captions"} may disappear at {exportFrameRateLabel(ready.outputFps)} fps.</strong>}
+          </div>
+          {review.state.status === "failed" && <button onClick={review.retry}>Retry review</button>}
+          {ready && !ready.blocked && missed.length > 0 && <>
+            <p>Use the project rate to preserve these captions, or continue at the selected rate.</p>
+            <button onClick={() => updateSetting("frameRate", "project")}>Use project rate ({exportFrameRateLabel(projectSettings.fps)} fps)</button>
+            <details><summary>Affected captions</summary>
+              <ul>{missed.map(cue => <li key={cue.id}>Captions · {formatTimecode(cue.start, projectSettings.fps)}</li>)}</ul>
+            </details>
+          </>}
+        </div>}
         {pollError && <RecoveryErrorNotice config={config} problem={pollError} />}
         {running && pollError && <p>Progress above is the last confirmed value, not proof the export stopped. Check this attempt again; starting another export and closing remain unavailable.</p>}
         {cancelUnconfirmed && <p role="status">Cancellation was not confirmed. Another cancellation request is paused until a matching export status is received.</p>}
@@ -247,7 +277,8 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, onClos
                 <button onClick={() => void bridge.revealInFolder?.(state.outputPath!)}>Show in folder</button>
               )}
               {activeExportAvailable && <button disabled={checkingStart} onClick={() => void checkStart(true)}>Check active export</button>}
-              <button disabled={starting || checkingStart} onClick={() => void start()}>{state.state === "idle" && !error ? "Start export" : "Export again"}</button>
+              <button disabled={starting || checkingStart || needsReview} aria-describedby={project && !settingsLocked ? "export-review" : undefined}
+                onClick={() => void start()}>{missed.length ? "Export with warnings" : state.state === "idle" && !error ? "Start export" : "Export again"}</button>
               <button disabled={starting || checkingStart} onClick={close}>Close</button>
             </>
           )}

@@ -1075,7 +1075,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           onSegmentsChange={setExperimentalSegments} onTimingsChange={setPreviewTimings} />}
       </div>
 
-      {exportOpen && "captionCues" in project && <ExportDialog config={config} projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
+      {exportOpen && "captionCues" in project && <ExportDialog config={config} project={project} folder={folder}
+        projectSettings={project.settings} captionCount={project.captionCues.length} onClose={() => setExportOpen(false)} />}
       {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection}

@@ -3,7 +3,7 @@ import process from "node:process";
 import { openDialogueChannel } from "../../../engine/src/dialogueChannel.ts";
 import { measureDialogueDelivery } from "../../../engine/src/dialogueMeasurement.ts";
 import { checkComposition } from "./composition.mjs";
-import { checkStream } from "./stream.mjs";
+import { checkConversion, checkStream } from "./stream.mjs";
 
 const mode = process.argv[2];
 const worker = openDialogueChannel();
@@ -36,7 +36,7 @@ async function check() {
   }, {
     signal: controller.signal, maxActiveBytes: 2_000_000, timeoutMs: 10000, assertCurrent() {},
   });
-  if (mode !== "ok") {
+  if (mode !== "ok" && mode !== "conversion") {
     await assert.rejects(pending, mode === "cancel" ? /Cancelled/ : /disconnected/);
     assert.equal(batches, 2);
     return;
@@ -48,6 +48,7 @@ async function check() {
   assert.equal(result.events[0].add[0].height, 149);
   assert.equal(result.events[1].add[0].top, 1380);
   assert.equal(result.events.at(-1).remove[0].cue.id, "64");
+  if (mode === "conversion") await checkConversion(worker);
 }
 // An unresolved promise alone does not keep the child alive after disconnect.
 process.exitCode = 1;

@@ -31,6 +31,41 @@ function multi() {
   return project;
 }
 
+describe("burn-in frame rate review", () => {
+  it("groups only missed cues and preserves SRT bytes and project timing", () => {
+    const project = original();
+    project.settings.fps = { num: 60000, den: 1001 };
+    project.captionCues = [0, 1, 3].map(start => ({ id: String(start), start, end: start + 1, text: "Hi" }));
+    const source = planSubtitleOutput(project, both);
+    const choices = { ...both, frameRate: "29.97" as const };
+    const plan = planSubtitleOutput(project, choices);
+    expect(source.issues).toEqual([]);
+    expect(plan.issues).toMatchObject([{ severity: "warning", code: "FRAME_RATE_LOSS",
+      entries: [{ id: "1" }, { id: "3" }], message: expect.stringContaining("2 burned-in captions") }]);
+    expect(plan.video?.burned).toEqual(source.video?.burned);
+    expect(plan.video?.fps).toEqual(project.settings.fps);
+    expect(plan.video?.outputFps).toEqual({ num: 30000, den: 1001 });
+    expect(() => serializePlannedSrt(plan)).toThrow(/accept/);
+    expect(serializePlannedSrt(plan, { acceptWarnings: true })).toEqual(serializePlannedSrt(source));
+    expect(planSubtitleOutput(project, { ...choices, video: false }).issues).toEqual([]);
+    expect(planSubtitleOutput(project, { ...choices, burnCaptions: false }).issues).toEqual([]);
+    expect(planSubtitleOutput(project, { ...choices, frameRate: "60" }).issues).toEqual([]);
+    expect(planSubtitleOutput(project, { ...choices, overrides: [
+      { kind: "dialogue", trackId: plan.video!.burned[0]!.trackId, burn: false },
+    ] }).issues).toEqual([]);
+  });
+
+  it("accounts for the padded last picture on a one-frame video", () => {
+    const project = original();
+    project.settings.fps = { num: 60, den: 1 };
+    project.textTracks[0]!.clips[0]!.durationFrames = 1;
+    project.captionCues = [{ id: "last", start: 0, end: 1, text: "Hi" }];
+    const plan = planSubtitleOutput(project, { ...both, frameRate: "24" });
+    expect(plan.video?.totalFrames).toBe(1);
+    expect(plan.issues).toEqual([]);
+  });
+});
+
 describe("subtitle stacking", () => {
   const area = { width: 100, height: 32, gap: 2 };
   const size = () => ({ width: 80, height: 10 });

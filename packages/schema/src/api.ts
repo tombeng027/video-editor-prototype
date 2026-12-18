@@ -142,6 +142,21 @@ export const StartExportRequestSchema = z.strictObject({
   settings: ExportSettingsSchema.optional(),
 });
 
+export const ExportReviewTicketSchema = z.strictObject({ generation: z.int().nonnegative(), sequence: z.int().positive() });
+export const ExportReviewOpenSchema = ExportReviewTicketSchema.extend({ projectId: z.string(), folder: z.string() });
+export const ExportReviewDialogSchema = z.strictObject({ dialogId: z.uuid() });
+export const ExportReviewRequestSchema = ExportReviewDialogSchema.extend({ revision: z.int().positive(), settings: ExportSettingsSchema });
+export const ExportReviewSchema = ExportReviewDialogSchema.extend({
+  revision: z.int().positive(), token: z.uuid(), totalFrames: z.int().nonnegative(),
+  outputFps: RationalSchema, captionCount: z.int().nonnegative(),
+  missed: z.array(z.object({ id: z.string(), start: z.int().nonnegative() })),
+  blocked: z.boolean(),
+});
+export type ExportReview = z.infer<typeof ExportReviewSchema>;
+export const ReviewedStartSchema = z.strictObject({
+  token: z.uuid(), attemptId: z.uuid(), settings: ExportSettingsSchema, action: z.enum(["start", "accept-warnings"]),
+});
+
 export const ExportStateSchema = z.object({
   attemptId: z.uuid().optional(),
   settings: ResolvedExportSettingsSchema.optional(),

@@ -8,7 +8,7 @@ function schedule(oversized = false) {
     kind: "dialogue" as const, trackId: "row", id: String(start), start, end: start + 1, text: "Test",
   }));
   const plan = prepareDialogueDelivery({
-    video: { width: 3840, height: 2160, fps: { num: 30, den: 1 }, totalFrames: 2, burned },
+    video: { width: 3840, height: 2160, fps: { num: 30, den: 1 }, outputFps: { num: 30, den: 1 }, totalFrames: 2, burned },
     subtitles: [], issues: [],
   }, cue => ({ width: 3378, height: oversized && cue.start ? 1600 : 20 }),
   { maxActiveBytes: 32 * 1024 * 1024 });

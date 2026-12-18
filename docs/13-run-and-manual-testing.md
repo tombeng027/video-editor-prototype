@@ -13,6 +13,12 @@ or running editor.
 Expect success, cancellation, worker loss, stale reply, image transfer loss
 and successful composition. Each case must settle in the engine child and
 leave no open worker window.
+
+Run `node apps/desktop/scripts/dialogue/smoke.mjs --conversion` for the
+isolated advanced frame-rate checks. Expect eight decoded sequences
+(`1` means visible, `0` absent) and “Dialogue conversion passed”.
+Each case checks the output frame count, cue visibility and warning
+against the selected rate. Add `--stream` to also run stream comparisons.
 The fixture expects the Windows default Arial Bold metrics. The disposable
 preload also checks six portrait layouts, actual text and shadow pixels,
 transparent guard edges, an empty row, stale dimensions and canvas release.
@@ -24,7 +30,8 @@ For the separate [bounded composition experiment](15-captions-concept.md#c45h-bo
 run `node apps/desktop/scripts/dialogue/smoke.mjs --stream`. It builds the
 two-input reference and compares the per-frame and [boundary-only streams](15-captions-concept.md#c45i-boundary-only-streaming).
 Use FFmpeg with `-/filter_complex` support. Expect eight metric records,
-two cancellation checks and “Dialogue stream passed”.
+two cancellation checks and “Dialogue stream passed”. The `selected` field
+should be `per-frame` for the two dense cases and `boundary` for the other six.
 `bytes` is the reusable strip size, `peak` counts retained active RGBA
 payloads and `pipeBytes` counts all image bytes written. Compare with the
 nested `sparse` values. `graphBytes` counts the filter description.
@@ -1340,6 +1347,13 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   Literal markup stays plain text. Blank lines within one cue show export guidance.
 - [ ] Video Export starts with Burn in captions off. A short export should
   contain no subtitles and end at the last media clip as before.
+- [ ] In a 30 fps project with one second of media, create a one-frame
+  caption at frame 2 and another spanning frames 10 through 14. Enable
+  burn-in and choose 24 fps. Check that only frame 2 is listed. Use
+  project rate should clear the warning without starting a job. Export
+  both ways on separate attempts. Verify the short cue appears at 30 fps
+  and disappears at 24 fps, the longer cue survives both, and SRT times
+  are unchanged. Reopen the dialog and confirm project-rate defaults.
 - [ ] Enable Burn in captions and export saved cues before/on/after media:
   captions draw over the picture/gaps; the tail extends over black with silence.
   Scrub start/exclusive-end boundaries and review native font/wrapping, including

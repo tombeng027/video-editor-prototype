@@ -309,6 +309,38 @@ describe("export routes (fake FFmpeg)", () => {
     expect(res.statusCode).toBe(200);
   };
 
+  it("reserves a reviewed export once after confirmed edits and rejects outdated opens and starts", async () => {
+    await setup();
+    const post = (name: string, payload: object = {}) =>
+      app.inject({ method: "POST", url: "/project/export/" + name, headers, payload });
+    const add = (id: string, start: number) => commands([{ type: "AddCaptionCue", cue: { id, start, end: start + 1, text: "Brief" } }]);
+    const { project } = (await add("missed", 2)).json();
+    const earlier = (await post("ticket")).json();
+    const ticket = (await post("ticket")).json();
+    const identity = { folder, projectId: project.id };
+    const { dialogId } = (await post("open", { ...identity, ...ticket })).json();
+    expect((await post("open", { ...identity, ...earlier })).statusCode).toBe(409);
+    const settings = { ...DEFAULT_EXPORT_SETTINGS, frameRate: "24", burnCaptions: true };
+    const review = async (revision: number) => (await post("review", { dialogId, settings, revision })).json();
+    const attemptId = crypto.randomUUID();
+    const submit = (token: string, action = "accept-warnings") => post("reviewed-start", { token, attemptId, settings, action });
+    const first = await review(1);
+    expect(first.missed).toEqual([{ id: "missed", start: 2 }]);
+    expect(first).not.toHaveProperty("plan");
+    expect((await submit(first.token, "start")).json().error.code).toBe("REVIEW_REQUIRED");
+    const stale = await review(2);
+    expect((await add("kept", 4)).statusCode).toBe(200);
+    expect((await submit(stale.token)).json().error.code).toBe("REVIEW_REQUIRED");
+    expect((await state()).state).toBe("idle");
+    const latest = await review(3);
+    expect(latest.captionCount).toBe(2);
+    probedOutput.fps = { num: 24, den: 1 };
+    expect((await submit(latest.token)).statusCode).toBe(202);
+    expect((await submit(latest.token)).statusCode).toBe(409);
+    expect(await settle()).toMatchObject({ state: "done", attemptId, settings: { fps: { num: 24, den: 1 } } });
+    expect(await readdir(path.join(folder, "exports"))).toHaveLength(1);
+  });
+
   it("accepts an atomic SRT-sized caption batch beyond the default HTTP body limit", async () => {
     const cues: Command[] = Array.from({ length: 600 }, (_, index) => ({
       type: "AddCaptionCue", cue: { id: `srt-${index}`, start: index * 2, end: index * 2 + 2, text: "x".repeat(2000) },
@@ -634,6 +666,48 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
 
   const ffprobe = (file: string, entries: string) =>
     execFileSync("ffprobe", ["-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", entries, "-of", "csv=p=0", file]).toString().trim();
+
+  it("encodes reviewed MP4s with the predicted caption loss and project-rate correction", async () => {
+    const folder = path.join(tmp, "reviewed");
+    const source = path.join(tmp, "review-source.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=black:s=640x360:r=30:d=1",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", source]);
+    app = await buildApp(loadConfig({ ENGINE_TOKEN: "secret", ENGINE_DATA_DIR: path.join(tmp, "review-data") }));
+    const post = async (url: string, payload: object) => {
+      const response = await app.inject({ method: "POST", headers, url: "/project/" + url, payload });
+      expect(response.statusCode, response.body).toBeLessThan(300);
+      return response.json();
+    };
+    const { project } = await post("create", { folder, name: "Review", fps, width: 640, height: 360 });
+    await post("commands", { commands: [
+      { type: "AddAsset", asset: asset("a", source, { durationFrames: 30, hasAudio: false }) },
+      trackCmd, clipCmd("c", "a", 0, 0, 30),
+      { type: "AddCaptionCue", cue: { id: "short", start: 2, end: 3, text: "Short" } },
+      { type: "AddCaptionCue", cue: { id: "kept", start: 10, end: 15, text: "Visible" } },
+    ] });
+    const ticket = await post("export/ticket", {});
+    const { dialogId } = await post("export/open", { ...ticket, projectId: project.id, folder });
+    for (const [revision, frameRate] of [[1, "24"], [2, "project"]] as const) {
+      const settings = { ...DEFAULT_EXPORT_SETTINGS, frameRate, burnCaptions: true };
+      const review = await post("export/review", { dialogId, revision, settings });
+      expect(review.missed).toEqual(revision === 1 ? [{ id: "short", start: 2 }] : []);
+      const attemptId = crypto.randomUUID();
+      let status = await post("export/reviewed-start", { settings, token: review.token, attemptId,
+        action: revision === 1 ? "accept-warnings" : "start" });
+      for (let i = 0; status.state === "running" && i < 200; i++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+        status = (await app.inject({ url: "/project/export", headers })).json();
+      }
+      expect(status).toMatchObject({ state: "done", attemptId });
+      const gray = execFileSync("ffmpeg", ["-v", "error", "-i", status.outputPath, "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
+        { maxBuffer: 8 * 1024 * 1024 });
+      const size = 640 * 360;
+      expect(gray.length / size).toBe(revision === 1 ? 24 : 30);
+      const visible = (frame: number) => gray.subarray(frame * size, (frame + 1) * size).some(value => value > 150);
+      expect(visible(2)).toBe(revision === 2);
+      expect(visible(10)).toBe(true);
+    }
+  }, 15000);
 
   it("trims asymmetric odd-pixel sources in place with shared canvas bounds through zoom and fade", async () => {
     const sourceWidth = 101, sourceHeight = 61;

@@ -1,13 +1,16 @@
 // Disposable scale experiment. This is not the live FFmpeg runner.
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { toStoredProject } from "@ve/schema";
+import { createEmptyProject, planSubtitleOutput } from "../../../../packages/timeline-core/src/index.ts";
 import { writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { dialogueSurfaceSize } from "../../../../packages/timeline-core/src/subtitleStack.ts";
 import { transferDialogueImages } from "../../../engine/src/dialogueImages.ts";
 import { measureDialogueDelivery } from "../../../engine/src/dialogueMeasurement.ts";
+import { dialogueBoundaryTiming, selectDialogueComposition } from "../../../engine/src/dialogueComposition.ts";
 import { checkComposition, checkEncodedFrames } from "./composition.mjs";
 
 function bounds(plan) {
@@ -43,41 +46,28 @@ function paint(strip, rect, image) {
   }
 }
 
-// Map the sparse input index N to the original project frame. Bound parser
-// depth with a balanced tree and collapse evenly spaced runs to one formula.
-function timestamps(frames, from = 0, to = frames.length) {
-  if (to - from === 1) return String(frames[from]);
-  const step = frames[from + 1] - frames[from];
-  for (let i = from + 2; i < to; i++) {
-    if (frames[i] - frames[i - 1] === step) continue;
-    const mid = Math.floor((from + to) / 2);
-    return `if(lt(N,${mid}),${timestamps(frames, from, mid)},${timestamps(frames, mid, to)})`;
-  }
-  return `${frames[from]}+(N-${from})*${step}`;
-}
-
-async function stream(video, plan, worker, signal, { sparse = false, cancel } = {}) {
+async function stream(video, plan, worker, signal, strategy, cancel, conversion) {
   const rect = bounds(plan);
   const bytes = rect.width * rect.height * 4;
   assert.ok(bytes + plan.peakBytes <= 8 * 1024 * 1024);
   const strip = Buffer.alloc(bytes);
-  const compare = video.width === 1080 && video.height === 1920;
-  const outputFile = sparse ? "sparse.mp4" : "stream.mp4";
+  const compare = conversion || (video.width === 1080 && video.height === 1920);
+  const sparse = strategy.mode === "boundary";
+  const outputFile = conversion?.file ?? (sparse ? "sparse.mp4" : "stream.mp4");
   const rate = video.fps.num + "/" + video.fps.den;
-  // Start with transparency for a leading gap. A clear exactly at video end
-  // has no displayed frame. FFmpeg holds the last state through the tail.
-  const updates = [0];
-  for (const { frame } of plan.events) if (frame > 0 && frame < plan.totalFrames) updates.push(frame);
-  const timing = sparse ? `[1:v]setpts='${timestamps(updates)}'[timed];` : "";
+  const updates = strategy.updates;
+  const timing = sparse ? `[1:v]setpts='${strategy.expression}'[timed];` : "";
   const graph = timing + `[0:v][${sparse ? "timed" : "1:v"}]overlay=${rect.x}:${rect.y}:format=yuv444:` +
-    (sparse ? "eof_action=repeat" : "shortest=1") + (compare ? ",split[encode][verify]" : "[verify]");
+    (sparse ? "eof_action=repeat" : "shortest=1") +
+    (conversion ? ",trim=end_frame=" + plan.totalFrames + ",split[source][verify];[source]" + conversion.filter + "[encode]"
+      : compare ? ",split[encode][verify]" : "[verify]");
   // A single test-owned file, reused only after the prior child settles.
   if (sparse) await writeFile("updates.ffgraph", graph, { signal });
   const args = ["-v", "error", "-nostdin", "-f", "lavfi", "-i", `color=0x808080:s=${video.width}x${video.height}:r=${rate}`,
     "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${rect.width}x${rect.height}`,
     "-framerate", rate, "-i", "pipe:0",
     ...(sparse ? ["-/filter_complex", "updates.ffgraph"] : ["-filter_complex", graph]),
-    ...(compare ? ["-map", "[encode]", "-frames:v", "7", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", outputFile] : []),
+    ...(compare ? ["-map", "[encode]", ...(conversion ? [] : ["-frames:v", "7"]), "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", outputFile] : []),
     "-map", "[verify]", "-frames:v", String(plan.totalFrames),
     "-f", "framemd5", "pipe:1"];
   const child = spawn("ffmpeg", args, { windowsHide: true, signal, stdio: ["pipe", "pipe", "inherit"] });
@@ -146,6 +136,51 @@ async function stream(video, plan, worker, signal, { sparse = false, cancel } = 
   }
 }
 
+// One cue per clip lets decoded luma identify disappearance unambiguously.
+export async function checkConversion(worker) {
+  const signal = globalThis.AbortSignal.timeout(14000);
+  const width = 640, height = 360;
+  const sixty = { num: 60, den: 1 }, ntsc = { num: 60000, den: 1001 };
+  for (const [name, fps, frameRate, total, start, end, expected] of [
+    ["first", sixty, "30", 8, 0, 1, "1000"],
+    ["missed", sixty, "30", 8, 3, 4, "0000"],
+    ["below-half", sixty, "29.97", 8, 0, 1, "0000"],
+    ["above-half", ntsc, "30", 8, 0, 1, "1000"],
+    ["last", ntsc, "29.97", 7, 6, 7, "0001"],
+    ["trimmed", ntsc, "29.97", 8, 7, 8, "0000"],
+    ["dense", sixty, "30", 2, 1, 2, "0"],
+    ["padded", sixty, "24", 1, 0, 1, "1"],
+  ]) {
+    const project = createEmptyProject({ id: name, name, width, height, fps });
+    project.tracks = [{ id: "v", kind: "video", order: 0, muted: false, locked: false, clips: [{
+      id: "bed", assetId: "synthetic", timelineStart: 0, sourceIn: 0, sourceOut: total, speed: 1, audioLinked: false,
+    }] }];
+    project.captionCues = [{ id: name, start, end, text: "Visible" }];
+    const review = planSubtitleOutput(toStoredProject(project), { video: true, burnCaptions: true, frameRate, srt: "off" });
+    const plan = await measureDialogueDelivery(review, worker, {
+      signal, timeoutMs: 5000, maxActiveBytes: 4 * 1024 * 1024, acceptWarnings: true, assertCurrent() {},
+    });
+    assert.equal(plan.ok, true);
+    const { num, den } = review.video.outputFps;
+    // Mirror the final conversion in exportArgs after the synthetic overlay.
+    const limit = Math.max(1, Math.round(total * fps.den / fps.num * num / den));
+    const filter = `scale=${width}:${height},setsar=1,tpad=stop_mode=clone:stop_duration=${den / num},` +
+      `fps=${num}/${den},trim=end_frame=${limit},setpts=PTS-STARTPTS`;
+    const file = name + ".mp4";
+    const strategy = selectDialogueComposition(plan);
+    await stream(review.video, plan, worker, signal, strategy, undefined, { file, filter });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-pix_fmt", "gray", "-fps_mode", "passthrough",
+      "-f", "rawvideo", "pipe:1"], { windowsHide: true, timeout: 5000, maxBuffer: 4 * 1024 * 1024 });
+    const size = width * height;
+    assert.equal(pixels.length, expected.length * size, name);
+    const actual = Array.from(expected, (_, i) =>
+      pixels.subarray(i * size, (i + 1) * size).some(value => value > 200) ? "1" : "0").join("");
+    assert.equal(actual, expected, name);
+    assert.deepEqual(review.issues.map(issue => issue.code), actual.includes("1") ? [] : ["FRAME_RATE_LOSS"], name);
+    process.stdout.write(name + " " + strategy.mode + " " + actual + "\n");
+  }
+}
+
 function fixtures(base) {
   const ntsc = { num: 30000, den: 1001 };
   const sample = (name, intervals, totalFrames, width = 640, height = 360, fps = base.fps) => ({
@@ -184,13 +219,19 @@ export async function checkStream(base, worker) {
     if (name === "4K") assert.deepEqual(await measure(2_000_000), { ok: false, reason: "budget", frame: 0 });
     const plan = await measure(4 * 1024 * 1024);
     assert.equal(plan.ok, true, "Unexpected measurement failure: " + plan.reason);
+    const selected = selectDialogueComposition(plan);
+    assert.equal(selected.mode, name.startsWith("dense-") ? "per-frame" : "boundary");
+    // Force the alternate only for comparison in the isolated harness.
+    const raw = selected.mode === "per-frame" ? selected : { mode: "per-frame" };
+    const boundary = selected.mode === "boundary" ? selected : { mode: "boundary", ...dialogueBoundaryTiming(plan) };
+    assert.ok(boundary.expression);
     const start = performance.now();
-    const { hashes, ...result } = await stream(video, plan, worker, signal);
+    const { hashes, ...result } = await stream(video, plan, worker, signal, raw);
     const second = performance.now();
-    const { hashes: sparseHashes, ...sparse } = await stream(video, plan, worker, signal, { sparse: true });
+    const { hashes: sparseHashes, ...sparse } = await stream(video, plan, worker, signal, boundary);
     assert.deepEqual(sparseHashes, hashes);
     assert.ok(sparse.writes <= result.writes);
-    process.stdout.write(JSON.stringify({ name, ...result, elapsedMs: Math.round(second - start), sparse,
+    process.stdout.write(JSON.stringify({ name, selected: selected.mode, ...result, elapsedMs: Math.round(second - start), sparse,
       sparseMs: Math.round(performance.now() - second) }) + "\n");
     if (name === "portrait") {
       const streamPixels = checkEncodedFrames("stream.mp4");
@@ -200,9 +241,9 @@ export async function checkStream(base, worker) {
       assert.ok(checkEncodedFrames("sparse.mp4").equals(reference), "Sparse and two-input decoded luma differ");
     }
     if (name === "4K") {
-      for (const sparse of [false, true]) {
+      for (const strategy of [raw, boundary]) {
         const stop = new globalThis.AbortController();
-        await assert.rejects(stream(video, plan, worker, stop.signal, { sparse, cancel: () => stop.abort() }), { name: "AbortError" });
+        await assert.rejects(stream(video, plan, worker, stop.signal, strategy, () => stop.abort()), { name: "AbortError" });
       }
     }
   }

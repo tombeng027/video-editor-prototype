@@ -742,9 +742,25 @@ Export with Unmute guidance. Offline media used by the render still blocks expor
 
 ### Export settings (implemented)
 
-**Status: implemented with focused local validation; desktop acceptance pending
-after relaunch.** This adds output choices, not a change to
-the project's editing frame rate, canvas, saved clips or preview policy.
+The editor rechecks the confirmed timeline and draft MP4 settings on
+opening and after changes. Lower rates may skip short burned captions.
+Expand **Affected captions** for project timecodes. **Use project rate**
+updates only the form. **Export with warnings** accepts this selection
+once. Other valid deliveries retain the usual start action. A failed
+review offers retry. Standalone SRT export and cue timing are unchanged.
+
+The [reviewed API](../apps/engine/src/exportRoutes.ts) uses POST operations
+under `/project/export/`. A ticket orders dialog opens within the current
+session. Open checks the folder and project ID. Review returns a summary
+and single-use token. Reviewed-start validates the token and settings
+before reservation. Close retires the dialog. A definite `REVIEW_REQUIRED`
+rejection permits rechecking. An uncertain start still requires status
+recovery by attempt ID. Never retry through the compatibility endpoint.
+
+**Status** — Focused local validation and automated desktop acceptance for
+the [frame-rate warning](15-captions-concept.md#live-export-integration-review)
+passed. Owner acceptance remains open. Output choices leave the project's
+editing frame rate, canvas, saved clips and preview policy unchanged.
 
 First-version controls:
 

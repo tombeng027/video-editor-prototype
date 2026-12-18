@@ -47,7 +47,8 @@ async function check(mode) {
   }
 }
 app.whenReady().then(async () => {
-  const modes = process.argv.includes("--stream") ? ["stream"] : ["ok", "cancel", "loss", "stale", "image-loss", "compose"];
+  const selected = ["stream", "conversion"].filter(mode => process.argv.includes("--" + mode));
+  const modes = selected.length ? selected : ["ok", "cancel", "loss", "stale", "image-loss", "compose"];
   for (const mode of modes) await check(mode);
   app.exit(0);
 }).catch(error => {

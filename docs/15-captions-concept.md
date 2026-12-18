@@ -656,14 +656,213 @@ The 4K pipe dropped from 65,126,400 to 4,341,760 bytes. The 30-second hold
 took 1,111 ms per-frame and 1,110 ms boundary-only in one run. Checks
 include frame hashing and use a warm worker. No general speedup is proven.
 
-**Recommendation.** Keep the boundary-only path as a candidate for holds
-and gaps. Use the same placement and raster data for either transport.
+#### Composition selection and frame conversion
+
+**C4.5J internal policy.** Use the same placement and raster data for either transport.
 Timing metadata still grows with irregular changes. The largest fixture
 exceeded the app's 28,000-character argument budget even before adding
-other options. Establish a graph size and parser cost limit before use.
-Prefer the simpler per-frame path when updates are dense or metadata
-exceeds that limit. Decide before starting the job. Never change a running
-delivery silently. Neither path is connected to live export.
+other options. The [engine selector](../apps/engine/src/dialogueComposition.ts)
+uses boundary updates when they save at least 25% of strip writes, require
+at most 2,000 updates including frame zero and generate at most 32 KiB of
+ASCII timing expression. Keep the graph in an attempt-owned file.
+Otherwise use per-frame delivery. Invalid timing stops planning. Decide
+before starting the job and never switch silently during delivery.
+These conservative thresholds separate the measured dense cases from
+holds and gaps. They are internal defaults, not measured speed breakpoints.
+The harness exercises the alternate path for comparison only. Neither
+path is connected to live export.
+
+**C4.6 first checks.** Legacy storage, reopening, backup recovery, Undo/Redo,
+SRT serialization, caption burn-in and layer ordering have focused coverage.
+The [legacy FFmpeg conversion test](../apps/engine/src/captionAss.test.ts)
+compares the same eight frames at 60 and 30 fps. At source rate the cues
+occupy [0,1), [3,4) and [4,6). After conversion the second disappears while
+the first and third survive. Duration alone cannot identify the exact lost
+cues. This is a legacy conversion result, independent of the new selector.
+The internal planner checks selected positive-length burn-ins at lower
+output rates. It rounds both boundaries using convertFrames and accounts
+for the final trim and minimum one-frame output. A collapsed interval
+contributes its track and cue ID to one FRAME_RATE_LOSS warning. Keep
+project timing for composition and preserve all selected SRT intervals.
+The existing warning review allows explicit acceptance. Rebuild the plan
+and clear acceptance whenever the rate or selection changes. The MP4
+dialog offers project rate or continuing at the selected rate.
+
+**Advanced conversion evidence, 2026-12-18.** The isolated
+[conversion check](../apps/desktop/scripts/dialogue/stream.mjs) used the
+advanced measurement and image worker, a synthetic gray background and a
+copy of the final conversion filters. All eight decoded H.264 visibility
+sequences matched the expected frames and warning decisions. Six used
+boundary updates and two used per-frame composition. At 60 to 29.97 fps
+the first one-frame cue disappeared. At 59.94 to 30 fps it survived.
+Padding preserved the only picture of a one-frame 60 to 24 fps video.
+These single-cue checks do not cover the live export runner or dialog.
+Recheck filter parity when the engine's conversion chain changes.
+
+#### Export dialog warning behavior
+
+C4.6 design, 2026-12-18. Keep review inside the existing
+[Export dialog](../apps/client/src/components/ExportDialog.tsx), directly
+above the action for the next export. Show the previous attempt's result
+separately. Never use its settings to describe the next delivery.
+
+| Current review | Feedback and action |
+| --- | --- |
+| Ready, no warnings | Keep Start export or Export again. Information needs no acknowledgment. |
+| Warnings only | Show each consequence once, grouped by output and issue. Replace the start action with **Export with warnings**. Activating it explicitly accepts this review and starts one attempt. |
+| Any error | Explain the affected output and how to correct or deselect it. Disable start for the whole delivery. No override. |
+| Rebuilding or stale | Disable start immediately. Discard superseded results. If review fails, offer a retry and keep settings editable. |
+| Starting, running, cancelling or status unknown | Preserve the existing attempt controls and locks. Checking status never starts another export. |
+
+For example, show “2 captions may disappear at 30 fps” with **Use project
+rate (60 fps)**. This changes only the draft frame rate and refreshes
+review without starting export. Offer expandable track names and cue
+times from the reviewed snapshot. Only mention preserved SRT timing for
+cues actually included in a requested file. Keep SRT overlap warnings
+visible after a video-only fix. Never shift timestamps or switch output
+formats automatically.
+
+Use one polite status announcement when the consequence changes. Keep
+focus on the setting being edited. Associate the action with the visible
+summary and make details and fixes keyboard accessible. Do not autofocus
+the warning action or let a default Enter on another control accept it.
+No checkbox, second modal or persistent dismissal.
+
+**Review lifetime and integration boundary.** Rebuild from the confirmed
+project and current delivery choices whenever either changes. Invalidate
+the prior decision even when the warning count stays the same. Expanding
+details has no effect. Bind acceptance to one explicit start and discard
+it on rejection, completion or close. A retry requires a fresh action.
+Keep the running attempt's settings frozen.
+
+The editor uses [startReviewedExport](../apps/client/src/projectApi.ts)
+for single-lane MP4s. A review token identifies the approved snapshot.
+The attempt ID tracks the job. Direct legacy API callers retain the
+existing start route. Keep advanced export guards in place.
+
+**Isolated freshness guard, 2026-12-18.** The engine's
+[DeliveryReview](../apps/engine/src/deliveryReview.ts) holds one pending
+review per dialog. It keeps a private plan, copies the validated draft
+and returns a detached display plan with a single-use token. Check both
+session generation and confirmed project object identity. Ordinary edits
+replace the project within one generation. This relies on immutable
+project updates. Compare the full draft, including nested track choices.
+Every rebuild replaces the previous review even if preparation fails.
+Consumption checks the shared output rules and retires the token even on
+rejection. A stale token cannot retire a newer review.
+
+**Request ordering, 2026-12-18.** The engine guard owns one active dialog
+ID. Create a fresh [client request coordinator](../apps/client/src/deliveryReviewRequests.ts)
+with that ID on each opening. On each change, refresh immediately. Pending state
+removes the previous start action. Send the assigned revision with the
+draft. The engine rejects older or duplicate revisions before touching
+the pending token, even after a failed rebuild or consumed review. Only
+the latest matching reply can restore the action. Late errors are ignored.
+A mismatched reply to the current request leaves review failed until retry.
+Close the client coordinator on dismissal and send its ID with the close.
+
+**Reopening, 2026-12-18.** The engine owner calls reopen to retire the
+previous token and issue a new ID before accepting revision 1 again.
+Check the ID before acting on a request, reply or close. A late close
+cannot dismiss a new review. A reply routed to the wrong waiting request
+fails that request safely and allows retry. The [simulated transport
+tests](../apps/engine/src/deliveryReview.test.ts) exercise these cases.
+
+The engine issues ordered tickets before opening. A dismissed client
+ignores late tickets. The engine rejects superseded opens and tickets
+from another project generation. Job status remains separate.
+
+**Acceptance checks for integration**
+
+- A safe export takes one start action. A lower rate with no predicted
+  loss adds no warning. An affected export needs one deliberate warning
+  action, including when using the keyboard.
+- Switch burn-in off, change selected rows or restore project rate. Only
+  resolved warnings clear. SRT-only review ignores video conversion.
+- Swap two affected cues with equal warning counts, then deliver an older
+  review late. Only the newest cue details and choices can be submitted.
+- An invalid SRT blocks a combined delivery even with a video warning.
+  Deselect SRT to review the remaining video before starting.
+- Double activation sends one request. An uncertain start permits status
+  recovery only. Export again reflects current choices independently of
+  the last result.
+
+#### Live export integration review
+
+C4.6 assessment, 2026-12-18. **Legacy MP4 integrated locally.**
+Keep the current advanced-project guards. First prove that a reviewed
+legacy video starts exactly once with the settings and captions shown.
+This exercises the real job lifecycle without introducing another renderer
+or changing the unit of publication.
+
+| Boundary | Evidence and risk | Required behavior |
+| --- | --- | --- |
+| Editor entry, high | [Editor](../apps/client/src/components/Editor.tsx) waits for direct edits and disables export during commands. React may still be rendering the previous snapshot. | Retain these checks. Review the confirmed engine project after queued edits settle. Do not start on an invalid or unconfirmed edit. |
+| Dialog lifetime, high | [DeliveryReview](../apps/engine/src/deliveryReview.ts) rotates its ID on reopen. A delayed unconditional open could retire a newer token. | Order opens through one owner. Correlate opening with the current project session and dialog. Ignore obsolete opens before rotating the ID. Clear review on project replacement, close and shutdown alongside existing [reset hooks](../apps/engine/src/app.ts). |
+| Request contract, high | [StartExportRequestSchema](../packages/schema/src/api.ts) strictly accepts optional settings and attempt ID. [ExportDialog](../apps/client/src/components/ExportDialog.tsx) treats unknown start errors as uncertain. | Validate reviewed requests separately. A known expired review must return a definite pre-start rejection and refresh choices. Preserve status reconciliation on timeout or ambiguous response. |
+| Job creation, high | [Exporter.start](../apps/engine/src/exporter.ts) reads the open project and reserves the active job before asynchronous media checks. Ordinary edits can replace the project within one session generation. | Consume the reviewed token and reserve the job in one synchronous step against the same project object and settings. Never await or fetch a newer project between them. Keep the accepted snapshot throughout rendering. |
+| Publication, high | The exporter validates and links one MP4 without overwriting. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx) requests a separate browser download. | Keep these paths independent until naming, collision handling, cancellation, partial failure cleanup and reporting of every output are tested. A requested browser download cannot confirm a file was saved. |
+
+**1. Isolated API contract tests.** Use a test-only
+route harness and a fake runner. Exercise legacy MP4, burn on/off, existing
+rate, resolution and quality choices. No public routes or disk output.
+Keep the private plan in the engine. Return only the summary, grouped
+consequences and details required for review. Keep the dialog ID, revision,
+single-use review token and job attempt ID distinct. Bind start to the
+reviewed choices and explicit action. Never retry through the legacy start
+path after a review failure.
+
+- Delay the first open until the second is ready. Repeat across a project
+  switch. Only the latest dialog can review or start.
+- Confirm an edit before opening, then change a cue between review and
+  start. The first review reflects the confirmed edit. The stale start
+  reserves zero jobs and offers fresh review. Repeat with changed settings.
+- Compare selected cue IDs, output rate and duration against the legacy
+  render plan. Include a caption tail and a lower rate with and without
+  loss. A safe choice needs one action. A warning requires the explicit
+  action. An invalid or unsupported choice never reaches the runner.
+- Duplicate start and busy cases must leave one active job. A lost response
+  is reconciled by attempt ID without resubmitting. A known rejection must
+  leave the form editable. Assert unchanged legacy request handling.
+
+**Contract evidence, 2026-12-18.** The [in-memory Fastify harness](../apps/engine/src/deliveryContract.test.ts)
+passed 11 cases. It injects out-of-order opens with a sequence scoped to
+the project generation. It replaces confirmed project snapshots directly
+and records one synchronous job reservation using the real legacy render
+planner. Four settings cases matched cue IDs, project-frame duration and
+resolved output rate. The tail extended eight frames to twelve only with
+burn-in. Invalid, stale and unacknowledged starts reserved no jobs.
+The existing status route identified the running attempt after discarding
+the start response. Duplicate and busy starts left that attempt intact.
+
+The harness now injects the live endpoints with simulated session and job
+ownership. It checks counts and affected IDs without exposing the full plan.
+
+**2. Live single-lane MP4.** The [dialog](../apps/client/src/components/ExportDialog.tsx)
+uses a summary from the confirmed project. A stale review returns
+REVIEW_REQUIRED before reservation. Transport uncertainty keeps the
+existing status checks. [Engine tests](../apps/engine/src/export.test.ts)
+exercise confirmed edits, duplicate starts and actual encoded output.
+The one-frame cue at frame 2 of a 30 fps project disappeared at 24 fps
+and survived at project rate. The longer cue survived both. Standalone
+SRT remains unchanged.
+
+**Automated desktop acceptance, 2026-12-19.** A temporary Electron profile
+opened a one-second synthetic black video at 30 fps. The dialog listed
+only 00:00:00:02 under Affected captions. Export with warnings produced
+24 frames with visible text on frames 8–11. After reopening, Use project
+rate followed by Start export produced 30 frames with visible text on
+frames 2 and 10–14 (zero-based). Reopening after each export restored
+project rate and disabled burn-in. This checks controls and decoded
+visibility. Owner visual acceptance and standalone SRT checks are separate.
+
+**3. Separate advanced delivery decisions.** [Export eligibility](../apps/client/src/exportStatus.ts),
+dialog mounting, the exporter and [render planning](../packages/timeline-core/src/renderPlan.ts)
+all constrain advanced projects. Enabling a button alone would expose a
+rejected operation. Review worker lifecycle, title ordering, resource
+budgets and the adoption gates below before allowing advanced video.
+Evaluate SRT-only eligibility independently of media availability.
+Combined delivery needs its own publication and recovery design.
 
 #### Adoption gates
 

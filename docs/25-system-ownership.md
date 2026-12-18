@@ -188,10 +188,20 @@ per-delivery choices, video cue eligibility, subtitle file membership and
 output-specific issues. It uses the transcript's chronological order,
 [shared video duration and content checks](../packages/timeline-core/src/renderPlan.ts)
 and [SRT timing and text rules](../packages/timeline-core/src/srt.ts).
+The planner owns grouped frame-rate loss warnings using the resolved
+export rate and shared frame conversion helpers. Keep its predictions
+aligned with the engine's final fps and trim filters through render tests.
 The planned SRT writer consumes those exact entries after issue review.
 Both export paths share block formatting and blank-line validation. Only
 the legacy lane rejects overlapping cues as a format constraint.
-The editor will own temporary selections. Keep project defaults unchanged.
+The editor owns temporary MP4 settings. Keep project defaults unchanged.
+The engine [DeliveryReview](../apps/engine/src/deliveryReview.ts)
+owns the latest review token, snapshot and single-use decision. Reuse
+the planner's warning and error checks. The exporter retains job ownership.
+[DeliveryReviewRequests](../apps/client/src/deliveryReviewRequests.ts)
+assigns revisions and filters replies for one dialog. The engine rejects
+older requests before they can replace a pending review. It issues a new
+dialog ID on reopen and ignores closes for a previous ID.
 [The stack module](../packages/timeline-core/src/subtitleStack.ts) owns
 default geometry, stable placement, overflow and frame transitions.
 [PreviewCaptions](../apps/client/src/components/PreviewCaptions.tsx) measures
@@ -214,7 +224,8 @@ checks image sizes, verifies each reply and applies the composition offset.
 The [two-cue fixture](../apps/desktop/scripts/dialogue/composition.mjs)
 owns the reference graph and decoded frame checks. The optional
 [strip experiment](../apps/desktop/scripts/dialogue/stream.mjs) owns its
-temporary pipe, boundary timestamp expression and process cleanup.
+temporary pipe and process cleanup. The [engine composition selector](../apps/engine/src/dialogueComposition.ts)
+owns timing expression generation, limits and the pre-job choice.
 Both are separate from the live exporter.
 The engine owns delivery cancellation, resource limits,
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
