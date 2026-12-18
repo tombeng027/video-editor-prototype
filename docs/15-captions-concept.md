@@ -315,6 +315,151 @@ excluding overhead, in-flight allocations and GPU memory. Single runs took
 331 and 1,398 ms including forced readback. Avoid eager work on the editing
 thread. These are neither playback benchmarks nor process memory limits.
 
+**Encoded comparison, 2026-12-18.** Disposable 640×360 and 1080×1920
+fixtures used black video, 30 fps, H.264 CRF 18 and 4:2:0. Two lines of
+Filipino occupied frames [0,4), Japanese and Chinese [2,6). B used explicit
+ASS anchors per line. D reused transparent Edge Canvas images. Compare
+decoded pixels above gray 128 against unencoded composites of those same
+images. This tests D's asset reuse, not equivalence to current DOM Preview.
+
+| Portrait line | Reference width (px) | B | B with 12% larger font | D |
+| --- | ---: | ---: | ---: | ---: |
+| Malapit na tayo, | 438 | 391 | 438 | 438 |
+| sandali lang! | 356 | 318 | 356 | 356 |
+| もうすぐ着きます。 | 479 | 295 | 330 | 479 |
+| 我们马上就到了。 | 435 | 330 | 369 | 435 |
+
+The trial scale matched Latin widths but shifted portrait text down five
+pixels. FFmpeg selected Yu Gothic UI and Microsoft JhengHei UI fallbacks.
+No universal scale is justified. D retained measured line bounds at both
+sizes. The first disposable overlay lacked an exclusive end and persisted
+on frame 6. After correction both paths showed the expected cues on all
+seven frames and the surviving cue's bounds held between frames 2 and 5.
+Derive visibility from shared intervals and test the first empty frame.
+These examples do not certify glyph correctness or clipping for other fonts.
+
+**Preview and cost follow-up, 2026-12-18.** Mounted the production-built
+PreviewCaptions component with its CSS and PlayheadClock in isolated Edge.
+At frame 2 of the portrait fixture above, measured the screenshot on black
+at 1:1. Discarded an incorrectly decoded test page and verified UTF-8 DOM
+text before sampling. In table order, actual widths were 438, 356, 477 and
+435 px. D differed by at most 2 px in width but its top ink rows sat 5–6 px
+higher. B differed by up to 182 px. This supports prototyping D for static
+Dialogue only. Check the baseline and shadow before claiming parity.
+
+Repeated the portrait fixture over 90 frames with cues [0,60) and [30,90).
+Elapsed FFmpeg times in ms (order B,D,D,B,B,D) were 407,387,376,385,373,351.
+Both retained the expected boxes at frames 29,30,59,60,89. Times overlap.
+Inputs were already prepared. Two PNG overlays on black do not predict
+throughput for hundreds of cues, cold generation or real footage.
+
+One headless run per size used 30-frame cues. Times below are median/max
+milliseconds for 12 synchronous component updates replacing one wording
+and 100 seeks with text readback and disposable Canvas lookup or draw.
+JavaScript heap samples are decimal MB before, after 300 sequential clock
+seeks and after random-access seeks. They exclude native and GPU memory.
+
+| Cues | Update ms | Seek ms | Sampled JS heap (MB) |
+| --- | --- | --- | --- |
+| 100 | 0.9/1.5 | 0.9/7.0 | 4.07 → 4.49 → 4.53 |
+| 1,000 | 7.3/9.6 | 0.8/7.5 | 5.74 → 8.11 → 8.16 |
+
+The component still measures all cues when rows change. The separate
+fixed-style cache held at most 24 surfaces of 950×150 (13,680,000 raw bytes).
+After clearing it, a simulated failure left no entry and retry reproduced
+the same PNG. Replacing the project with reused IDs and different wording
+showed the new text and a different image. This synchronous harness cannot
+verify stale async jobs, frame pacing, process peaks or file recovery.
+Keep the next trial isolated. Compare per-cue measurements and rendering
+against the same inputs, include full asset generation costs and reject
+late results after project changes. No production renderer selected.
+
+**Isolated end-to-end trial, 2026-12-18.** The 90-frame portrait fixture
+above ran through a temporary production Vite build of PreviewCaptions in
+headless Edge. Read positions at frame 30, measure each explicit line's
+alphabetic baseline using an inline marker, draw white glyphs into
+950×149 transparent Canvas surfaces, then hand PNGs to FFmpeg after the
+browser exits. This tests two known, simultaneously visible cues. It is
+not a general export source. A real worker must consume the confirmed
+delivery plan independently of the playhead, DOM and editor visibility.
+
+With the default overlay format the odd upper anchor at (65,1495) moved
+one pixel up. Using full chroma for overlay before final 4:2:0 encoding
+matched all four vertical ink bands in the actual 1:1 Preview screenshot.
+Three horizontal bounds matched. The Japanese line extended one pixel
+farther at each edge. Both cues kept their positions across sampled frames
+29, 30, 59, 60 and 89. This check excludes shadows, automatic wrapping,
+other resolutions, real footage and arbitrary fonts.
+
+| Trial (ms) | D browser launch through PNG handoff | D encode + probe | D total | B prepared ASS encode + probe |
+| --- | ---: | ---: | ---: | ---: |
+| First isolated profile | 1328 | 559 | 1889 | — |
+| Repeat 1 | 908 | 545 | 1454 | 466 |
+| Repeat 2 | 871 | 527 | 1399 | 438 |
+
+The separate browser process includes startup, test checks, serialization
+and shutdown. Timings exclude the fixture build and B input preparation.
+Do not extrapolate ratios to long videos. Launching a new browser per
+cue is unsuitable. Measure a reusable isolated worker and compare against
+explicit ASS with identical input preparation before selecting a renderer.
+
+A separate 100-edit stress run forced 101 evictions with a 1,200,000-byte
+budget. Peak accounted cache pixels were 1,132,400 bytes, excluding retained
+PNGs, browser, GPU and encoder memory. Rebuilding the first image reproduced
+its PNG. Replacing the project before a queued callback ran invalidated
+its generation and cleared the test cache. This does not prove production
+concurrency or memory safety.
+
+Forced termination after FFmpeg reported frames left an unpublished partial
+file. A missing PNG failed encoding. A conflicting destination rejected
+exclusive copying. The synthetic JSON input and existing MP4 stayed byte
+identical and a retry to a fresh path passed the 90-frame probe. These
+were harness checks, not tests of ProjectStore or the live exporter.
+Require owned temporary file cleanup after process exit, safe retry and
+independent regeneration after worker loss. Keep advanced export disabled.
+
+**Reusable worker comparison, 2026-12-18.** Two isolated Electron runs
+used a hidden sandboxed window, temporary profile and the same 90-frame
+portrait fixture. Both paths ran in an already started Electron host.
+B wrote ASS from known lines and coordinates. D loaded the bundled Preview
+fixture on demand, generated or reused two PNGs and wrote them to disk.
+Totals include FFmpeg composition, encoding and a 90-frame probe. B did
+not measure line layout. No real media, long project or concurrent exports.
+
+| Path | Samples | Preparation ms | Total ms |
+| --- | ---: | ---: | ---: |
+| B explicit ASS | 6 | 0.25–0.45 | 426–459 |
+| D new window | 2 | 149–253 | 677–768 |
+| D reused window and images | 6 | 1.8–2.9 | 512–558 |
+| D reused window, images cleared | 4 | 8.8–14.2 | 524–594 |
+| D replacement window after loss | 2 | 129–133 | 628–659 |
+
+Median warm D was 527 ms vs 445 ms for B. The elapsed difference includes
+full-chroma overlays. Reusing a window matters more here than keeping
+images across exports. Electron process private bytes summed to 78–79 MiB
+before opening, 157 MiB after three idle seconds, 120 MiB about 2.5 seconds
+after closing and 119 MiB six seconds after closing the replacement in run
+two. This includes host and GPU process allocations, excludes FFmpeg and
+does not establish a leak or predict incremental cost in the live app.
+
+Destroying a window with an outstanding request left the caller waiting
+past 1.5 s. In the second run, racing the request against destruction
+signalled cancellation in 3.6 ms. A replacement regenerated identical PNG
+payloads. FFmpeg frame checksums matched across all 90 frames of cold,
+last warm, last flushed and recovered exports in that run. Destruction is
+a controlled loss simulation, not proof of OS crash recovery.
+
+**Design recommendation pending owner approval.** Prefer D for static
+Dialogue fidelity. Create a worker lazily, reuse it within a delivery and
+release it at completion or cancellation. Avoid a permanently warm worker
+and cross-project cache. Keep existing single-lane behavior. Require a
+bounded request lifetime, explicit loss handling, generation checks and
+cleanup of owned partials before retry. Do not fall back silently to B.
+Before changing production, design delivery from the confirmed plan for
+all intervals independent of the playhead. Bound in-flight bytes and
+FFmpeg inputs as cue count grows. Validate real wrapping, font fallback,
+effects, long-project costs and the adoption gates below.
+
 **Adoption gates**
 
 - Compare explicit breaks and coordinates (B) against shared surfaces (D)

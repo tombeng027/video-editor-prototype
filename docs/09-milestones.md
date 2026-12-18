@@ -83,8 +83,19 @@ changing the engine. Preserve advanced export guards through C4.6.
 The [static Dialogue experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
 preserved the portrait fixture's four lines across browser and FFmpeg
 composites. Explicit ASS breaks also restored four lines. No runtime
-adoption. Next compare overlapping and multilingual placement. Project safety,
-failure recovery and desktop responsiveness remain unverified for Option D.
+adoption. Encoded multilingual line widths for D were within 2 px of actual
+portrait Preview with up to 6 px vertical drift. Short FFmpeg timings
+overlapped. Isolated edit, seek and cache checks are recorded in the same
+experiment. A subsequent isolated baseline and full-chroma overlay test
+matched vertical bounds on the portrait sample. Separate browser startup
+and image handoff dominated short-clip cost. Cancellation left an unpublished
+partial. The isolated Electron comparison measured 527 ms median warm D
+vs 445 ms B and about 78 MiB additional idle private memory. Explicit
+worker-loss cancellation unblocked the caller and recovered frame checksums
+matched. Recommend an on-demand worker scoped to one delivery, pending
+owner review. Keep export gated. Next design bounded, playhead-independent
+delivery from confirmed data. Real project recovery, wrapping, desktop
+responsiveness and long-project memory remain unverified.
 
 ## Paused - M3 product polish - 2026-12-17
 
