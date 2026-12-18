@@ -15,6 +15,24 @@ function fixture() {
   return { project, clip, track };
 }
 describe("text clipboard and splitting", () => {
+  it("pastes from locked Text into the selected row and inherits its visibility on conflict", () => {
+    const { project, clip, track } = fixture();
+    track.locked = true;
+    const copied = copyTextClip(project, clip.id)!;
+    const target = { ...newTextTrack(project), visible: false };
+    project.textTracks.push(target);
+    const paste = (newTrack = false) => planPasteText(project, copied, 10, newTrack, undefined, target.id);
+    expect(paste()).toMatchObject({ commands: [{ type: "AddTextClip", trackId: target.id }] });
+    target.clips.push({ ...clip, id: "other" });
+    expect(paste()).toMatchObject({ conflict: true });
+    expect(paste(true)).toMatchObject({ commands: [
+      { type: "AddTextTrack", track: { visible: false } }, { type: "AddTextClip" },
+    ] });
+    target.locked = true;
+    expect(paste()).toMatchObject({ ok: false, message: expect.stringContaining("Unlock") });
+    expect(planPasteText(project, copied, 10, false, undefined, "media")).toMatchObject({ ok: false });
+  });
+
   it("snapshots saved text/style and pastes at an adjacent frame without modifying the original", () => {
     const { project, clip, track } = fixture(), copied = copyTextClip(project, clip.id)!;
     clip.text = "Changed"; clip.style.fontSize = 100;

@@ -4,6 +4,13 @@
 
 This document tracks current prototype issues as well as deferred features. Future features below are not implemented unless explicitly marked.
 
+## Deferred ? configurable trim gestures
+
+Wait for key mapping in Settings before considering optional Shift+drag for
+start trim and Alt+drag for end trim. Keep plain dragging available for moves.
+If revisited, check shortcut conflicts, remapping and Help across zoom levels.
+No modifier trim shortcuts are active.
+
 ## Known limitations backlog
 
 Found during foundation and later slices. Review their acceptance gates before expanding or distributing the prototype.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ANIMATION_CATALOG, animationDurationError, ClipAnimationsSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, ClipZoomsSchema, RegionalAnimationSchema,
   TransformSchema, ZoomEasingSchema, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN, type ClipAnimations, type ClipZoom, type Asset, type Clip, type Project, type Track,
   type AnimationLibrary, type RegionalAnimation, type Transform } from "@ve/schema";
@@ -10,7 +11,15 @@ import { getAnimationLibrary } from "../projectApi.js";
 import { RangeBar, type BarHandle } from "./RangeBar.js";
 export { pickBarHandle } from "./RangeBar.js";
 
+export type PropertyEditHandle = { finish: () => Promise<boolean>; dirty: () => boolean };
+export type PropertyDraftStatus = "editing" | "invalid" | null;
+type DraftGroup = "Speed" | "Volume" | "Appearance" | "Zoom";
+const APPEARANCE_ERROR = "Use position -1000 to 1000%, zoom 1 to 1000%, and opacity 0 to 100%.";
+const parseVolume = (raw: string) => ClipVolumeSchema.safeParse(raw.trim() === "" ? NaN : Number(raw) / 100);
+const parseSpeed = (raw: string) => ClipSpeedSchema.safeParse(raw.trim() === "" ? NaN : Number(raw));
+
 type Props = {
+  onDraftStatus?: (status: PropertyDraftStatus) => void;
   config?: EngineConfig;
   project: Project;
   selectedClipId: string | null;
@@ -34,6 +43,8 @@ type Props = {
   /** Appearance being dragged on the canvas; shown read-only in the sliders until it is saved. */
   liveTransform?: Transform | null;
   cropControls?: CropControls;
+  cropEditor?: React.Ref<PropertyEditHandle>;
+  onCropStatus?: (status: PropertyDraftStatus) => void;
 };
 
 type Settle = "drag" | "step" | "type" | "settle";
@@ -102,6 +113,17 @@ const APPEARANCE = [
 type AppearanceValues = Record<(typeof APPEARANCE)[number]["key"], string>;
 type ZoomValues = { start: string; end: string; startScale: string; endScale: string; easing: string; focusX: string; focusY: string };
 const ZOOM_ERROR = "Keep zoom ranges ordered and non-overlapping, with continuous scales from 25% to 400%.";
+// Only describe the saved interval. Drafts must not hide their own controls mid-edit.
+function zoomContext({ startPercent, endPercent }: ClipZoom) {
+  if (endPercent <= 0) return { label: "Completed", description: "This zoom finished before or at the start of this clip." };
+  if (startPercent >= 100) return { label: "After clip", description: "This zoom starts at or after the end of this clip." };
+  if (startPercent >= 0 && endPercent <= 100) return null;
+  const description = startPercent < 0
+    ? endPercent > 100 ? "This zoom spans the entire clip." : "This zoom is already in progress at the start of this clip."
+    : "This zoom is still in progress at the end of this clip.";
+  return { label: "Partially visible", description };
+}
+
 type SectionState = { open: ReadonlySet<string>; onToggle: (name: string, open: boolean) => void };
 
 /** A collapsible section whose open state survives saves; only a new selection collapses it. */
@@ -115,10 +137,10 @@ function Section({ name, sections, children }: { name: string; sections: Section
   </details>;
 }
 
-function PropertiesForm({ config, clip, track, asset, project, disabledReason, onTransform, onAppearancePreview, onSpeed, onVolume, onAnimations,
+function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, disabledReason, onTransform, onAppearancePreview, onSpeed, onVolume, onAnimations,
   onZoom, onZoomPreview, selectedZoomRangeId, onSelectZoomRange, focusEditRangeId, onFocusEdit,
-  playheadFrame, liveTransform, cropControls, sections }:
-  Omit<Props, "selectedClipId"> & { clip: Clip; track: Track; asset: Asset; sections: SectionState }) {
+  playheadFrame, liveTransform, cropControls, sections, noticeArea }:
+  Omit<Props, "selectedClipId"> & { clip: Clip; track: Track; asset: Asset; sections: SectionState; noticeArea: HTMLDivElement | null }) {
   const [speed, setSpeed, speedRef] = useLatest(String(clip.speed));
   const current = clip.transform ?? { x: 0.5, y: 0.5, scale: 1, opacity: 1 };
   const percent = (value: number) => String(Number((value * 100).toFixed(6)));
@@ -126,6 +148,15 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
     x: percent(current.x), y: percent(current.y), scale: percent(current.scale), opacity: percent(current.opacity),
   }));
   const [error, setError] = useState<string | null>(null);
+  // Each group owns its warning until corrected or the keyed form is replaced.
+  const [drafts, setDrafts] = useState<Partial<Record<DraftGroup, string>>>({});
+  const markDraft = (group: DraftGroup, state: string | undefined) => {
+    setDrafts((previous) => previous[group] === state ? previous : { ...previous, [group]: state });
+  };
+  const warnings = Object.entries(drafts).filter(([, state]) => state && state !== "editing");
+  const status = warnings.length ? "invalid" : Object.values(drafts).includes("editing") ? "editing" : null;
+  useEffect(() => { onDraftStatus?.(status); }, [onDraftStatus, status]);
+  useEffect(() => () => onDraftStatus?.(null), [onDraftStatus]);
   const fps = project.settings.fps.num / project.settings.fps.den;
   const clipFrames = clipDuration(clip);
   const savedPercent = (saved: ClipAnimations["entrance"] | ClipAnimations["exit"]) => !saved ? undefined
@@ -176,10 +207,9 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
 
   const commitVolume = () => {
     if (disabled || !onVolume) return;
-    const raw = volumeRef.current;
-    const parsed = ClipVolumeSchema.safeParse(raw.trim() === "" ? NaN : Number(raw) / 100);
-    if (!parsed.success) { setError("Enter a clip volume from 0% to 100%."); return; }
-    setError(null);
+    const parsed = parseVolume(volumeRef.current);
+    if (!parsed.success) return;
+    markDraft("Volume", undefined);
     if (parsed.data !== (clip.volume ?? 1) && sent.current.volume !== parsed.data) {
       sent.current.volume = parsed.data;
       onVolume(clip.id, parsed.data === 1 ? undefined : parsed.data);
@@ -189,15 +219,15 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
   const changeVolume = (value: string, kind: Settle) => {
     if (disabled) return;
     setVolume(value);
+    markDraft("Volume", parseVolume(value).success ? "editing" : "Enter a clip volume from 0% to 100%.");
     if (kind === "step") volumeStep.schedule();
   };
 
   const commitSpeed = () => {
     if (disabled) return;
-    const raw = speedRef.current;
-    const parsed = ClipSpeedSchema.safeParse(raw.trim() === "" ? NaN : Number(raw));
-    if (!parsed.success) { setError("Enter a clip speed from 0.25x to 4x."); return; }
-    setError(null);
+    const parsed = parseSpeed(speedRef.current);
+    if (!parsed.success) return;
+    markDraft("Speed", undefined);
     if (parsed.data !== clip.speed && sent.current.speed !== parsed.data) {
       sent.current.speed = parsed.data;
       onSpeed(clip.id, parsed.data);
@@ -207,6 +237,7 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
   const changeSpeed = (value: string, kind: Settle) => {
     if (disabled) return;
     setSpeed(value);
+    markDraft("Speed", parseSpeed(value).success ? "editing" : "Enter a clip speed from 0.25x to 4x.");
     if (kind === "step") speedStep.schedule();
   };
 
@@ -220,11 +251,8 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
   const commitAppearance = () => {
     if (disabled || cropControls?.active) return;
     const parsed = parseAppearance(appearanceRef.current);
-    if (!parsed) {
-      setError("Use position -1000 to 1000%, zoom 1 to 1000%, and opacity 0 to 100%.");
-      return;
-    }
-    setError(null);
+    if (!parsed) return;
+    markDraft("Appearance", undefined);
     if (parsed.x !== current.x || parsed.y !== current.y || parsed.scale !== current.scale || parsed.opacity !== current.opacity) {
       onTransform(clip.id, parsed);
     } else {
@@ -238,11 +266,8 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
     const next = { ...appearanceRef.current, [key]: value };
     setAppearance(next);
     const parsed = parseAppearance(next);
-    if (!parsed) {
-      setError("Use position -1000 to 1000%, zoom 1 to 1000%, and opacity 0 to 100%.");
-      return;
-    }
-    setError(null);
+    markDraft("Appearance", parsed ? "editing" : APPEARANCE_ERROR);
+    if (!parsed) return;
     onAppearancePreview?.(clip.id, parsed);
     if (kind === "step") appearanceStep.schedule();
   };
@@ -281,9 +306,16 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
   } : null);
   const parseZoom = (values: ZoomValues) => {
     if (!selectedZoom || Object.values(values).some((value) => value.trim() === "")) return null;
-    const parsed = ClipZoomSchema.safeParse({ ...selectedZoom, startPercent: Number(values.start), endPercent: Number(values.end),
-      startScale: Number(values.startScale) / 100, endScale: Number(values.endScale) / 100, easing: values.easing,
-      focus: { x: Number(values.focusX) / 100, y: Number(values.focusY) / 100 } });
+    // Split ranges can share an exact boundary that the displayed decimal rounds.
+    // Keep untouched values at full precision so real overlaps still fail validation.
+    const timing = (value: string, saved: number) => value === clean(saved) ? saved : Number(value);
+    const ratio = (value: string, saved: number) => value === percent(saved) ? saved : Number(value) / 100;
+    const parsed = ClipZoomSchema.safeParse({ ...selectedZoom,
+      startPercent: timing(values.start, selectedZoom.startPercent),
+      endPercent: timing(values.end, selectedZoom.endPercent),
+      startScale: ratio(values.startScale, selectedZoom.startScale),
+      endScale: ratio(values.endScale, selectedZoom.endScale), easing: values.easing,
+      focus: { x: ratio(values.focusX, selectedZoom.focus.x), y: ratio(values.focusY, selectedZoom.focus.y) } });
     return parsed.success ? parsed.data : null;
   };
   const updateZoomRanges = (range: ClipZoom) => {
@@ -307,9 +339,9 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
   const commitZoom = () => {
     if (disabled || !zoomRef.current) return;
     const parsed = parseZoom(zoomRef.current);
-    if (!parsed) { setError(ZOOM_ERROR); return; }
-    const ranges = updateZoomRanges(parsed);
-    if (!ranges) { setError(ZOOM_ERROR); return; }
+    const ranges = parsed && updateZoomRanges(parsed);
+    if (!ranges) return;
+    markDraft("Zoom", undefined);
     setError(null);
     sendZoom(ranges);
   };
@@ -319,10 +351,10 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
     const next = { ...zoomRef.current, [key]: value };
     setZoom(next);
     const parsed = parseZoom(next);
-    if (!parsed) { setError(ZOOM_ERROR); return; }
-    const ranges = updateZoomRanges(parsed);
-    if (!ranges) { setError(ZOOM_ERROR); return; }
+    const ranges = parsed && updateZoomRanges(parsed);
     setError(null);
+    markDraft("Zoom", ranges ? "editing" : ZOOM_ERROR);
+    if (!ranges) return;
     onZoomPreview?.(clip.id, ranges);
     if (kind === "step") zoomStep.schedule();
     else if (kind === "settle") zoomStep.flush();
@@ -393,6 +425,21 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
     if (next.length) onSelectZoomRange?.(next[Math.min(removedIndex, next.length - 1)]!.id);
   };
 
+  const context = selectedZoom && zoomContext(selectedZoom);
+  const timingControls = selectedZoom && zoom && <>
+    <RangeBar min={0} max={100} disabled={disabled} start={zoomHandle("start")} end={zoomHandle("end")}
+      fills={[[clamp(zoomPoint("start"), 0, 100), clamp(zoomPoint("end"), 0, 100)]]} onSettle={zoomStep.flush} />
+    <p className="muted range-bar-caption"><span>Transition starts</span><span>Transition ends</span></p>
+    <div className="row">
+      <button type="button" onClick={() => setPointAtPlayhead("start")}>Set transition start at playhead</button>
+      <button type="button" onClick={() => setPointAtPlayhead("end")}>Set transition end at playhead</button>
+    </div>
+    {(["start", "end"] as const).map((side) => <SliderField key={side} label={`Transition ${side} time (% of clip)`}
+      value={zoom[side]} min={Math.min(0, Number(clean(selectedZoom.startPercent)))}
+      max={Math.max(100, Number(clean(selectedZoom.endPercent)))} slider={false}
+      onValue={(value, kind) => changeZoom(side, value, kind)} onSettle={zoomStep.flush} />)}
+  </>;
+
   return <>
     <strong>{asset.name}</strong>
     <dl className="clip-info">
@@ -443,6 +490,7 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
             appearanceStep.cancel();
             setAppearance({ x: "50", y: "50", scale: "100", opacity: "100" });
             setError(null);
+            markDraft("Appearance", undefined);
             if (clip.transform) onTransform(clip.id);
             else onAppearancePreview?.(clip.id, null);
           }}>Reset appearance</button>
@@ -609,24 +657,26 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
           {selectedZoom && zoom && <>
             <label>Selected range
               <select aria-label="Zoom range" value={selectedZoom.id} onChange={(event) => onSelectZoomRange?.(event.target.value)}>
-                {zoomRanges.map((range, index) => <option key={range.id} value={range.id}>
-                  Range {index + 1} ({Math.round(range.startPercent)}%–{Math.round(range.endPercent)}%)
-                </option>)}
+                {zoomRanges.map((range, index) => {
+                  const info = zoomContext(range);
+                  const label = info?.label ?? `${Math.round(range.startPercent)}%–${Math.round(range.endPercent)}%`;
+                  return <option key={range.id} value={range.id}>Range {index + 1} ({label})</option>;
+                })}
               </select>
             </label>
             <p className="zoom-range-summary">
-              Range {selectedZoomIndex + 1} · {zoom.start || "—"}%–{zoom.end || "—"}% · {zoom.startScale || "—"}% → {zoom.endScale || "—"}%
+              Range {selectedZoomIndex + 1} · {context?.label ?? `${zoom.start || "—"}%–${zoom.end || "—"}%`} · {zoom.startScale || "—"}% → {zoom.endScale || "—"}%
             </p>
-            <RangeBar min={0} max={100} disabled={disabled} start={zoomHandle("start")} end={zoomHandle("end")}
-              fills={[[clamp(zoomPoint("start"), 0, 100), clamp(zoomPoint("end"), 0, 100)]]} onSettle={zoomStep.flush} />
-            <p className="muted range-bar-caption"><span>Transition starts</span><span>Transition ends</span></p>
-            <div className="row">
-              <button type="button" onClick={() => setPointAtPlayhead("start")}>Set transition start at playhead</button>
-              <button type="button" onClick={() => setPointAtPlayhead("end")}>Set transition end at playhead</button>
-            </div>
-            {(["start", "end"] as const).map((side) => <SliderField key={side} label={`Transition ${side} time (% of clip)`}
-              value={zoom[side]} min={0} max={100} slider={false}
-              onValue={(value, kind) => changeZoom(side, value, kind)} onSettle={zoomStep.flush} />)}
+            {context ? <>
+              <p className="muted">{context.description} This clip keeps its own zoom settings.</p>
+              <details className="zoom-advanced" key={selectedZoom.id}>
+                <summary>Show transition timing</summary>
+                <div className="zoom-advanced-content">
+                  <p className="muted">0% is the clip start and 100% is the end. Values outside this interval preserve the original motion after a split.</p>
+                  {timingControls}
+                </div>
+              </details>
+            </> : timingControls}
             {zoomRanges.findIndex((range) => range.id === selectedZoom.id) === 0
               ? <SliderField label="Start scale (%)" value={zoom.startScale} min={ZOOM_SCALE_MIN * 100} max={ZOOM_SCALE_MAX * 100}
                 onValue={(value, kind) => changeZoom("startScale", value, kind)} onSettle={zoomStep.flush} />
@@ -666,12 +716,17 @@ function PropertiesForm({ config, clip, track, asset, project, disabledReason, o
         </fieldset>
       </Section>
     </form>}
+    {noticeArea && warnings.length > 0 && createPortal(<div className="property-warning" role="alert">
+      <strong>Change not applied</strong>
+      {warnings.map(([group, message]) => <p key={group}>{group}: {message}</p>)}
+    </div>, noticeArea)}
     {error && <p role="alert" className="error">{error}</p>}
     <p className="muted">Between-clip transitions are not available yet.</p>
   </>;
 }
 
 export function ClipProperties(props: Props) {
+  const [noticeArea, setNoticeArea] = useState<HTMLDivElement | null>(null);
   const found = props.selectedClipId ? findClip(props.project, props.selectedClipId) : undefined;
   const asset = found && props.project.assets.find((item) => item.id === found.clip.assetId);
   const [openSections, setOpenSections] = useState<{ clipId: string | null; open: ReadonlySet<string> }>(
@@ -685,13 +740,16 @@ export function ClipProperties(props: Props) {
       return { clipId: props.selectedClipId, open: next };
     }),
   };
-  return <section className="pane clip-properties" aria-label="Clip properties">
+  return <section className="pane clip-properties media-properties" aria-label="Clip properties">
+    <div className="property-fields">
     <h2>Properties</h2>
-    {found && asset ? <PropertiesForm {...props} {...found} asset={asset} sections={sections}
+    {found && asset ? <PropertiesForm {...props} {...found} asset={asset} sections={sections} noticeArea={noticeArea}
       key={JSON.stringify([found.clip, found.track.id, props.selectedZoomRangeId])} /> : <p className="placeholder">Select a timeline clip to edit its properties.</p>}
     {props.cropControls && found && asset && found.track.kind !== "audio" && <Section name="Crop" sections={sections}>
-      <CropProperties project={props.project} selectedClipId={props.selectedClipId}
+      <CropProperties key={found.clip.id} ref={props.cropEditor} onStatus={props.onCropStatus} project={props.project} selectedClipId={props.selectedClipId}
         controls={props.cropControls} disabledReason={props.disabledReason} />
     </Section>}
+    </div>
+    <div className="property-notices" ref={setNoticeArea} />
   </section>;
 }

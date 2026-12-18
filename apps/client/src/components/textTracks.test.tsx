@@ -26,7 +26,7 @@ function pointer(element: Element, type: string, x: number) {
   fireEvent(element, event);
 }
 describe("text editing gestures", () => {
-  it("previews, validates and applies whole-text outline/shadow drafts, with Cancel and locked controls", async () => {
+  it("saves text effects directly, preserves invalid values and respects locks", async () => {
     const { project, track, clip } = fixture(), onDraft = vi.fn(), onApply = vi.fn().mockResolvedValue(true);
     const view = render(<TextProperties project={project} track={track} clip={clip} onDraft={onDraft} onApply={onApply} />);
     fireEvent.click(view.getByLabelText("Enable text outline"));
@@ -50,16 +50,17 @@ describe("text editing gestures", () => {
     const form = view.container.querySelector("form")!;
     expect(form.checkValidity()).toBe(true);
     await act(async () => { fireEvent.submit(form); });
-    expect(onApply).toHaveBeenCalledExactlyOnceWith(track.id, expected);
+    expect(onApply).toHaveBeenLastCalledWith(track.id, expected);
+    const count = onApply.mock.calls.length;
     fireEvent.change(view.getByLabelText("Outline width (px)"), { target: { value: "41" } });
     expect(onDraft).toHaveBeenLastCalledWith(null);
     fireEvent.submit(form);
-    expect(onApply).toHaveBeenCalledOnce();
+    expect(onApply).toHaveBeenCalledTimes(count);
     expect(view.getByRole("alert").textContent).toContain("effect values");
-    fireEvent.click(view.getByRole("button", { name: "Cancel text changes" }));
-    expect(view.getByLabelText("Enable text outline")).toHaveProperty("checked", false);
-    expect(view.getByLabelText("Enable text shadow")).toHaveProperty("checked", false);
-    expect(view.getByLabelText("Enable text background")).toHaveProperty("checked", false);
+    fireEvent.click(view.getByRole("button", { name: "Discard unsaved text changes" }));
+    expect(view.getByLabelText("Enable text outline")).toHaveProperty("checked", true);
+    expect(view.getByLabelText("Enable text shadow")).toHaveProperty("checked", true);
+    expect(view.getByLabelText("Enable text background")).toHaveProperty("checked", true);
     view.rerender(<TextProperties project={project} track={{ ...track, locked: true }} clip={clip} onDraft={onDraft} onApply={onApply} />);
     expect(view.getByLabelText("Enable text outline").matches(":disabled")).toBe(true);
     expect(view.getByLabelText("Enable text shadow").matches(":disabled")).toBe(true);
@@ -200,6 +201,65 @@ describe("text editing gestures", () => {
     expect(onCommit).not.toHaveBeenCalled();
     clock.dispose();
   });
+  it("serializes rapid controls without saving new typing until the editor settles", async () => {
+    const { project, track, clip } = fixture();
+    let confirm!: (ok: boolean) => void;
+    const first = new Promise<boolean>(resolve => { confirm = resolve; });
+    const onApply = vi.fn().mockReturnValueOnce(first).mockResolvedValue(true);
+    const view = render(<TextProperties project={project} track={track} clip={clip} onDraft={vi.fn()} onApply={onApply} />);
+    fireEvent.click(view.getByLabelText("Enable text outline"));
+    fireEvent.click(view.getByLabelText("Enable text background"));
+    expect(onApply).toHaveBeenCalledOnce();
+    await act(async () => { confirm(true); await first; });
+    expect(onApply).toHaveBeenCalledTimes(2);
+    expect(onApply.mock.calls[1]![1].style).toMatchObject({ outline: expect.anything(), background: expect.anything() });
+    const text = view.getByLabelText("Text content");
+    replaceRichText(text, "First");
+    replaceRichText(text, "Final");
+    expect(onApply).toHaveBeenCalledTimes(2);
+    await act(async () => { fireEvent.blur(text); });
+    expect(onApply).toHaveBeenCalledTimes(3);
+    expect(onApply.mock.calls[2]![1].text).toBe("Final");
+  });
+
+  it("groups timing edits and commits a destination-only change without a text change", async () => {
+    const { project, track, clip } = fixture();
+    const destination = newTextTrack(project);
+    project.textTracks.push(destination);
+    const onApply = vi.fn().mockResolvedValue(true);
+    const view = render(<TextProperties project={project} track={track} clip={clip} onDraft={vi.fn()} onApply={onApply} />);
+    const start = view.getByLabelText("Start frame"), duration = view.getByLabelText("Duration frames");
+    fireEvent.change(start, { target: { value: "40" } });
+    fireEvent.blur(start, { relatedTarget: duration });
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.change(duration, { target: { value: "15" } });
+    await act(async () => { fireEvent.blur(duration); });
+    const changed = { ...clip, timelineStart: 40, durationFrames: 15 };
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(track.id, changed);
+    await act(async () => { fireEvent.change(view.getByLabelText("Text track"), { target: { value: destination.id } }); });
+    expect(onApply).toHaveBeenLastCalledWith(destination.id, changed);
+  });
+
+  it("keeps failed number edits for explicit retry and ignores unchanged values", async () => {
+    const { project, track, clip } = fixture();
+    const onApply = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const view = render(<TextProperties project={project} track={track} clip={clip} onDraft={vi.fn()} onApply={onApply} />);
+    const size = view.getByLabelText("Font size");
+    fireEvent.blur(size);
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.change(size, { target: { value: "77" } });
+    expect(onApply).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(size, { key: "Enter" }); });
+    fireEvent.blur(size);
+    expect(onApply).toHaveBeenCalledOnce();
+    expect(size).toHaveProperty("value", "77");
+    await act(async () => { fireEvent.click(view.getByRole("button", { name: "Retry text change" })); });
+    expect(onApply).toHaveBeenCalledTimes(2);
+    expect(view.queryByRole("alert")).toBeNull();
+    fireEvent.blur(size);
+    expect(onApply).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps Properties submittable after the canvas saves fractional position and scale", () => {
     const { project, track, clip } = fixture();
     const moved = { ...clip, transform: { ...clip.transform, x: 0.5497791052205837, y: 0.5495588926684919, scale: 1.0995582104411672 } };

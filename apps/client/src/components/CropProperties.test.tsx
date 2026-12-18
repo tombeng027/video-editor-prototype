@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmptyProject } from "@ve/timeline-core";
 import type { Project } from "@ve/schema";
@@ -17,15 +17,23 @@ const project: Project = {
 const controls = (): CropControls => ({ active: false, mode: "free", onActive: vi.fn(), onMode: vi.fn(), onDraft: vi.fn(), onCommit: vi.fn() });
 afterEach(cleanup);
 describe("crop properties", () => {
-  it("previews numeric changes, applies once, and resets through the same command callback", () => {
+  it("groups numeric edits until leaving Crop and resets the confirmed result", async () => {
     const crop = controls();
-    render(<CropProperties project={project} selectedClipId="c" controls={crop} />);
+    const view = render(<CropProperties project={project} selectedClipId="c" controls={crop} />);
     fireEvent.change(screen.getByLabelText("Crop left (%)"), { target: { value: "20" } });
     expect(crop.onDraft).toHaveBeenLastCalledWith("c", { ...NO_CROP, left: 0.2 });
     expect(crop.onCommit).not.toHaveBeenCalled();
-    fireEvent.submit(screen.getByRole("form", { name: "Clip crop" }));
-    expect(crop.onCommit).toHaveBeenCalledExactlyOnceWith("c", { ...NO_CROP, left: 0.2 });
-    fireEvent.click(screen.getByRole("button", { name: "Reset crop" }));
+    const right = screen.getByLabelText("Crop right (%)");
+    fireEvent.blur(screen.getByLabelText("Crop left (%)"), { relatedTarget: right });
+    fireEvent.change(right, { target: { value: "15" } });
+    expect(crop.onCommit).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.blur(right); });
+    const result = { ...NO_CROP, left: 0.2, right: 0.15 };
+    expect(crop.onCommit).toHaveBeenCalledExactlyOnceWith("c", result);
+    const updated = structuredClone(project);
+    updated.tracks[0]!.clips[0]!.crop = result;
+    view.rerender(<CropProperties project={updated} selectedClipId="c" controls={crop} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Reset crop" })); });
     expect(crop.onCommit).toHaveBeenLastCalledWith("c");
   });
   it("shows invalid input without sending a command, and cancels an unsaved draft", () => {
@@ -60,9 +68,49 @@ describe("crop properties", () => {
     fireEvent.change(screen.getByLabelText("Crop top (%)"), { target: { value: "10" } });
     const draft = vi.mocked(crop.onDraft).mock.calls.at(-1)![1]!;
     expect((1 - draft.left - draft.right) * 1920 / ((1 - draft.top - draft.bottom) * 1080)).toBeCloseTo(360 / 640);
+    fireEvent.keyDown(screen.getByLabelText("Crop top (%)"), { key: "Escape" });
     view.rerender(<CropProperties project={portrait} selectedClipId="c" controls={{ ...crop, draft: { clipId: "c", crop: { ...NO_CROP, left: 0.15 } } }} />);
     expect(screen.getByLabelText("Crop left (%)")).toHaveProperty("value", "15");
     expect(crop.onCommit).not.toHaveBeenCalled();
+  });
+  it("uses the field baseline for locked typing, paste and Escape without rounding linked edges", async () => {
+    const crop = { ...controls(), active: true, mode: "locked" as const };
+    const portrait = { ...project, settings: { ...project.settings, width: 360, height: 640 } };
+    render(<CropProperties project={portrait} selectedClipId="c" controls={crop} />);
+    const left = screen.getByLabelText("Crop left (%)");
+    fireEvent.change(left, { target: { value: "40" } });
+    const pasted = vi.mocked(crop.onDraft).mock.calls.at(-1)![1]!;
+    expect(pasted.left).toBeCloseTo(0.541796875, 9);
+    fireEvent.keyDown(left, { key: "Escape" });
+    expect(left).toHaveProperty("value", "0");
+    fireEvent.change(left, { target: { value: "4" } });
+    fireEvent.change(left, { target: { value: "40" } });
+    expect(left).toHaveProperty("value", "40");
+    expect(crop.onDraft).toHaveBeenLastCalledWith("c", pasted);
+    expect(crop.onCommit).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyDown(left, { key: "Enter" });
+      fireEvent.blur(left);
+    });
+    expect(crop.onCommit).toHaveBeenCalledExactlyOnceWith("c", pasted);
+  });
+  it("keeps rejected edits for retry and never saves incomplete or unchanged fields", async () => {
+    const crop = { ...controls(), onCommit: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true) };
+    render(<CropProperties project={project} selectedClipId="c" controls={crop} />);
+    const left = screen.getByLabelText("Crop left (%)");
+    fireEvent.change(left, { target: { value: "" } });
+    fireEvent.blur(left);
+    expect(left).toHaveProperty("value", "");
+    fireEvent.change(left, { target: { value: "0" } });
+    fireEvent.blur(left);
+    expect(crop.onCommit).not.toHaveBeenCalled();
+    fireEvent.change(left, { target: { value: "22" } });
+    await act(async () => { fireEvent.blur(left); });
+    expect(left).toHaveProperty("value", "22");
+    expect(crop.onCommit).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.click(screen.getByText("Retry crop")); });
+    expect(crop.onCommit).toHaveBeenCalledTimes(2);
+    expect(crop.onCommit).toHaveBeenLastCalledWith("c", { ...NO_CROP, left: 0.22 });
   });
   it.each(["pending", "locked", "offline"])("blocks %s edits", (reason) => {
     const p = structuredClone(project), crop = controls();

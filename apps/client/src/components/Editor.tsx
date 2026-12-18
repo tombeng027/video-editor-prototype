@@ -26,7 +26,7 @@ import { exportDisabledReason, saveLabel, type SaveStatus } from "../exportStatu
 import { TooltipButton } from "./TooltipButton.js";
 import { Splitter } from "./Splitter.js";
 import { StatusArea } from "./StatusArea.js";
-import { ClipProperties } from "./ClipProperties.js";
+import { ClipProperties, type PropertyDraftStatus, type PropertyEditHandle } from "./ClipProperties.js";
 import { HelpDialog } from "./HelpDialog.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { AnimationCreator } from "./AnimationCreator.js";
@@ -37,6 +37,7 @@ import { previewProblem, type PreviewProblem } from "../previewErrors.js";
 import { type CropMode } from "../cropEdit.js";
 import type { ClipCrop } from "@ve/schema";
 import { Modal } from "./Modal.js";
+import type { CaptionDraft, CaptionEdit } from "./CaptionWorkspace.js";
 import { TextProperties } from "./TextProperties.js";
 import { copyTextClip, findTextClip, newTextTrack, planPasteText, planSplitText, type CopiedTextClip } from "../textOps.js";
 
@@ -129,9 +130,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [focusEditRangeId, setFocusEditRangeId] = useState<string | null>(null);
   const [copiedClip, setCopiedClip] = useState<CopiedClip | null>(null);
   const [copiedText, setCopiedText] = useState<CopiedTextClip | null>(null);
+  const captionEditor = useRef<CaptionEdit>(null);
+  const [captionDraft, setCaptionDraft] = useState<CaptionDraft | null>(null);
+  const captionPreview = captionDraft?.problem ? null : captionDraft?.cue;
+  const propertyEditor = useRef<PropertyEditHandle>(null);
+  const [directStatus, setDirectStatus] = useState<PropertyDraftStatus>(null);
   const [textDraft, setTextDraft] = useState<TextClip | null>(null);
   const [canvasTextEditing, setCanvasTextEditing] = useState(false);
-  const [pasteConflict, setPasteConflict] = useState<{ copied: CopiedClip | CopiedTextClip; frame: number } | null>(null);
+  const [pasteConflict, setPasteConflict] = useState<{ copied: CopiedClip | CopiedTextClip; frame: number; targetId: string } | null>(null);
   useEffect(() => {
     setCopiedClip(null);
     setCopiedText(null);
@@ -150,10 +156,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   // Unsaved zoom ranges are visible in Preview; null previews the clip without its ranges.
   const [zoomDraft, setZoomDraft] = useState<{ clipId: string; zoomRanges: ClipZoom[] | null } | null>(null);
   // Only Preview sees the unsaved slider value; the saved project, history and export stay unchanged until commit.
-  const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft && !textDraft ? project : {
+  const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft && !textDraft && !captionPreview ? project : {
     ...project,
+    captionCues: captionPreview ? project.captionCues.map(cue => cue.id === captionPreview.id ? captionPreview : cue) : project.captionCues,
     textTracks: textDraft ? project.textTracks.map((track) => ({ ...track, clips: track.clips.map((clip) => clip.id === textDraft.id ? textDraft : clip) })) : project.textTracks,
-    tracks: project.tracks.map((track) => track.clips.some((clip) => clip.id === appearanceDraft?.clipId || clip.id === zoomDraft?.clipId || clip.id === cropDraft?.clipId) ? {
+    tracks: !appearanceDraft && !zoomDraft && !cropDraft ? project.tracks : project.tracks.map((track) => track.clips.some((clip) => clip.id === appearanceDraft?.clipId || clip.id === zoomDraft?.clipId || clip.id === cropDraft?.clipId) ? {
       ...track, clips: track.clips.map((clip) => {
         let next = clip.id === appearanceDraft?.clipId ? { ...clip, transform: appearanceDraft.transform } : clip;
         if (clip.id === cropDraft?.clipId) next = { ...next, crop: cropDraft.crop };
@@ -165,12 +172,12 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         return next;
       }),
     } : track),
-  }, [appearanceDraft, zoomDraft, cropDraft, textDraft, project]);
+  }, [appearanceDraft, zoomDraft, cropDraft, textDraft, captionPreview, project]);
   const selectedText = findTextClip(project, selectedClipId);
   const regionalClip = regionalPreview ? findClip(project, regionalPreview.clipId) : undefined;
   const regionalAsset = regionalClip && project.assets.find((asset) => asset.id === regionalClip.clip.assetId);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-  const selectClip = useCallback((clipId: string | null) => {
+  const selectSavedClip = useCallback((clipId: string | null) => {
     setSelectedClipId(clipId);
     setSelectedZoomRangeId(null);
     setFocusEditRangeId(null);
@@ -180,6 +187,16 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setSelectedTrackId(track?.id ?? null);
     }
   }, []);
+  const afterDirectEdit = useCallback((proceed: () => void) => {
+    const editor = captionEditor.current?.dirty() ? captionEditor.current : propertyEditor.current;
+    if (!editor?.dirty()) { proceed(); return; }
+    // Timeline pointer capture can prevent blur. Finish before changing selection.
+    void editor.finish().then(ok => {
+      // finish resolves only after confirmation. React may still be rendering the cleared draft.
+      if (ok) proceed();
+    });
+  }, []);
+  const selectClip = useCallback((id: string | null) => afterDirectEdit(() => selectSavedClip(id)), [afterDirectEdit, selectSavedClip]);
   const [editMessage, setEditMessage] = useState<string | null>(null);
   const [editProblem, setEditProblem] = useState<{ context: ErrorContext; detail: string } | null>(null);
   const [commandWarnings, setCommandWarnings] = useState<NonNullable<CommandsResponse["warnings"]>>([]);
@@ -196,11 +213,12 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       });
     }
   }, [config]);
+  const [propertyDraft, setPropertyDraft] = useState<PropertyDraftStatus>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(recoveredFromBackup ? "recovered" : "saved");
   const [backupNeedsSave, setBackupNeedsSave] = useState(recoveredFromBackup);
   const [importSaveStatus, setImportSaveStatus] = useState<"saving" | "unknown" | null>(null);
   const [failedSave, setFailedSave] = useState<{ plan: Plan; action: HistoryAction; project: Project } | null>(null);
-  const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus } | null>(null);
+  const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus; directSave: boolean } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -239,7 +257,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     setCommandPhase("idle");
     if (code === "SAVE_FAILED" || code === "SAVE_CLEANUP_FAILED") {
       setSaveStatus("error");
-      setFailedSave(pending);
+      // The active editor keeps the latest editable draft and owns its retry.
+      setFailedSave(pending?.directSave ? null : pending);
     } else {
       setSaveStatus(pending?.previousStatus ?? "unknown");
     }
@@ -294,7 +313,12 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
   // The engine stays the single source of truth: send the batch, then adopt its project.
   const run = useCallback(
-    async function execute(plan: Plan, action: HistoryAction = "record", retryDuplicateOrder = true): Promise<boolean> {
+    async function execute(plan: Plan, action: HistoryAction = "record", options: { retryDuplicateOrder?: boolean; directSave?: boolean } = {}): Promise<boolean> {
+      const { retryDuplicateOrder = true, directSave = false } = options;
+      if (!directSave && (propertyEditor.current?.dirty() || captionEditor.current?.dirty())) {
+        setEditMessage("Finish or correct the current edit before making another change.");
+        return false;
+      }
       if (!plan.ok) {
         setEditMessage(plan.message);
         return false;
@@ -309,7 +333,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setEditMessage(null);
       setCommandWarnings([]);
       historyAction.current = action;
-      pendingEdit.current = { plan, action, project: projectRef.current, previousStatus: saveStatus };
+      pendingEdit.current = { plan, action, project: projectRef.current, previousStatus: saveStatus, directSave };
       setFailedSave(null);
       const attemptId = crypto.randomUUID();
       commandAttempt.current = attemptId;
@@ -358,7 +382,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             commandAttempt.current = null;
             historyAction.current = null;
             setCommandPhase("idle");
-            return execute({ ...plan, commands }, action, false);
+            return execute({ ...plan, commands }, action, { retryDuplicateOrder: false });
           }
           failCommand(status.data.error.code, diagnosticMessage(status.data.error), "status", status.data.error.diagnosticId);
         } else if (status.data.state === "done") {
@@ -546,6 +570,9 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setAppearanceDraft((draft) => draft?.clipId === clipId ? null : draft);
       setCanvasLive(false);
     }), [run]);
+  const saveNumericCrop = (clipId: string, crop?: ClipCrop) =>
+    run({ ok: true, commands: [{ type: "SetClipCrop", clipId, ...(crop ? { crop } : {}) }] },
+      "record", { directSave: true });
   const cropControls = {
     active: cropActive, mode: cropMode, draft: cropDraft, offline,
     onActive: (active: boolean) => {
@@ -650,28 +677,30 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     }
     clock.pause();
     const frame = clock.frame;
-    const plan = copiedText ? planPasteText(projectRef.current, copiedText, frame) : planPasteClip(projectRef.current, copiedClip, frame);
+    const plan = copiedText ? planPasteText(projectRef.current, copiedText, frame, false, undefined, selectedTrackId)
+      : planPasteClip(projectRef.current, copiedClip, frame, false, undefined, selectedTrackId);
     const copied = copiedText ?? copiedClip;
     if (!plan.ok && "conflict" in plan && copied) {
-      setPasteConflict({ copied, frame });
+      setPasteConflict({ copied, frame, targetId: selectedTrackId ?? copied.trackId });
       return;
     }
     void run(plan);
-  }, [clock, copiedClip, copiedText, importEnabled, run]);
+  }, [clock, copiedClip, copiedText, importEnabled, run, selectedTrackId]);
 
   const pasteOnNewTrack = () => {
     if (!pasteConflict) return;
-    const { copied, frame } = pasteConflict;
+    const { copied, frame, targetId } = pasteConflict;
     setPasteConflict(null);
     if (!importEnabled) { setEditMessage("Resolve the pending operation before pasting a clip."); return; }
-    void run("kind" in copied ? planPasteText(projectRef.current, copied, frame, true) : planPasteClip(projectRef.current, copied, frame, true));
+    void run("kind" in copied ? planPasteText(projectRef.current, copied, frame, true, undefined, targetId)
+      : planPasteClip(projectRef.current, copied, frame, true, undefined, targetId));
   };
   const textCommands = useCallback((commands: Command[]) => {
     const added = commands.find((command) => command.type === "AddTextClip");
     return run({ ok: true, commands, ...(added ? { selectClipId: added.clip.id } : {}) });
   }, [run]);
   const applyText = useCallback((trackId: string, clip: TextClip) =>
-    run({ ok: true, commands: [{ type: "SetTextClip", trackId, clip }] }), [run]);
+    run({ ok: true, commands: [{ type: "SetTextClip", trackId, clip }] }, "record", { directSave: true }), [run]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -697,11 +726,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         redo();
       } else if (action === "split") split();
       else if (action === "delete") remove();
-      else if (action === "deselect") setSelectedClipId(null);
+      else if (action === "deselect") selectClip(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [clock, split, remove, undo, redo, exportOpen, helpOpen, pasteConflict, copyClip, pasteClip, selectedClipId]);
+  }, [clock, split, remove, undo, redo, exportOpen, helpOpen, pasteConflict, copyClip, pasteClip, selectedClipId, selectClip]);
 
   const [sizes, setSizes] = useState<PaneSizes>(() => loadSizes(localStorage));
   const upper = useRef<HTMLDivElement>(null);
@@ -730,20 +759,31 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const { timelineHeight, assistantOpen } = sizes;
   const canUndo = commandHistory.current.canUndo;
   const canRedo = commandHistory.current.canRedo;
-  const exportReason = exportDisabledReason(project, offline);
+  const captionStatus = !captionDraft ? null : captionDraft.problem || captionDraft.failed ? "invalid" : "editing";
+  const activeStatus = captionStatus ?? directStatus;
+  const exportReason = activeStatus === "invalid" ? "Finish or correct the current edit before exporting." : exportDisabledReason(project, offline);
   const commandLocked = commandPhase !== "idle";
+  const projectStatus = importSaveStatus ?? saveStatus;
+  // Keep a valid draft focused until click so blur cannot disable the requested action mid-click.
+  const keepEditFocus = (event: React.MouseEvent) => { if (activeStatus === "editing") event.preventDefault(); };
+  const draftStatus = activeStatus ?? propertyDraft;
+  const draftLabel = draftStatus === "invalid" ? "Change not applied"
+    : captionStatus ? "Editing caption"
+    : !directStatus ? "Editing properties"
+    : selectedText ? "Editing text" : "Editing crop";
 
   return (
     <div className="editor">
       <header className="topbar">
-        <button onClick={onClose} disabled={commandLocked} title={commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>
+        <button onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(onClose)} disabled={commandLocked || activeStatus === "invalid"} title={activeStatus === "invalid" ? "Finish or correct the current edit first" : commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>
         <strong>{project.name}</strong>
-        <span className={saveStatus === "error" ? "error" : "muted"} title={folder} role="status">{saveLabel(importSaveStatus ?? saveStatus)}</span>
+        <span className={projectStatus === "error" || (projectStatus === "saved" && draftStatus === "invalid") ? "error" : "muted"}
+          title={folder} role="status">{projectStatus === "saved" && draftStatus ? draftLabel : saveLabel(projectStatus)}</span>
         <span className="spacer" />
         <button onClick={undo} disabled={!canUndo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}>Undo</button>
         <button onClick={redo} disabled={!canRedo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}>Redo</button>
         <TooltipButton label="Export" description="Export the timeline to MP4. Audio-only timelines use a black picture."
-          onClick={() => setExportOpen(true)} disabled={exportReason !== null || commandLocked}
+          onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(() => setExportOpen(true))} disabled={exportReason !== null || commandLocked}
           disabledReason={commandLocked ? "Resolve the pending edit before exporting" : exportReason ?? ""}>
           Export
         </TooltipButton>
@@ -789,7 +829,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             : "The recovered project has now been autosaved to the main file."}</p>
         </div>
       )}
-      {failedSave && failedSave.project === project && (
+      {failedSave && failedSave.project === project && !directStatus && (
         <div className="recovery-notice">
           <button disabled={commandLocked || !importEnabled || importSaveStatus !== null} onClick={() => void run(failedSave.plan, failedSave.action)}>Retry edit</button>
           <p>Retry submits the same edit once more. It is only available after the engine confirms that the save failed without applying it.</p>
@@ -916,12 +956,12 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             </div>}
             <Preview config={config} project={previewProject} folder={folder} clock={clock} experiments={previewExperiments}
               regionalPreview={regionalPreview} diagnosticsTarget={diagnosticsTarget} proxyStates={proxyStates} offline={offline}
-              textControls={{ selectedClipId, onSelect: selectClip, disabled: commandLocked || !importEnabled || Boolean(textDraft),
+              textControls={{ selectedClipId, onSelect: selectClip, disabled: commandLocked || !importEnabled || Boolean(directStatus),
                 onEditingChange: setCanvasTextEditing,
                 onCommit: (clip) => {
                   const item = findTextClip(projectRef.current, clip.id);
                   if (!item) { setEditMessage("That text clip is no longer available. Select an existing text clip and retry."); return; }
-                  void applyText(item.track.id, clip);
+                  void run({ ok: true, commands: [{ type: "SetTextClip", trackId: item.track.id, clip }] });
                 } }}
               onRefreshStatus={refreshMediaAndProxies} refreshingStatus={refreshingMedia || proxyStatus.refreshing}
               onPreviewJob={(assetId, action) => void previewJob(assetId, action)} previewJobBusy={previewJobBusy || previewJobUnconfirmed || commandLocked}
@@ -931,6 +971,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
                 onFocusPoint: updateZoomFocus,
                 selectedClipId, onSelect: selectClip, onDraft: canvasDraft, onCommit: canvasCommit, onLayer: layerClip,
                 disabledReason: commandLocked ? "Resolve the pending edit before changing the canvas."
+                  : !selectedText && directStatus ? "Finish or cancel the numeric crop before using the canvas."
                   : !importEnabled ? "Canvas editing is disabled while this project is closing." : undefined,
               }} />
           </section>
@@ -939,9 +980,10 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onDrag={(d) => setNumeric("propertiesWidth", dragStart.current.propertiesWidth - d)}
             onNudge={(d) => setNumeric("propertiesWidth", propertiesWidth - d)}
           />
-          {selectedText ? <TextProperties key={JSON.stringify(selectedText)} project={project} track={selectedText.track} clip={selectedText.clip}
-            disabled={commandLocked || !importEnabled || canvasTextEditing} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties config={config} project={project} selectedClipId={selectedClipId}
+          {selectedText ? <TextProperties ref={propertyEditor} onStatus={setDirectStatus} key={selectedText.clip.id} project={project} track={selectedText.track} clip={selectedText.clip}
+            disabled={(commandLocked && !(commandPhase === "pending" && directStatus)) || !importEnabled || canvasTextEditing || Boolean(captionDraft)} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties onDraftStatus={setPropertyDraft} config={config} project={project} selectedClipId={selectedClipId}
             disabledReason={commandLocked ? "Resolve the pending edit before changing clip properties."
+              : captionDraft ? "Finish the caption before changing clip properties."
               : !importEnabled ? "Clip properties are disabled while this project is closing." : undefined}
             onTransform={transformClip} onAppearancePreview={previewAppearance} onSpeed={speedClip} onVolume={volumeClip} onAnimations={animateClip}
             onZoom={zoomClip} onZoomPreview={previewZoom} selectedZoomRangeId={selectedZoomRangeId}
@@ -949,7 +991,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             focusEditRangeId={focusEditRangeId}
             onFocusEdit={(clipId, rangeId) => { setSelectedZoomRangeId(rangeId); setFocusEditRangeId(rangeId); }}
             playheadFrame={() => clock.frame}
-            cropControls={cropControls}
+            cropControls={{ ...cropControls, onCommit: saveNumericCrop }} cropEditor={propertyEditor} onCropStatus={setDirectStatus}
             liveTransform={canvasLive && appearanceDraft?.clipId === selectedClipId ? appearanceDraft.transform : null} />}
           {assistantOpen && (
             <>
@@ -988,7 +1030,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onSelectZoomRange={selectZoomRange}
             onZoom={zoomClip}
             onZoomPreview={previewZoom}
-            onSelectTrack={setSelectedTrackId}
+            onSelectTrack={id => { if (!propertyEditor.current?.dirty()) setSelectedTrackId(id); }}
             zoomDraft={zoomDraft}
             onDropAsset={dropAsset}
             onSplit={split}
@@ -1009,8 +1051,9 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             onReorderVisualTrack={reorderVisualTrack}
             onReorderAudioTrack={reorderAudioTrack}
             onToggleTrackMuted={toggleTrackMuted}
-            mutationsDisabled={commandLocked || !importEnabled}
-            onCaptionCommands={(commands) => run({ ok: true, commands })}
+            mutationsDisabled={commandLocked || !importEnabled || Boolean(directStatus)}
+            captionEditor={captionEditor} onCaptionDraft={setCaptionDraft}
+            onCaptionCommands={(commands, direct = false) => run({ ok: true, commands }, "record", { directSave: direct })}
             onCaptionExpand={() => setSizes((s) => ({ ...s, timelineHeight: Math.max(s.timelineHeight, 440) }))}
           />
         </section>
@@ -1040,11 +1083,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         setCreatorSelection(undefined);
       }} />}
       {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
-        <h2>There is not enough room on the original track</h2>
+        <h2>There is not enough room on the destination track</h2>
         <p>The copied clip would overlap another clip at {formatTimecode(pasteConflict.frame, project.settings.fps)}.</p>
         <p>Paste on a new compatible track at the same position instead? Existing clips will not move or be overwritten.
           A visual or text copy may cover other pictures{"kind" in pasteConflict.copied ? "." : ", and its sound may play alongside existing sound."}</p>
-        <p>The new track keeps the original track's {"kind" in pasteConflict.copied ? "visibility" : "mute"} setting. You can undo the paste and new track together.</p>
+        <p>The new track keeps the destination track's {"kind" in pasteConflict.copied ? "visibility" : "mute"} setting. You can undo the paste and new track together.</p>
         <div className="dialog-actions">
           <button data-modal-initial-focus onClick={() => setPasteConflict(null)}>Cancel</button>
           <button className="primary" disabled={commandLocked || !importEnabled} onClick={pasteOnNewTrack}>Paste on a new track</button>

@@ -4,6 +4,33 @@
 
 Each milestone should leave the app in a working state.
 
+## Current focus - M3 product polish - 2026-12-17
+
+The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)
+after PR #7. Zoom-only trimming and selected-track paste are implemented locally on `fix/short-clip-targets`.
+Focused checks passed. The owner accepted both desktop changes on December 17.
+Phase 1B fixed ZOOM-01, added ZOOM-03 draft feedback and clarified split zoom
+timing (ZOOM-02) on `fix/clip-local-zoom-labels`, based on `fix/property-draft-feedback`.
+Automated UI checks passed. The [rendered comparison](24-product-polish.md#phase-1b--rendered-comparison-at-5516ad9)
+preserved framing across the split but found a scale timing discrepancy and
+occasional early paused frames. ZOOM-04 is fixed locally on
+`fix/export-scale-timing` based on 10bdb7f. Focused FFmpeg checks passed.
+Automated desktop export acceptance passed at 28e1c54. Owner accepted ZOOM-04
+on December 17. Precise paused-frame work remains deferred. UI-02 is implemented
+on `fix/text-properties-focus` based on c3d1fb7. Isolated desktop checks passed.
+Owner acceptance remains open. The [draft review](24-product-polish.md#draft-safety-in-text-and-captions)
+confirmed unapplied edits can disappear in captions and Text Properties.
+CAP-01 implemented on `fix/caption-draft-safety` based on 8dbc71f. Focused
+checks passed. Owner acceptance pending. TEXT-01 now saves directly on
+`feat/direct-text-properties`. Owner feedback on the basic workflow at
+6162a73 was positive. CROP-01 implemented on `feat/direct-crop-properties`
+based on 4f12631. Focused desktop checks passed. Owner accepted the basic
+workflow at 1c8e635. [CAP-02](24-product-polish.md#resume-here) implemented
+on `feat/direct-caption-edits` based on 4919112. Focused checks and isolated
+desktop exports passed. Owner review pending. New captions still require Add.
+Keep earlier feature acceptance and deferred work below. Release work remains
+paused and AI expansion is outside this pass.
+
 ## Engineering checkpoint - 2026-12-15
 
 The [runtime summary](./ARCHITECTURE.md) and session workflow distinguish
@@ -55,7 +82,7 @@ local editing features. External FFmpeg setup is a recorded future option only;
 the existing bundled-tool implementation is unchanged.
 The owner prioritized single-clip timeline copy/paste before the next caption
 slice. Implemented locally: saved-setting snapshots, paste at the playhead on
-the original track, toolbar/keyboard/context-menu actions, and an overlap choice
+the original track (superseded by selected-track paste on December 17), toolbar/keyboard/context-menu actions, and an overlap choice
 of Cancel or a new compatible track. Existing clips never shift or get overwritten;
 paste/new-track creation is one Undo/Redo step. After rebuilding/relaunching the
 production app, the owner reported copy/paste working as expected on 2026-12-01.

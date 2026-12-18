@@ -253,6 +253,8 @@ dedicated unknown-error inbox review remain deferred; no publication occurred.
 
 ### Single-clip copy/paste - 2026-12-01
 
+Historical behavior. The [December 17 polish update](24-product-polish.md) supersedes the original-track destination and inheritance rules.
+
 Implemented locally with an internal clipboard scoped to the open project.
 Copy captures saved clip settings; paste shares the asset, creates a new identity
 at the playhead on the original unlocked track, selects it on confirmed completion,

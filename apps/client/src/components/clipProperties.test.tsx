@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@ve/schema";
-import { createEmptyProject } from "@ve/timeline-core";
+import { applyCommands, createEmptyProject } from "@ve/timeline-core";
+import { splitZooms } from "@ve/schema";
 import { ClipProperties, pickBarHandle } from "./ClipProperties.js";
 import * as api from "../projectApi.js";
 
@@ -27,6 +28,26 @@ const change = (label: string, value: string) => {
 };
 
 describe("Clip properties", () => {
+  it("keeps rejected speed and volume drafts separate and clears them on correction or deselection", () => {
+    const p = { ...props(), onVolume: vi.fn(), onDraftStatus: vi.fn() };
+    const view = render(<ClipProperties {...p} />);
+    const speed = screen.getByRole("spinbutton", { name: "Clip speed (x)" });
+    const volume = screen.getByRole("spinbutton", { name: "Clip volume (%)" });
+    fireEvent.change(speed, { target: { value: "6" } });
+    fireEvent.blur(speed);
+    fireEvent.change(volume, { target: { value: "120" } });
+    fireEvent.blur(volume);
+    expect(screen.getByRole("alert").textContent).toMatch(/Speed.*Volume/);
+    fireEvent.change(speed, { target: { value: "1" } });
+    fireEvent.blur(speed);
+    expect(screen.getByRole("alert").textContent).not.toContain("Speed");
+    expect(p.onDraftStatus).toHaveBeenLastCalledWith("invalid");
+    expect(p.onVolume).not.toHaveBeenCalled();
+    expect(p.onSpeed).not.toHaveBeenCalled();
+    view.rerender(<ClipProperties {...p} selectedClipId={null} />);
+    expect(p.onDraftStatus).toHaveBeenLastCalledWith(null);
+  });
+
   it("applies a saved custom design only on confirmation and keeps a snapshot", async () => {
     const design = { id: "00000000-0000-4000-8000-000000000001", name: "Two", layout: "vertical" as const,
       regions: [{ entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 } },
@@ -308,6 +329,57 @@ describe("Clip properties", () => {
       expect(p.onSpeed).toHaveBeenCalledExactlyOnceWith("c", 2.6);
     } finally { vi.useRealTimers(); }
   });
+  it.each([
+    [-260, -100, "Completed"], [-10, 0, "Completed"], [100, 130, "After clip"],
+    [-10, 30, "Partially visible"], [70, 110, "Partially visible"], [-5, 105, "Partially visible"],
+  ] as const)("explains split zoom timing %i to %i without writing edits", (startPercent, endPercent, label) => {
+    const saved = structuredClone(project), onZoom = vi.fn();
+    saved.tracks[0]!.clips[0]!.zoomRanges = [{ id: "z", version: 1, startPercent, endPercent,
+      startScale: 1, endScale: 2, easing: "linear", focus: { x: 0.5, y: 0.5 } }];
+    const view = render(<ClipProperties {...props()} project={saved} onZoom={onZoom} />);
+    fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
+    expect(screen.getByRole("option", { name: `Range 1 (${label})` })).toBeDefined();
+    expect(view.container.querySelector(".zoom-range-summary")?.textContent).toContain(label);
+    const details = screen.getByText("Show transition timing").closest("details")!;
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByText("Show transition timing"));
+    expect(details.open).toBe(true);
+    expect(screen.getByRole("spinbutton", { name: "Transition start time (% of clip)" })).toHaveProperty("value", String(startPercent));
+    expect(screen.getByRole("spinbutton", { name: "Transition end time (% of clip)" })).toHaveProperty("value", String(endPercent));
+    expect(onZoom).not.toHaveBeenCalled();
+  });
+
+  it.each([45, 15, 50])("preserves adjacent zoom boundaries when editing scale after a split at %i", (frame) => {
+    const saved = structuredClone(project);
+    const clip = saved.tracks[0]!.clips[0]!;
+    const first = { id: "first", version: 1, startPercent: 10, endPercent: 50, startScale: 1,
+      endScale: 1.5, easing: "linear", focus: { x: 1 / 3, y: 0.5 } } as const;
+    const side = frame === 15 ? 1 : 0;
+    clip.sourceIn = side ? frame : 0;
+    clip.sourceOut = side ? 60 : frame;
+    clip.zoomRanges = splitZooms([first, { ...first, id: "second", startPercent: 50, endPercent: 70,
+      startScale: 1.5, endScale: 2 }], 60, frame)[side];
+    const onZoom = vi.fn();
+    render(<ClipProperties {...props()} project={saved} selectedZoomRangeId={clip.zoomRanges[side]!.id} onZoom={onZoom} />);
+    fireEvent.click(screen.getByText("Zoom", { selector: "summary" }));
+    const slider = screen.getByRole("slider", { name: "End scale (%) slider" });
+    fireEvent.change(slider, { target: { value: "175" } });
+    fireEvent.pointerUp(slider);
+    expect(onZoom).toHaveBeenCalledTimes(1);
+    const expected = structuredClone(clip.zoomRanges);
+    expected[side]!.endScale = 1.75;
+    if (!side) expected[1]!.startScale = 1.75;
+    expect(onZoom).toHaveBeenCalledWith("c", expected);
+    const result = applyCommands(saved, [{ type: "SetClipZoomRanges", clipId: "c", zoomRanges: expected }]);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(applyCommands(result.project, result.inverse)).toMatchObject({ ok: true, project: saved });
+    const time = screen.getByRole("spinbutton", { name: side ? "Transition start time (% of clip)" : "Transition end time (% of clip)" });
+    fireEvent.change(time, { target: { value: side ? "20" : "80" } });
+    fireEvent.blur(time);
+    expect(screen.getByRole("alert").textContent).toContain("non-overlapping");
+    expect(onZoom).toHaveBeenCalledTimes(1);
+  });
+
   it("adds ranges, previews edits, saves on release and adjusts points at the playhead", async () => {
     const onZoom = vi.fn(), onZoomPreview = vi.fn();
     let playhead = 80;

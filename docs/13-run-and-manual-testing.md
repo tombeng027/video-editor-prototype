@@ -60,6 +60,12 @@ proof of every native focus path.
 
 ### Editable Text track acceptance
 
+- [ ] In Text Properties, focus the first formatting button. Shift+Tab into
+  Text content and check for a complete blue outline. Tab back out and verify
+  the outline clears without changing formatting or Preview. Lock the track
+  and check the field stays read-only. Unlock and edit on the canvas to
+  confirm the Properties outline does not appear there.
+
 Use an isolated project and a build containing the schema-6 Text backgrounds.
 The schema-6 production app has been relaunched and the production smoke passed.
 An isolated project confirmed that applied background settings survive
@@ -76,8 +82,16 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
 
 - [ ] Add text track, move the playhead and choose + Text. A three-second text
   object appears there; select it and edit multiline text, font, size, color,
-  bold/italic and alignment. Preview valid drafts; verify Apply saves one Undo
-  step and Cancel restores the saved version.
+  bold/italic and alignment. Verify typing and formatting preview together.
+  Leave the editor and its toolbar or press Ctrl+Enter to save one Undo step.
+  Escape cancels unfinished typing. Tabbing through unchanged controls adds
+  no history. Font, alignment, final color and toggles save directly.
+- [ ] Switch clips while typing, then return and check the saved words. Click
+  Export while typing and confirm the exported title includes the final edit.
+  Try 401 for font size. Verify Change not applied, preserved input and blocked
+  export and clip switching. Correct to 78 and leave the field or press Enter.
+  Check Undo/Redo. Edit start and duration together, then change only the
+  destination track. Check that a rejected overlap retains input for correction.
 - [ ] Drag text in Preview, then drag its corner handle horizontally to resize.
   Check normalized position/scale in Properties. Cancel an unfinished drag with
   Escape; verify nothing saves. Check portrait and landscape canvas shapes.
@@ -106,11 +120,11 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
   unchanged editor must not add an edit, including formatted multiline text.
 - [ ] Paste formatted words: bold/italic survive, unsupported fonts/colors/
   underline do not. Check blank paragraphs, trailing newlines and soft breaks.
-  Properties Apply/Cancel, changing font/size/color, clip copy/paste/split,
+  Properties editing, changing font/size/color, clip copy/paste/split,
   save/reopen and a short export must retain the formatted word ranges.
 - [ ] Enable Outline; change color/width. Enable Shadow; change color/opacity/
-  blur and try positive, negative and fractional offsets. Preview changes before
-  Apply; Cancel restores saved effects, Apply saves one Undo step and Undo/Redo
+  blur and try positive, negative and fractional offsets. Preview changes while
+  typing. Enter or leaving the field saves one Undo step and Undo/Redo
   restores exact settings. Disabling removes the effect; re-enabling uses defaults.
   Effects apply to all words without changing existing Bold/Italic ranges.
   Check scaled/transparent text, disabled controls while locked/typing and clean
@@ -121,8 +135,8 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
 - [ ] Enable Background. Change color, opacity and padding; verify the box fits
   each line's content instead of filling the configured Text-box width. Use
   multiline and wrapped text, left/center/right alignment, mixed bold/italic,
-  scale and opacity. Check the box doesn't obscure its text or toolbar. Apply,
-  Cancel, Undo/Redo, copy/paste, split, save/reopen and short export should
+  scale and opacity. Check the box doesn't obscure its text or toolbar.
+  Undo/Redo, copy/paste, split, save/reopen and short export should
   preserve it; compare Preview and export and note font/wrapping differences.
 - [ ] Move/trim text on the shared timeline; move between Text rows. Exact
   frame fields should agree. Overlap rejects without moving any neighbors.
@@ -143,6 +157,20 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
   Never test backward opening
   against the only copy of an important project.
 
+### Narrow media clips (EDIT-01)
+
+Use an isolated project. At 30 fps place adjacent 1, 1, 3, 6, 15 and 30 frame
+clips. Check the default zoom and one step closer. Use a clip with extra source
+material and free space on both sides for trim checks.
+
+- [ ] Select each short clip and drag its body into a gap. Only the intended
+  clip moves. Undo returns it to the same frame. Zoom in if targets are tiny.
+- [ ] Below 26 CSS px, check the zoom hint. Dragging with Shift or Alt must
+  not trim. At maximum zoom verify both small handles and a movable center
+  even for a one-frame clip. Check Undo/Redo and locked clips.
+- [ ] Zoom until both edge handles return. Trim either edge normally. Check a
+  separate audio clip too. Confirm the adjacent clips retain their boundaries.
+
 ### Single-clip copy/paste acceptance
 
 Use an isolated test project after loading a build containing this feature:
@@ -152,15 +180,16 @@ Use an isolated test project after loading a build containing this feature:
   with Ctrl+V. The new selected clip starts exactly at the unchanged playhead,
   shares the media and preserves saved settings; the original stays unchanged.
 - [ ] Copy/paste using the toolbar and timeline right-click menu. Right-click
-  selects the targeted clip without seeking; Paste uses the playhead and original
-  track even when another row is selected. Check Escape and menu arrow navigation.
+  selects the targeted clip without seeking; Paste uses the selected compatible row at the playhead,
+  falling back to the source only without a selection. Check Escape and menu arrow navigation.
 - [ ] Paste into an occupied interval. Cancel (or Escape) leaves all clips/tracks
   unchanged. Try again and choose Paste on a new track: only one compatible track
   and one clip are added, with no shifts/overwrite. Check visual coverage/audio
-  summation and inherited track mute. One Undo removes both; one Redo restores both.
+  summation and inherited destination mute or Text visibility. One Undo removes both; one Redo restores both.
 - [ ] Try audio, still-image and split-video clips. A split-video copy remains
-  silent; copy its separate audio independently if needed. Lock the original
-  track and confirm paste is refused with guidance.
+  silent; copy its separate audio independently if needed. Copy from a locked source
+  to a free compatible row. Lock the destination and check refusal with guidance.
+  Try an incompatible row and verify no fallback or edit. Repeat with Text.
 - [ ] Copy/paste text inside a text field normally. Close/reopen the project and
   confirm the internal clip clipboard is empty. Do not inject failures or kill
   processes to test pending-edit recovery on a real project.
@@ -1227,11 +1256,22 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Captions start collapsed below the timeline with a cue count/density strip.
   Expand captions; room is made in the resizable timeline area. Collapse again;
   saved cues remain visible in Preview.
+- [ ] Change a saved cue's text and end frame. Reselect it from the list and
+  timeline by click and Enter. Verify the playhead seeks to its saved start
+  and both fields survive. Switch to another cue with one click. Undo and
+  Redo must restore the wording and timing together. Repeat by collapsing
+  or leaving Captions. Check that Cancel draft makes no edit.
+- [ ] Tab between start, end and text. Temporarily set start past end. Confirm
+  the draft stays editable, switching and export are blocked and no edit is
+  sent. Correct end, type two lines with Enter, then try Export SRT directly.
+  Verify both lines and the new times. Repeat with a media clip and Export
+  with Burn in captions. Verify the edited wording and exclusive end frame.
 - [ ] At an empty playhead position choose New caption at playhead. Enter Unicode
   and multiline plain text and whole-frame start/end values, then Add caption.
-  Before Add/Apply no project change is saved; Cancel draft discards it.
+  Before Add no project change is saved. Switching cues stays blocked until
+  Add caption or Cancel draft.
 - [ ] Select a cue in the lane/list: playback pauses and seeks to its start while
-  the media selection remains unchanged. Apply wording/timing changes, Undo/Redo,
+  the media selection remains unchanged. Save wording/timing changes, Undo/Redo,
   close and reopen; the saved text/timing and cue count agree.
 - [ ] Try blank text, fractional/empty frames, end before start and overlapping
   cues on this copy: show validation and save nothing. Adjacent cues are allowed.
@@ -1250,7 +1290,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   and exclusive end; text follows without moving with clip transforms/crop.
   Literal markup stays text, not styled HTML. Test captions on media, gaps and
   after media ends; editor playback reaches the last cue.
-- [ ] Apply/cancel text drafts, then Import SRT from a small UTF-8 file with
+- [ ] Finish or cancel text drafts, then Import SRT from a small UTF-8 file with
   multiline text. With existing cues, Cancel replacement: nothing changes.
   Import again and confirm replacement: only captions change. One Undo restores
   the old lane; one Redo restores the import. Reopen to check persistence.
@@ -1284,7 +1324,16 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   when the editor is reloaded; this is distinct from Fit to canvas.
 - [ ] Select a visual clip and toggle Crop beside Preview. Four edge and four corner handles replace resize handles. Drag each type in Free-form mode; Preview and Properties > Crop update live. Release saves one Undo step. Escape or cancellation discards the gesture; a plain click makes no history entry.
 - [ ] Right-click the picture: the Crop section shares the toggle and Free-form/Project aspect locked choices with Properties. In locked mode, drag horizontal, vertical and diagonal handles; the retained picture uses the current project ratio (within source-pixel rounding), including a landscape source on a portrait canvas. Selecting the constraint alone does not crop until the next edit.
-- [ ] Change the four Properties crop percentages. Only Preview changes until Apply crop; Cancel crop draft restores the saved crop. Invalid/empty percentages explain the problem and cannot apply. Reset crop removes crop without changing position, scale, opacity, effects, timing or sound. Check Undo/Redo for Apply and Reset.
+- [ ] In Properties > Crop, set left to 10% and Tab to top for 15%. Switch
+  clips with one click. Return and verify one Undo restores both original
+  edges and Redo restores both edits. Repeat with Enter and leaving Crop.
+  Escape or Cancel crop draft discards the group. Empty or invalid input
+  must block switching and export until corrected or discarded. Reset crop
+  removes saved crop without saving intermediate edits or changing effects.
+- [ ] Use a 640×360 clip in a 360×640 project. Turn on Crop mode and Project
+  aspect locked. From an uncropped clip, type 4 then 0 in left and press
+  Enter. Undo, paste 40 and click Export. Both should result in left 54.1797%
+  and right 14.1797% (rounded). Compare Preview and the exported framing.
 - [ ] Crop a moved/resized clip with zoom and entrance/exit effects at an interior playhead frame. Switch canvas ratio and resize the Preview pane: the outline remains on the displayed cropped picture. Export a short sample and compare removed content, fit, placement and motion. Check save/close/reopen on a test copy.
 - [ ] Locked tracks, pending edits, closing and offline sources cannot crop. An extreme source/project ratio outside inset limits explains why aspect lock is unavailable; Free-form remains available. Do not modify real project files to simulate faults.
 - [ ] In Free-form Crop, drag just the left edge: only that edge moves; the right edge, top/bottom and retained source landmarks stay in place without enlargement/recentering. Repeat on an already cropped clip and in portrait/landscape with zoom. Appearance/Fit and resize handles must be unavailable during Crop, and toggling Crop during a resize must cancel its transform draft. Exit Crop to move/resize again.
@@ -1336,6 +1385,50 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Drag both trim edges, split and move a sped-up/slowed clip. Trim deltas are speed-aware and split halves preserve source continuity and total duration. At very slow speed, an unrepresentable whole-source-frame split explains how to retry nearby instead of silently shifting timing. If a move/extension cannot trim a neighbor's head exactly, that neighbor moves intact.
 - [ ] Entrance/exit animations and between-clip transitions remain labeled planned. The timeline transport's playback speed remains a preview-only control and does not change saved clip speed/export.
 ### Zoom range acceptance
+
+#### Adjacent ranges after splitting (ZOOM-01)
+
+On a disposable 60-frame clip at 30 fps, set adjacent linear zooms from
+10–50% (100–150% scale) and 50–70% (150–200% scale). Split at frame 45.
+On the left clip change only the first end scale to 175%. Expect both adjacent
+scale values to become 175% with no alert. Check saved values after autosave,
+Undo (150%) and Redo (175%). Repeat from the original at frame 50 as a control.
+Moving the first end into the second range must still be rejected.
+
+#### Rejected property drafts (ZOOM-03)
+
+- [ ] Repeat the two split cases above. On the left half set the first end time
+  to 80%, overlapping the second range. Leave the field. Expect Change not
+  applied in the header and a Zoom warning below the scrollable controls.
+  The file should remain unchanged. Restore the prior time, then confirm a
+  valid scale change saves and can be undone and redone.
+- [ ] With a disposable video containing sound, enter speed 6 and volume 120%.
+  Restore speed to its original value. Volume should still show a warning.
+  Correct volume, then check Appearance opacity above 100%. Deselect the clip
+  to discard the rejected draft. Verify the warning clears.
+
+#### Export zoom timing (ZOOM-04)
+
+- [ ] With a rebuilt engine, place a high-contrast centered marker in a
+  60-frame project at 30 fps. Zoom linearly from 1× to 1.5× over frames
+  6–30 and use smoothstep to 2× over frames 30–42. Export at project FPS.
+  A 128 px marker should measure about 128, 192, 224 and 256 px on frames
+  6, 30, 36 and 42 respectively (allow 2 px). Split at 24 and re-export.
+  Check for identical framing around the cut and no jump in scale.
+
+#### Split zoom labels and independence (ZOOM-02)
+
+- [ ] Use the adjacent ranges above. Split at frame 45. On the right, both
+  ranges should say Completed. Open Show transition timing for the first.
+  Verify -260% and -100% without modifying the saved project.
+- [ ] Undo the split, then split at frame 24. The first range crosses the cut
+  and shows Partially visible on both halves. The second says After clip on
+  the left and shows ordinary percentages on the right.
+- [ ] Delete the left half, move the right, copy it to an overlay and edit
+  only the copy's first end scale to 175%. Reopen and confirm the original
+  remains at 150%. Check that the copy retains its own edit.
+
+#### General zoom checks
 
 - [ ] Multi-zoom ranges: add a range at the playhead and verify it uses an available gap without overlapping existing ranges. With Zoom open, the summary, timing and scale controls are visible while Advanced options is collapsed; expand it to reach easing and focus. Confirm the transition start/end handles change the range timing, while later ranges inherit the previous ending scale. Set transition start/end at the playhead, drag both markers and adjust scales; Preview follows drafts and one commit saves one Undo step. Selecting a timeline range opens that range's properties. Invalid/out-of-clip points and overlaps explain the problem without saving.
 - [ ] Add adjacent ranges and verify scale continuity; test Linear, Ease In, Ease Out and Smoothstep. Before the first range, the clip holds that range's start scale with centered focus; between ranges it holds the prior end state; after the last range it holds that range's end state.

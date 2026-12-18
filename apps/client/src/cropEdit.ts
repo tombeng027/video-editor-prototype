@@ -11,7 +11,7 @@ export type CropControls = {
   onActive: (active: boolean) => void;
   onMode: (mode: CropMode) => void;
   onDraft: (clipId: string, crop: ClipCrop | null) => void;
-  onCommit: (clipId: string, crop?: ClipCrop) => void;
+  onCommit: (clipId: string, crop?: ClipCrop) => void | Promise<boolean>;
 };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));

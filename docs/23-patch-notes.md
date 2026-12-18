@@ -6,6 +6,34 @@ distribute the reviewed ZIP. No release version or tag is assigned.
 
 ## Editing workflows
 
+- Existing captions preview valid edits and save text and timing together
+  when you switch cues, collapse or leave Captions. Cancel draft discards
+  the edit. New captions still require Add caption.
+- Crop percentages now save together when you press Enter or leave Crop.
+  Tab between fields to adjust several edges in one Undo step. Typing and
+  pasting the same number give consistent aspect-locked framing.
+- Text Properties now saves edits without an Apply button. Finish typing by
+  leaving the editor and its toolbar or pressing Ctrl+Enter. Individual
+  settings can be undone separately. Invalid changes stay editable.
+- Reselecting a caption keeps your text and timing edits. Save or cancel
+  the draft before switching captions or starting another one.
+- Text Properties now shows a blue outline when you tab into the editable text field.
+- Exported zooms now follow the current project frame. This corrects a
+  one-frame lead in clip and regional scaling observed on FFmpeg 9.0.2.
+  Existing projects can render slightly differently during zooms.
+- Split zoom ranges now show Completed, Partially visible or After clip when
+  timing extends outside the clip. Expand Show transition timing to inspect or
+  edit the percentages. Each clip keeps its own settings.
+- Speed, Volume, Appearance and Zoom now distinguish drafts and rejected
+  values from autosaved changes. Properties identifies which group needs
+  correction while project save and recovery messages retain priority.
+- Fixed a false overlap error when adjusting zoom after a split. Editing
+  scale, focus or easing preserves the exact timing of untouched boundaries.
+- Narrow media clips leave space to drag. Zoom in to expose trim handles,
+  including reduced handles on very short clips at maximum zoom.
+- Paste now uses the selected compatible track, falling back to the original
+  when none is selected. A locked source can be copied to an unlocked row.
+  Overlap-created rows inherit the destination's mute or Text visibility.
 - Added multiple non-overlapping zoom ranges per visual clip, with primary
   timing/scale controls and collapsed advanced easing/focus options, selectable
   timeline markers, clarified transition timing labels and preview/export parity.

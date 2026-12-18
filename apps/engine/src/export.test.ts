@@ -925,6 +925,37 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     expect(ffprobe(quarters, "stream=width,height,nb_read_frames")).toBe("64,64,45");
   }, 30_000);
 
+  it.each([{ num: 30, den: 1 }, { num: 30000, den: 1001 }])(
+    "sizes zoom on the current project frame at $num/$den fps with and without a segment cut", async (rate) => {
+      const width = 128, height = 64, totalFrames = 12;
+      const image = path.join(tmp, "scale-marker.ppm");
+      const pixels = Buffer.alloc(width * height * 3);
+      for (let y = 0; y < height; y++) pixels.fill(255, (y * width + 48) * 3, (y * width + 80) * 3);
+      await writeFile(image, Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`), pixels]));
+      const zoomRanges = [ClipZoomSchema.parse({ id: "scale", version: 1, startPercent: 0, endPercent: 100,
+        startScale: 1, endScale: 3, easing: "linear", focus: { x: 0.5, y: 0.5 } })];
+      const assets = new Map([["marker", { path: image, kind: "image" as const, hasAudio: false }]]);
+      for (const cuts of [[0], [0, 5]]) {
+        const plan: RenderPlan = { width, height, fps: rate, totalFrames, audioClips: [],
+          segments: cuts.map((startFrame, i) => ({
+            kind: "clip", assetId: "marker", startFrame, sourceInFrame: startFrame,
+            durationFrames: (cuts[i + 1] ?? totalFrames) - startFrame,
+            layers: [{ assetId: "marker", clipId: "c", sourceInFrame: startFrame,
+              clipDurationFrames: totalFrames, clipOffsetFrames: startFrame, zoomRanges }],
+          })) };
+        const output = path.join(tmp, `scale-${cuts.length}.mp4`);
+        execFileSync("ffmpeg", buildExportArgs(plan, assets, output), { stdio: "pipe" });
+        const gray = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"]);
+        expect(gray.length).toBe(width * height * totalFrames);
+        for (let frame = 0; frame < totalFrames; frame++) {
+          const start = (frame * height + height / 2) * width;
+          const measured = gray.subarray(start, start + width).filter(value => value > 180).length;
+          const expected = 32 * animatedTransform(undefined, totalFrames, frame, undefined, zoomRanges).scale;
+          expect(Math.abs(measured - expected), `cuts ${cuts}, frame ${frame}`).toBeLessThanOrEqual(2);
+        }
+      }
+    }, 30_000);
+
   it("renders a two-point zoom matching preview math, combined with animations and across segment cuts", () => {
     const source = path.join(tmp, "zoom-red.mp4");
     execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:r=30:d=2",

@@ -3,7 +3,8 @@
 Start with the [runtime architecture](docs/ARCHITECTURE.md) and use the
 [session checklist](docs/20-development-session-checklist.md) at start and
 handoff. Follow the [contribution workflow](CONTRIBUTING.md#contribution-workflow).
-Read only the detailed references relevant to the task.
+On resumption, check the top of [Milestones](docs/09-milestones.md) for the
+active work and approval state. Read only the references relevant to the task.
 
 Inspect -> Plan -> Implement -> Review diff -> Verify -> Handoff.
 For reviews and proposals, stop before implementation unless approved.

@@ -30,10 +30,12 @@ Planned speech transcription would create timed caption cues. Captions would hav
 - Two views inside the panel:
   - **Timeline view:** cues as blocks on one lane; drag to move, drag the edges to retime, split and merge.
   - **Text view:** a chronological list alongside the selected cue's text/timing
-    editor. Selecting a cue pauses and seeks to it. Add/Apply commits the draft;
-    Cancel draft discards it. Times are exact whole project frames, with
-    timecodes in the list. An unsaved form draft must be applied/cancelled before dragging.
-- Preview shows the saved current cue as bottom-centered white multiline text
+    editor. Selecting a cue pauses and seeks to it. Add caption creates a new
+    cue explicitly. Existing cue edits save in one Undo step on switching cues,
+    collapsing or leaving Captions. Cancel draft discards changes. Times are
+    exact whole project frames, with timecodes in the list. Finish editing or
+    cancel before dragging.
+- Preview shows the current cue including valid edits as bottom-centered white multiline text
   with a dark shadow, scaled with the project canvas. Markup is literal text.
   Cues may continue beyond media; editor playback includes their duration.
 - Styling controls for the whole track (font, size, colour, outline, position)

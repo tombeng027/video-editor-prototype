@@ -197,6 +197,13 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .preview-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .preview-view-zoom { display: flex; align-items: center; gap: 6px; margin-right: auto; }
 .clip-properties { display: flex; flex-direction: column; gap: 12px; }
+.clip-properties.media-properties { overflow: hidden; padding: 0; gap: 0; }
+.property-fields { display: flex; flex-direction: column; gap: 12px; overflow: auto; padding: 10px 12px; }
+.property-notices { flex: none; max-height: 35%; overflow: auto; }
+.clip-properties .property-warning {
+  background: var(--pane);
+  border-left: 3px solid var(--bad); padding: 6px 8px; color: var(--text);
+}
 .clip-properties strong { overflow-wrap: anywhere; }
 .clip-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 12px; }
 .clip-info dt { color: var(--muted); }
@@ -321,6 +328,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rich-text-italic { font-style: italic; }
 .text-content-field { display: flex; flex-direction: column; gap: 4px; }
 .text-properties .rich-text-content { box-sizing: border-box; min-height: 6em; max-height: 220px; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: 4px; background: #12151a; line-height: 1.5; }
+.text-properties .rich-text-content[contenteditable="true"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .text-properties .rich-text-content[contenteditable="false"] { opacity: .5; cursor: default; }
 .text-format-toolbar { display: flex; gap: 6px; margin-top: 6px; }
 .text-format-toolbar button { flex: 1; }
@@ -381,4 +389,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .modal code { word-break: break-all; }
 .badge.offline { color: var(--bad); }
 .tl-clip.offline { background: #5a2b2b; border-color: #c55; border-style: dashed; }
+.tl-clip[data-compact] { padding-inline: 0; border-inline-width: 0; border-radius: 0; }
+.tl-clip[data-compact][data-track-locked="false"] { cursor: grab; }
+.tl-clip[data-compact] .tl-trim-handle { width: 30%; min-width: 0; }
+.tl-clip[data-compact].selected { box-shadow: inset 0 0 0 1px white; }
 .audio-preview-error { background: rgba(0,0,0,.8); padding: 4px 8px; font-size: 12px; }

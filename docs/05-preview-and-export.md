@@ -237,7 +237,12 @@ but its timing remains part of project/export duration.
 
 Preview uses literal browser text with saved font, size, color, bold/italic,
 alignment, box width and center/scale/opacity. Properties previews valid drafts
-without changing saved data or export until Apply. Canvas drags save position
+without changing saved data until the interaction finishes. Leaving the rich
+text and formatting controls or pressing Ctrl+Enter saves a typing session.
+Number fields save on Enter or blur, with start and duration grouped for
+related edits. Choices, toggles and finalized colors save directly. Clip
+selection and export wait for a valid text edit to be confirmed. Invalid or
+failed drafts remain local for correction or discard. Canvas drags save position
 or proportional scale on release; text stays clipped to the canvas.
 
 Optional formatted runs override bold/italic per word in Preview and ASS export.
@@ -250,7 +255,7 @@ as subtitle burn-in. The existing per-attempt temporary-file cleanup covers
 text-only, subtitle-only and combined rendering on success/failure/cancel.
 Font fallback and wrapping are native-platform dependent, not pixel-perfect
 between browser and libass. Review a short export in the chosen language/font.
-Whole-text outline and shadow are optional Properties drafts with Apply/Cancel.
+Whole-text outline and shadow are optional settings in Text Properties.
 Outline controls color/thickness; shadow controls color/opacity/blur and signed
 horizontal/vertical offsets. Dimensions are project pixels and follow text scale;
 object opacity affects both effects. Selection chrome stays independently visible.
@@ -273,6 +278,13 @@ transform/crop/effects. Text is plain (no markup interpretation); a cue is activ
 at `start <= frame < end`. Editor playback duration includes caption ends,
 including caption-only projects and cues after media. The shared clock drives
 caption text/playhead updates without rerendering the editor each frame.
+
+While editing an existing cue, Preview uses valid local wording and timing.
+The lane, playback duration and history use saved cues until confirmation.
+Leaving Captions or switching cues saves the fields together. Video export
+and SRT download wait for confirmation. Invalid changes and failed saves
+keep the draft available for correction or cancellation. New cues require
+Add caption.
 
 SRT import validates UTF-8 text (up to 2 MiB) and all cue intervals before one
 atomic replacement, with explicit confirmation for a nonempty lane. Timestamps
@@ -398,9 +410,14 @@ and measured against the viewport rather than clipped by the canvas or pane.
 Oversized menus scroll; Escape, outside click, viewport resize or outside scroll
 dismiss them.
 
-Properties > Crop offers four percentage fields, Apply crop, Reset crop and
-Cancel crop draft. Numeric edits preview without changing saved history/export;
-Apply commits one `SetClipCrop`. Canvas gestures preview the same draft, mirror
+Properties > Crop previews four percentage fields as one edit. Each field
+recalculates from its starting geometry, so intermediate digits do not shift
+the locked crop. Leaving the field shows the adjusted value. Tab between
+edges to keep editing. Enter or leaving Crop confirms one `SetClipCrop`
+for changed geometry. Switching clips and exporting wait for confirmation.
+Escape or Cancel crop draft restores the saved geometry. Correct an invalid
+edge before editing the others. Reset crop removes the crop without first
+saving intermediate values. Canvas gestures preview the same geometry, mirror
 it in Properties, and commit once on release. Click/no-op gestures do not commit.
 Escape, pointer cancellation/lost capture, changing selection or a newly blocked
 edit discard the gesture. Reset removes crop only, preserving appearance/effects.
@@ -718,6 +735,7 @@ Export with Unmute guidance. Offline media used by the render still blocks expor
 
 - **Engine-side FFmpeg** builds the output from the project timeline using original media, not proxies.
 - **Pipeline:** timeline to a render plan (segments per track, in frames converted to exact timestamps), then to an FFmpeg command or filter graph.
+- **Animated sizing:** after project-rate conversion and timestamp reset, clip and regional scale use the rounded segment timestamp in project frames plus the clip offset. This avoids depending on the scale filter's starting counter. Output FPS conversion happens after composition.
 - **Default:** H.264 + AAC MP4 at the project resolution and frame rate, with selectable output presets below.
 - **Job behaviour:** progress reporting from FFmpeg output, cancellation, and a typed failure reason.
 - **Output:** written to the project's `exports/` folder.

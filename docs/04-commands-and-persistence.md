@@ -52,9 +52,9 @@ Rules:
 - Text commands use the same atomic autosave/history and uncertain-response
   receipt recovery as media commands. Split shortens the original and adds an
   independent text copy in one batch. Paste snapshots saved text/typography and
-  transform, creates a fresh ID at the playhead on the original unlocked row,
+  transform, creates a fresh ID at the playhead on the selected unlocked Text row (original if none selected),
   and never ripples. An overlap offers Cancel or a new Text row inheriting the
-  original visibility; track plus paste is one Undo step. `INVALID_TEXT` covers
+  destination visibility; track plus paste is one Undo step. `INVALID_TEXT` covers
   invalid text/style data; `OVERLAP`, `TRACK_LOCKED`, `DUPLICATE_ID`,
   `DUPLICATE_ORDER`, `INVALID_RANGE` and `NOT_FOUND` retain their specific meanings.
 - Caption cue commands are exposed in the manual caption workspace, with saved
