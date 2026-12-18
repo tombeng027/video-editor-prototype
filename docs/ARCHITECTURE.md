@@ -19,10 +19,16 @@ callers, boundaries and proposed maintenance work.
 [ProjectSession](../apps/engine/src/session.ts) owns one open project, serializes
 mutations, applies the reducer and writes before adopting the updated project.
 The client receives confirmed state and inverses. Undo/Redo is session-local.
-The editor and live API use [schema 8](../packages/schema/src/project.ts).
-New disk saves use [schema 9](../packages/schema/src/dialogueStorage.ts).
-ProjectStore accepts v1–8 in memory and converts the single lane on save.
-It refuses v9 features the current editor cannot round-trip.
+The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
+and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
+It projects v9 to v8 only when lossless. Native snapshots preserve rows through
+session edits and recovery. CaptionWorkspace supports selection and wording for native
+rows. Dialogue preview, timing, SRT actions and export remain gated.
+
+The internal [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
+uses one session-bound command for a reviewed change. ProjectSession resolves
+the handle before the stateless reducer, verifies the saved base and adopts
+the new state only after a successful write. Desktop Import stays single-lane.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
@@ -35,6 +41,11 @@ FFmpeg composites originals, mixes linked and dedicated audio, renders visible
 Text and optional captions, then converts output size/rate. The engine probes
 the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
+
+The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
+derives video and subtitle selections from one snapshot. Its internal SRT
+writer produces combined or per-track text in memory. File publication and
+the live media render plan remain separate.
 
 ## Strict rules
 

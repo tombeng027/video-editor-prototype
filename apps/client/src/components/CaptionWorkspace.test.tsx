@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CaptionCue, Command, Project } from "@ve/schema";
+import { toStoredProject, type StoredProject } from "@ve/schema";
+import type { CaptionCue, Command, SingleLaneProject as Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
 import { CaptionWorkspace } from "./CaptionWorkspace.js";
@@ -32,7 +33,7 @@ const srtFile = (text: string) => {
   return file;
 };
 
-function setup(initial = makeProject()) {
+function setup(initial: Project | StoredProject = makeProject(), rejectFirst = false) {
   const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
   clock.configure(initial.settings.fps, 600);
   const sent = vi.fn<(commands: Command[]) => void>();
@@ -42,6 +43,7 @@ function setup(initial = makeProject()) {
     return <CaptionWorkspace project={project} clock={clock} zoom={60} width={1560} labelWidth={160}
       scrollLeft={100} onScroll={onScroll} onExpand={onExpand} onCommands={async (commands) => {
         sent(commands);
+        if (rejectFirst && sent.mock.calls.length === 1) return false;
         const result = applyCommands(project, commands);
         if (!result.ok) throw new Error(result.error.message);
         setProject(result.project);
@@ -53,6 +55,90 @@ function setup(initial = makeProject()) {
   const select = () => fireEvent.click(screen.getByRole("button", { name: "Select caption: First caption" }));
   return { ...view, clock, sent, onExpand, onScroll, expand, select };
 }
+
+describe("Dialogue wording", () => {
+  const fixture = () => {
+    const project = toStoredProject(makeProject([]));
+    project.dialogueTracks = [true, false].map((locked, order) => ({
+      id: "row" + order, name: "Dialogue", order, locked, burn: true, srt: true,
+      cues: [{ id: "cue" + order, text: locked ? "Locked line" : "Editable line",
+        start: 30, end: 30, endOffset: 30 }],
+    }));
+    return project;
+  };
+  const begin = (reject = false) => {
+    const view = setup(fixture(), reject);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("Editable line"));
+    return { ...view, field: screen.getByLabelText("Dialogue text") as HTMLTextAreaElement };
+  };
+  it("distinguishes matching lines, preserves literal punctuation and keeps uncertainty out of edits", async () => {
+    const project = fixture();
+    project.speakers = [{ id: "j", name: "Jo" }, { id: "s", name: "Sam" }];
+    project.dialogueTracks[1]!.cues = project.speakers.map(({ id }, i) => ({
+      id, speakerId: id, text: "Ready?", start: 30, startOffset: -30, end: 30, endOffset: (i + 1) * 30,
+    }));
+    const { sent } = setup(project);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    const jo = screen.getByRole("button", { name: /Jo Speaker unconfirmed.*00:00:00,999.*00:00:01,001.*Ready\?/ });
+    const sam = screen.getByRole("button", { name: /Sam Speaker unconfirmed.*00:00:01,002.*Ready\?/ });
+    expect(screen.getAllByLabelText("Speaker unconfirmed")).toHaveLength(2);
+    fireEvent.click(sam);
+    expect(screen.getAllByText("Sam")).toHaveLength(2);
+    expect(screen.getAllByText("00:00:00,999 → 00:00:01,002")).toHaveLength(2);
+    const field = screen.getByLabelText("Dialogue text") as HTMLTextAreaElement;
+    expect(field.value).toBe("Ready?");
+    fireEvent.change(field, { target: { value: "Are you ready?" } });
+    fireEvent.click(jo);
+    await waitFor(() => expect(field.value).toBe("Ready?"));
+    expect(sent.mock.calls).toEqual([[[{ type: "SetDialogueText", trackId: "row1", cueId: "s", text: "Are you ready?" }]]]);
+  });
+  it("seeks, saves only wording on the requested row and allows reading locked cues", async () => {
+    const { clock, sent, field } = begin();
+    expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
+    expect(screen.getByText(/for 1 ms/)).toBeTruthy();
+    expect(field.readOnly).toBe(false);
+    expect(clock.frame).toBe(30);
+    expect(screen.queryByText("Import SRT")).toBeNull();
+    expect(screen.queryByLabelText("Caption start frame")).toBeNull();
+    fireEvent.change(field, { target: { value: "Revised" } });
+    fireEvent.click(screen.getByText("Locked line"));
+    await waitFor(() => expect(field.readOnly).toBe(true));
+    expect(field.value).toBe("Locked line");
+    expect(sent.mock.calls).toEqual([[[{ type: "SetDialogueText", trackId: "row1", cueId: "cue1", text: "Revised" }]]]);
+  });
+  it("marks both sides of a 100 ms overlap without changing permissions", () => {
+    const project = fixture();
+    for (const row of project.dialogueTracks) {
+      row.cues[0]!.end = 33;
+      delete row.cues[0]!.endOffset;
+    }
+    const { sent } = setup(project);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
+    for (const [label, readOnly] of [["Locked line", true], ["Editable line", false]] as const) {
+      fireEvent.click(screen.getByText(label));
+      expect((screen.getByLabelText("Dialogue text") as HTMLTextAreaElement).readOnly).toBe(readOnly);
+      expect(screen.getByText(/for 100 ms/)).toBeTruthy();
+    }
+    expect(sent).not.toHaveBeenCalled();
+  });
+  it("keeps invalid and failed drafts attached and retries without moving selection", async () => {
+    const { sent, field } = begin(true);
+    fireEvent.change(field, { target: { value: " " } });
+    fireEvent.click(screen.getByText("Locked line"));
+    expect(sent).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: "Try again" } });
+    fireEvent.click(screen.getByText("Locked line"));
+    const retry = await screen.findByText("Retry edit");
+    expect(field.value).toBe("Try again");
+    expect(field.readOnly).toBe(false);
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText("Retry edit")).toBeNull());
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(sent.mock.calls[1]).toEqual(sent.mock.calls[0]);
+  });
+});
 
 describe("caption workspace", () => {
   it("imports valid SRT directly into an empty lane without losing text to a read/draft race", async () => {
@@ -232,7 +318,7 @@ describe("caption workspace", () => {
     expect(screen.getByRole("button", { name: "Split caption" })).toHaveProperty("disabled", true);
     fireEvent.blur(screen.getByLabelText("Caption text"));
     await waitFor(() => expect(screen.getByRole("button", { name: "Select caption: Reworded" })).toBeDefined());
-    expect(sent.mock.calls[0]![0]).toEqual([{ type: "SetCaptionCue", cue: { ...first, text: "Reworded" } }]);
+    expect(sent.mock.calls[0]![0]).toEqual([{ type: "SetDialogueText", trackId: "legacy-dialogue", cueId: first.id, text: "Reworded" }]);
   });
 
   it.each(["list", "block"])("commits a corrected range and multiline text once before switching via %s", async source => {

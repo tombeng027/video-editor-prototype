@@ -50,7 +50,7 @@ describe("caption persistence and compatibility", () => {
     await writeFile(path.join(tmp, PROJECT_FILE), old);
     const opened = await readProject(tmp);
     expect(opened.migratedFromVersion).toBe(2);
-    expect(opened.project.captionCues).toEqual([cue]);
+    expect(opened.project).toMatchObject({ captionCues: [cue] });
     expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe(old);
     opened.project.textTracks = [{ id: "titles", name: "Titles", order: 0, visible: true, locked: false, clips: [{
       id: "text", timelineStart: 0, durationFrames: 60, text: "Editable text", width: 0.8,
@@ -68,13 +68,14 @@ describe("caption persistence and compatibility", () => {
     expect(opened.recoveredFromBackup).toBe(false);
     expect(opened.project).toMatchObject({ schemaVersion: SCHEMA_VERSION, captionCues: [], textTracks: [] });
     expect(await readFile(path.join(tmp, PROJECT_FILE), "utf8")).toBe(old);
+    if (!("captionCues" in opened.project)) throw new Error("Expected legacy captions");
     opened.project.captionCues = [cue];
     await writeProject(tmp, opened.project);
     expect(JSON.parse(await readFile(path.join(tmp, PROJECT_FILE), "utf8"))).toMatchObject({
       schemaVersion: STORAGE_VERSION, dialogueTracks: [{ cues: [cue] }],
     });
     expect(await readFile(path.join(tmp, BACKUP_FILE), "utf8")).toBe(old);
-    expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
+    expect((await readProject(tmp)).project).toMatchObject({ captionCues: [cue] });
   });
   it("recovers a corrupt main from a valid legacy backup without changing either file on open", async () => {
     const old = JSON.stringify(legacy());
@@ -123,7 +124,7 @@ describe("caption persistence and compatibility", () => {
       const added = await app.inject({ method: "POST", url: "/project/commands", headers,
         payload: { commands: [{ type: "AddCaptionCue", cue }] } });
       expect(added.statusCode).toBe(200);
-      expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [cue] });
       const malformed = await app.inject({ method: "POST", url: "/project/commands", headers,
         payload: { commands: [{ type: "SetCaptionCue", cue: { ...cue, text: "" } }] } });
       expect(malformed.statusCode).toBe(400);
@@ -135,24 +136,39 @@ describe("caption persistence and compatibility", () => {
         ] } });
       expect(rejected.statusCode).toBe(422);
       expect(rejected.json()).toMatchObject({ error: { code: "INVALID_CAPTION" }, outcome: "not-applied" });
-      expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [cue] });
+      const wording = { type: "SetDialogueText", trackId: "legacy-dialogue", cueId: cue.id, text: "Edited words" };
+      const send = (commands: unknown[]) => app.inject({ method: "POST", url: "/project/commands", headers, payload: { commands } });
+      expect((await send([{ ...wording, start: 2 }])).statusCode).toBe(400);
+      const stale = await send([wording, { ...wording, trackId: "missing" }]);
+      expect(stale.statusCode).toBe(422);
+      expect(stale.json()).toMatchObject({ error: { code: "NOT_FOUND" }, outcome: "not-applied" });
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [cue] });
+      const changed = await send([wording]);
+      expect(changed.statusCode).toBe(200);
+      expect(changed.json().inverse).toEqual([{ ...wording, text: cue.text }]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [{ ...cue, text: wording.text }] });
+      const restored = await send(changed.json().inverse);
+      expect(restored.statusCode).toBe(200);
+      expect(restored.json().inverse).toEqual([wording]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [cue] });
       const editedCue = { ...cue, start: 10, end: 40, text: "Edited" };
       const edited = await app.inject({ method: "POST", url: "/project/commands", headers,
         payload: { commands: [{ type: "SetCaptionCue", cue: editedCue }] } });
       expect(edited.statusCode).toBe(200);
       await app.inject({ method: "POST", url: "/project/close", headers });
       const reopened = await app.inject({ method: "POST", url: "/project/open", headers, payload: { folder: tmp } });
-      expect(reopened.json().project.captionCues).toEqual([editedCue]);
+      expect(reopened.json().project).toMatchObject({ captionCues: [editedCue] });
       const undone = await app.inject({ method: "POST", url: "/project/commands", headers, payload: { commands: edited.json().inverse } });
       expect(undone.statusCode).toBe(200);
-      expect((await readProject(tmp)).project.captionCues).toEqual([cue]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [cue] });
       const redone = await app.inject({ method: "POST", url: "/project/commands", headers, payload: { commands: undone.json().inverse } });
       expect(redone.statusCode).toBe(200);
-      expect((await readProject(tmp)).project.captionCues).toEqual([editedCue]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [editedCue] });
       const removed = await app.inject({ method: "POST", url: "/project/commands", headers,
         payload: { commands: [{ type: "RemoveCaptionCue", cueId: "cue" }] } });
       expect(removed.statusCode).toBe(200);
-      expect((await readProject(tmp)).project.captionCues).toEqual([]);
+      expect((await readProject(tmp)).project).toMatchObject({ captionCues: [] });
       expect((await readProject(tmp)).project.tracks).toEqual(project.tracks);
     } finally { await app.close(); }
   });

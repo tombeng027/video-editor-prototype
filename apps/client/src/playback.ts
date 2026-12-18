@@ -1,3 +1,4 @@
+import { dialogueRows } from "@ve/schema";
 import type { Asset, Clip, Project, Track } from "@ve/schema";
 import { assetDurationInProjectFrames, clipEnd, framesToSeconds } from "@ve/timeline-core";
 import type { EngineConfig } from "./engine.js";
@@ -32,7 +33,7 @@ export function activeAudioClipsAt(project: Project, frame: number): ActiveClip[
 export function timelineDuration(project: Project): number {
   let end = 0;
   for (const track of project.tracks) for (const clip of track.clips) end = Math.max(end, clipEnd(clip));
-  for (const cue of project.captionCues) end = Math.max(end, cue.end);
+  for (const row of dialogueRows(project)) for (const cue of row.cues) end = Math.max(end, cue.end);
   for (const track of project.textTracks) for (const clip of track.clips) end = Math.max(end, clip.timelineStart + clip.durationFrames);
   return end;
 }

@@ -1,7 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { parseSrt, serializeSrt } from "./srt.js";
+import { StoredProjectSchema, toStoredProject } from "@ve/schema";
+import { createEmptyProject } from "./project.js";
+import { parseDialogueSrt, parseSrt, serializeSrt } from "./srt.js";
 
 const fps = { num: 30000, den: 1001 };
+describe("disposable Dialogue import candidates", () => {
+  const source = "1\r\n00:00:01,001 --> 00:00:01,002\r\nJo: Ready?\r\nYes!\r\n\r\n" +
+    "2\r\n00:00:00,000 --> 00:00:05,010\r\nSam: Yes.";
+  it("keeps source order, precise review times and literal words separate from storage metadata", () => {
+    let id = 0;
+    const parsed = parseDialogueSrt(source, fps, () => String(++id));
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(parsed.sourceTimes.get("1")).toEqual({ startMs: 1001, endMs: 1002 });
+    expect(parsed.sourceTimes.get("2")).toEqual({ startMs: 0, endMs: 5010 });
+    expect(parsed.cues).toEqual([
+      { id: "1", start: 30, end: 30, endOffset: 30000, text: "Jo: Ready?\nYes!" },
+      { id: "2", start: 0, end: 150, text: "Sam: Yes." },
+    ]);
+    const project = toStoredProject(createEmptyProject({ id: "p", name: "Test", width: 640, height: 360, fps }));
+    project.dialogueTracks.push({ id: "row", name: "Dialogue", locked: false, order: 0, burn: true, srt: true, cues: parsed.cues });
+    expect(StoredProjectSchema.parse(JSON.parse(JSON.stringify(project)))).toEqual(project);
+    expect(parseSrt(source, fps, () => String(++id))).toMatchObject({ ok: false, message: expect.stringContaining("overlap") });
+  });
+  it("rejects invalid inputs without returning partial candidates", () => {
+    for (const result of [
+      parseDialogueSrt(source, fps, () => "duplicate"),
+      parseDialogueSrt(source, { num: 0, den: 1 }, () => "id"),
+      parseDialogueSrt(source.replace("Sam: Yes.", "x".repeat(2001)), fps, () => "id"),
+      parseDialogueSrt(source.replace("00:00:05", "999999999999:00:05"), fps, () => "id"),
+    ]) {
+      expect(result).toEqual({ ok: false, message: expect.any(String) });
+    }
+  });
+});
 const parse = (text: string) => {
   let id = 0;
   return parseSrt(text, fps, () => `cue${++id}`);

@@ -1548,3 +1548,26 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 ## Recording a bug
 
 Include: build hash, launch option (A or B), steps, expected and actual result, and the engine log. Engine logs print to the terminal in browser mode; in Electron start it from a terminal to see them.
+
+### Dialogue session check
+
+Open a disposable copy of a v9 project with two overlapping Dialogue rows.
+Include two cues on one row with identical words and start time, different
+assigned speakers and different ends. Check both list and selection show
+the correct name, a separate `?` and both timestamps. An unassigned cue
+should have no badge. Verify literal question marks survive a wording edit.
+Include one 100 ms overlap, one isolated 1 ms overlap and two adjacent lines.
+Only the first pair should show ⇄. Select either short-overlap cue to see
+1 ms. Adjacent lines should report no overlap. Check that selecting a cue
+overlapping a locked row leaves the unlocked cue editable.
+With a cue selected, turn off Show dialogue overlaps under Settings > Timeline.
+Markers and details should disappear immediately. Check selection, speaker
+uncertainty and locks remain. Restart with the same profile, verify the
+preference is still off, then enable it and check both aids return.
+Check the preview warning, absent single-lane controls and disabled Export.
+Expand Dialogue, edit an unlocked line and switch to a locked one. Confirm
+the first wording saves and the locked text is read only. Undo, redo and
+reopen. Try blank text and confirm switching is blocked until corrected or
+cancelled. Rename a media track, undo, redo and reopen. Compare the saved rows, speakers,
+styles and offsets against the untouched copy. Open a normal single-lane
+project and confirm caption controls return and the warning clears.

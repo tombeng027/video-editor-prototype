@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type Project, type Rational } from "@ve/schema";
+import { SCHEMA_VERSION, type SingleLaneProject, type Rational } from "@ve/schema";
 
 export function createEmptyProject(opts: {
   id: string;
@@ -8,7 +8,7 @@ export function createEmptyProject(opts: {
   height: number;
   fpsFromFirstImport?: boolean;
   now?: string;
-}): Project {
+}): SingleLaneProject {
   const now = opts.now ?? new Date().toISOString();
   return {
     schemaVersion: SCHEMA_VERSION,

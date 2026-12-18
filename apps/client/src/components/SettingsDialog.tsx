@@ -2,12 +2,14 @@ import { useState } from "react";
 import { useDeveloperTools } from "../useDeveloperTools.js";
 import { useImportPreference } from "../useImportPreference.js";
 import { useFollowPreference } from "../useFollowPreference.js";
+import { useDialogueOverlapPreference } from "../useDialogueOverlapPreference.js";
 import { Modal } from "./Modal.js";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<"media" | "timeline" | "developer">("media");
   const importPreference = useImportPreference();
   const followPreference = useFollowPreference();
+  const overlaps = useDialogueOverlapPreference();
   const developerTools = useDeveloperTools();
 
   return <Modal label="Settings" dismissible onClose={onClose}>
@@ -61,6 +63,15 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
               <p>{followPreference.error}</p>
               <button onClick={() => followPreference.setEnabled(followPreference.enabled)}>Save selected default again</button>
             </div>}
+            <h3>Editing aids</h3>
+            <button type="button" role="switch" aria-checked={overlaps.enabled} aria-describedby="overlap-help"
+              className="developer-tools-switch" onClick={() => overlaps.setEnabled(!overlaps.enabled)}>
+              <span className="switch-track" aria-hidden="true" />
+              <span>Show dialogue overlaps</span>
+              <strong aria-hidden="true">{overlaps.enabled ? "On" : "Off"}</strong>
+            </button>
+            <p id="overlap-help">Show ⇄ markers and overlap details in Dialogue. Applies immediately to all projects in this profile. These guides never appear in exports.</p>
+            {overlaps.error && <p role="alert" className="error">{overlaps.error}</p>}
           </> : <>
             <h2 id="settings-section-title">Developer</h2>
             <h3>Developer tools</h3>

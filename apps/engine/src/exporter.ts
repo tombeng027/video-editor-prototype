@@ -88,6 +88,8 @@ export class Exporter {
   start(attemptId?: string, requestedSettings?: ExportSettings): Promise<ExportState> {
     const open = this.session.open;
     if (!open) return Promise.reject(new SessionError("NO_PROJECT", "No project is open."));
+    if ("dialogueTracks" in open.project) return Promise.reject(new ExportError("INVALID_EXPORT_SETTINGS",
+      "Export is unavailable for advanced dialogue projects until row rendering is supported."));
     if (this.active) return Promise.reject(new ExportError("EXPORT_BUSY", "An export is already running or settling."));
     const parsed = ExportSettingsSchema.safeParse(requestedSettings === undefined ? {} : requestedSettings);
     if (!parsed.success) return Promise.reject(new ExportError("INVALID_EXPORT_SETTINGS", "Choose supported export frame rate, resolution and quality settings."));

@@ -8,12 +8,13 @@ import type {
   Track,
 } from "@ve/schema";
 import { assetDurationInProjectFrames } from "./time.js";
-import { isTextCommand } from "@ve/schema";
+import { dialogueRows, isTextCommand, StoredProjectSchema } from "@ve/schema";
+import { applyDialogueText } from "./dialogue.js";
 import { applyTextCommand, textTracksError } from "./text.js";
 import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, RegionalAnimationSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
 
-export type CommandResult =
-  | { ok: true; project: Project; inverse: Command[] }
+export type CommandResult<P extends Project = Project> =
+  | { ok: true; project: P; inverse: Command[] }
   | { ok: false; error: CommandError };
 
 const fail = (code: CommandErrorCode, message: string): CommandResult => ({
@@ -56,7 +57,7 @@ export function findClip(
 function allIds(project: Project): Set<string> {
   const ids = new Set<string>();
   project.assets.forEach((a) => ids.add(a.id));
-  project.captionCues.forEach((cue) => ids.add(cue.id));
+  if ("captionCues" in project) project.captionCues.forEach((cue) => ids.add(cue.id));
   project.textTracks.forEach((track) => { ids.add(track.id); track.clips.forEach((clip) => ids.add(clip.id)); });
   project.tracks.forEach((t) => {
     ids.add(t.id);
@@ -113,12 +114,16 @@ export function validateProject(project: Project): CommandError | null {
   const orders = new Set<number>();
   const assets = new Map(project.assets.map((asset) => [asset.id, asset]));
   const clips = new Map(project.tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
-  for (const entity of [...project.assets, ...project.tracks, ...project.tracks.flatMap((track) => track.clips), ...project.captionCues,
+  const legacyCues = "captionCues" in project ? project.captionCues : [];
+  if ("dialogueTracks" in project && !StoredProjectSchema.safeParse(project).success) {
+    return { code: "INVALID_CAPTION", message: "Invalid dialogue project or cue metadata." };
+  }
+  for (const entity of [...project.assets, ...project.tracks, ...project.tracks.flatMap((track) => track.clips), ...legacyCues,
     ...project.textTracks, ...project.textTracks.flatMap((track) => track.clips)]) {
     if (ids.has(entity.id)) return { code: "DUPLICATE_ID", message: `ID ${entity.id} is used more than once.` };
     ids.add(entity.id);
   }
-  const captionError = captionCuesError(project.captionCues);
+  const captionError = captionCuesError(legacyCues);
   if (captionError) return { code: "INVALID_CAPTION", message: captionError };
   const textError = textTracksError(project.textTracks);
   if (textError) return textError;
@@ -159,9 +164,25 @@ function replaceTrack(project: Project, track: Track): Project {
 }
 
 export function applyCommand(project: Project, command: Command): CommandResult {
+  if ("dialogueTracks" in project) {
+    if (command.type === "RemoveTextTrack" && project.textTracks.some(track =>
+      track.id === command.trackId && (track.style !== undefined || track.srt !== undefined))) {
+      return fail("INVALID_TEXT", "Removing this title track would discard its output or styling settings.");
+    }
+  }
   if (isTextCommand(command)) return applyTextCommand(project, command, allIds(project));
   switch (command.type) {
+    case "ApplyDialogueImport":
+      return fail("INVALID_CAPTION", "A reviewed import must run through its owning project session.");
+    case "SetDialogueText": {
+      const result = applyDialogueText(dialogueRows(project), command);
+      if (!result.ok) return result;
+      const next = "dialogueTracks" in project ? { ...project, dialogueTracks: result.rows }
+        : { ...project, captionCues: result.rows[0]!.cues };
+      return { ok: true, project: next, inverse: result.inverse };
+    }
     case "AddCaptionCue": {
+      if (!("captionCues" in project)) return fail("INVALID_CAPTION", "Cannot add a single-lane caption here.");
       if (!CaptionCueSchema.safeParse(command.cue).success) return fail("INVALID_CAPTION", "Caption text or timing is invalid.");
       if (allIds(project).has(command.cue.id)) return fail("DUPLICATE_ID", "That caption cue ID is already in use.");
       const index = command.index ?? project.captionCues.length;
@@ -173,6 +194,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       return { ok: true, project: { ...project, captionCues }, inverse: [{ type: "RemoveCaptionCue", cueId: command.cue.id }] };
     }
     case "SetCaptionCue": {
+      if (!("captionCues" in project)) return fail("INVALID_CAPTION", "Cannot replace a dialogue cue here.");
       const previous = project.captionCues.find((cue) => cue.id === command.cue.id);
       if (!previous) return fail("NOT_FOUND", "Caption cue not found.");
       if (!CaptionCueSchema.safeParse(command.cue).success) return fail("INVALID_CAPTION", "Caption text or timing is invalid.");
@@ -182,6 +204,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       return { ok: true, project: { ...project, captionCues }, inverse: [{ type: "SetCaptionCue", cue: previous }] };
     }
     case "RemoveCaptionCue": {
+      if (!("captionCues" in project)) return fail("INVALID_CAPTION", "Cannot remove a dialogue cue here.");
       const index = project.captionCues.findIndex((cue) => cue.id === command.cueId);
       if (index < 0) return fail("NOT_FOUND", "Caption cue not found.");
       return { ok: true, project: { ...project, captionCues: project.captionCues.filter((cue) => cue.id !== command.cueId) },
@@ -198,7 +221,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
     }
 
     case "SetProjectFps": {
-      if (project.tracks.some((t) => t.clips.length > 0) || project.captionCues.length > 0 || project.textTracks.some((track) => track.clips.length)) {
+      if (project.tracks.some((t) => t.clips.length > 0) || dialogueRows(project).some(row => row.cues.length) || project.textTracks.some((track) => track.clips.length)) {
         return fail("PROJECT_NOT_EMPTY", "The frame rate can only change while the timeline has no media, text clips or caption cues.");
       }
       return {
@@ -830,6 +853,8 @@ export function applyCommand(project: Project, command: Command): CommandResult 
 }
 
 /** Applies commands in order, stopping at the first error. Returns the combined inverse (already reversed for undo). */
+export function applyCommands<P extends Project>(project: P, commands: Command[]):
+  CommandResult<Extract<Project, { schemaVersion: P["schemaVersion"] }>>;
 export function applyCommands(
   project: Project,
   commands: Command[],

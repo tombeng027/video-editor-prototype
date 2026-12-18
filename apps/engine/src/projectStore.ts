@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import {
   parseStoredProject, STORAGE_VERSION, StoredProjectSchema, toEditorProject, toStoredProject, type Project,
@@ -52,9 +53,7 @@ function parseProject(text: string): { project: Project | null; problem: string;
     if ("captionCues" in json) throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Mixed caption formats cannot be opened safely.");
     const stored = StoredProjectSchema.safeParse(json);
     if (!stored.success) return { project: null, problem: stored.error.issues[0]?.message ?? "Invalid project." };
-    const project = toEditorProject(stored.data);
-    if (!project) throw new StoreError("UNSUPPORTED_PROJECT_VERSION",
-      "This project uses dialogue features this editor cannot preserve. Open it with a compatible editor.");
+    const project = toEditorProject(stored.data) ?? stored.data;
     const invalid = validateProject(project);
     return invalid ? { project: null, problem: invalid.message } : { project, problem: "" };
   }
@@ -88,6 +87,15 @@ async function readCandidate(file: string) {
 
 /** Only a validated main file may replace the known-good backup. */
 export async function writeProject(folder: string, project: Project): Promise<void> {
+  return persist(folder, project);
+}
+
+/** Compare the exact pre-edit main before an import or its inverse can cross formats. */
+export function writeDialogueTransaction(folder: string, project: Project, expectedMain: Project) {
+  return persist(folder, project, expectedMain);
+}
+
+async function persist(folder: string, project: Project, expectedMain?: Project): Promise<void> {
   const validated = parseProject(JSON.stringify(project));
   if (!validated.project) throw new StoreError("CORRUPT", `Refusing to save an invalid project: ${validated.problem}`);
   const target = path.join(folder, PROJECT_FILE);
@@ -96,6 +104,13 @@ export async function writeProject(folder: string, project: Project): Promise<vo
   const backupTemp = path.join(folder, `${BACKUP_FILE}.${token}.tmp`);
   try {
     const previous = await readCandidate(target);
+    if (expectedMain && (!previous.project ||
+      !isDeepStrictEqual(toStoredProject(previous.project), toStoredProject(expectedMain)))) {
+      throw new StoreError("SAVE_FAILED", "The saved project changed. Reopen it before importing or changing import history.");
+    }
+    if (!expectedMain && previous.project?.schemaVersion === STORAGE_VERSION && validated.project.schemaVersion !== STORAGE_VERSION) {
+      throw new StoreError("SAVE_FAILED", "A single-lane snapshot cannot replace a project with dialogue rows.");
+    }
     await writeFile(temp, JSON.stringify(toStoredProject(validated.project), null, 2), { encoding: "utf8", flag: "wx" });
     if (previous.project && previous.text !== null) {
       await writeFile(backupTemp, previous.text, { encoding: "utf8", flag: "wx" });

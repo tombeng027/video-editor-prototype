@@ -1,46 +1,29 @@
 import { describe, expect, it } from "vitest";
 import type { Rational } from "@ve/schema";
-import { parseSrt, serializeSrt } from "./srt.js";
+import { parseDialogueSrt, parseSrt, serializeSrt } from "./srt.js";
 
 // Disposable experiment on validated SRT millisecond pairs. No project writes.
 type Interval = readonly [number, number];
 const thirty = { num: 30, den: 1 };
 
+const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23).replace(".", ",");
+const srt = (pairs: readonly Interval[]) => pairs.map(([a, b], i) =>
+  [String(i + 1), stamp(a) + " --> " + stamp(b), "Line", ""].join("\r\n")).join("\r\n");
+
 function projectTimes(source: readonly Interval[], fps: Rational = thirty) {
-  const frameMs = 1000n * BigInt(fps.den);
-  const rate = BigInt(fps.num);
-  const groups = new Map<bigint, { starts: boolean; ends: boolean; min: number; max: number }>();
-  function boundary(ms: number, start: boolean) {
-    const frame = (BigInt(ms) * rate + frameMs / 2n) / frameMs;
-    const rounded = Number((frame * frameMs + rate / 2n) / rate);
-    const group = groups.get(frame) ?? { starts: false, ends: false, min: ms, max: ms };
-    group.starts ||= start;
-    group.ends ||= !start;
-    group.min = Math.min(group.min, ms);
-    group.max = Math.max(group.max, ms);
-    groups.set(frame, group);
-    return { ms, frame, rounded, group };
-  }
-  const pairs = source.map(([start, end]) => {
-    if (start >= end) throw new Error("Invalid interval");
-    return [boundary(start, true), boundary(end, false)] as const;
-  });
-  function preserve({ group, rounded }: ReturnType<typeof boundary>) {
-    // Restore the entire group together so equal boundaries stay equal.
-    const collision = group.starts && group.ends && group.min !== group.max;
-    const outsideTolerance = Math.max(rounded - group.min, group.max - rounded) > 100;
-    return collision || outsideTolerance;
-  }
-  function editable(edge: ReturnType<typeof boundary>): Edge {
-    const offset = BigInt(edge.ms) * rate - edge.frame * frameMs;
-    return preserve(edge) && offset !== 0n ? { frame: edge.frame, offset } : { frame: edge.frame };
-  }
-  const rows = pairs.map(([a, b], id) => ({ id, start: editable(a), end: editable(b) }));
+  let next = 0;
+  const parsed = parseDialogueSrt(srt(source), fps, () => String(++next));
+  if (!parsed.ok) throw new Error(parsed.message);
+  const edge = (frame: number, offset?: number): Edge =>
+    offset === undefined ? { frame: BigInt(frame) } : { frame: BigInt(frame), offset: BigInt(offset) };
+  const rows = parsed.cues.map((cue, id) => ({
+    id, start: edge(cue.start, cue.startOffset), end: edge(cue.end, cue.endOffset),
+  }));
   return {
     editable: rows,
     output: times(rows, fps),
-    frames: pairs.map(([a, b]) => [Number(a.frame), Number(b.frame)]),
-    collapsed: pairs.filter(([a, b]) => a.frame === b.frame).length,
+    frames: parsed.cues.map(cue => [cue.start, cue.end]),
+    collapsed: parsed.cues.filter(cue => cue.start === cue.end).length,
     exceptions: rows.reduce((count, row) =>
       count + Number(row.start.offset !== undefined) + Number(row.end.offset !== undefined), 0),
   };
@@ -135,12 +118,9 @@ describe("disposable timing edits", () => {
   });
 });
 
-describe("SRT timing exception prototype", () => {
+describe("Dialogue SRT timing projection", () => {
   it("matches live conversion on 1,000 ordinary adjacent cues with no extra endpoints", () => {
     const source = Array.from({ length: 1000 }, (_, i): Interval => [1001 + i * 701, 1702 + i * 701]);
-    const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23).replace(".", ",");
-    const srt = (pairs: readonly Interval[]) => pairs.map(([a, b], i) =>
-      [String(i + 1), stamp(a) + " --> " + stamp(b), "Line", ""].join("\r\n")).join("\r\n");
     for (const fps of [thirty, { num: 24000, den: 1001 }]) {
       const result = projectTimes(source, fps);
       let id = 0;
@@ -155,7 +135,7 @@ describe("SRT timing exception prototype", () => {
   it("retains a collapsed cue for SRT without assigning it a fake video frame", () => {
     const result = projectTimes([[1001, 1002]]);
     expect(result).toMatchObject({ output: [[1001, 1002]], frames: [[30, 30]], collapsed: 1, exceptions: 2 });
-    expect(() => projectTimes([[1001, 1001]])).toThrow("Invalid interval");
+    expect(() => projectTimes([[1001, 1001]])).toThrow("must end after it starts");
   });
 
   it("recovers a brief overlap and gap with only the changed endpoints", () => {

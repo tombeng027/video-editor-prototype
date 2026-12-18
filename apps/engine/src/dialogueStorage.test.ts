@@ -1,12 +1,15 @@
+import { randomUUID } from "node:crypto";
+import { buildApp } from "./app.js";
+import { loadConfig } from "./config.js";
+import { ProjectResponseSchema, ProjectOperationSchema, CommandsResponseSchema, CommandOperationSchema } from "@ve/schema";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { createEmptyProject } from "@ve/timeline-core";
-import { StoredProjectSchema, toStoredProject } from "@ve/schema";
+import { applyDialogueText, buildTranscript, createEmptyProject } from "@ve/timeline-core";
+import { CommandsRequestSchema, StoredProjectSchema, toStoredProject } from "@ve/schema";
 import { BACKUP_FILE, PROJECT_FILE, readProject, writeProject } from "./projectStore.js";
 
-// The editor can only adopt the lossless single-lane subset for now.
 const base = createEmptyProject({
   id: "fixture", name: "Dialogue", width: 640, height: 360,
   fps: { num: 30000, den: 1001 }, now: "2026-12-17T00:00:00.000Z",
@@ -29,6 +32,104 @@ async function inFolder(run: (folder: string) => Promise<void>) {
 }
 
 describe("pre-upgrade project compatibility", () => {
+  it("preserves complete multi-row data through a wording edit, inverse, redo and JSON reload", async () => inFolder(async folder => {
+    const original = StoredProjectSchema.parse({ ...proposed, dialogueTracks: [
+      { id: "other", name: "Dialogue", order: 1, locked: true, burn: false, srt: true,
+        cues: [{ ...cue, id: "locked" }] },
+      { ...proposed.dialogueTracks[0], style: { bold: true }, cues: [
+        { ...proposed.dialogueTracks[0]!.cues[0], style: { color: "#aaccee" } },
+        proposed.dialogueTracks[0]!.cues[1],
+      ] },
+    ] });
+    const entries = buildTranscript(original);
+    expect(entries.map(item => [item.trackId, item.id, item.locked])).toEqual([
+      ["d1", "a", false], ["other", "locked", true], ["d1", "b", false],
+    ]);
+    const edit = { type: "SetDialogueText", trackId: entries[0]!.trackId, cueId: entries[0]!.id, text: "Jo: Updated" } as const;
+    const rows = original.dialogueTracks;
+    expect(applyDialogueText(rows, { ...edit, trackId: "other", cueId: "locked" }))
+      .toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
+    expect(applyDialogueText(rows, { ...edit, cueId: "locked" }))
+      .toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(applyDialogueText(rows, { ...edit, text: " " }))
+      .toMatchObject({ ok: false, error: { code: "INVALID_CAPTION" } });
+    const expected = structuredClone(original);
+    expected.dialogueTracks[1]!.cues[0]!.text = edit.text;
+    const result = applyDialogueText(rows, edit);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.rows[0]).toBe(rows[0]);
+    expect(result.rows[1]!.cues[1]).toBe(rows[1]!.cues[1]);
+    const file = path.join(folder, "fixture.json");
+    await writeFile(file, JSON.stringify({ ...original, dialogueTracks: result.rows }));
+    const restored = StoredProjectSchema.parse(JSON.parse(await readFile(file, "utf8")));
+    expect(restored).toEqual(expected);
+    const undoCommand = CommandsRequestSchema.parse({ commands: result.inverse }).commands[0]!;
+    if (undoCommand.type !== "SetDialogueText") throw new Error("Wrong inverse");
+    const undone = applyDialogueText(restored.dialogueTracks, undoCommand);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(undone.rows).toEqual(rows);
+    expect(applyDialogueText(undone.rows, undone.inverse[0]!)).toEqual(result);
+    expect(rows[1]!.cues[0]!.text).toBe(cue.text);
+  }));
+
+  it("keeps complete Dialogue through live receipts, undo, redo, reopen and backup recovery", () => inFolder(async folder => {
+    const original = StoredProjectSchema.parse({ ...proposed, textTracks: [{ id: "titles", name: "Titles", order: 0,
+        visible: true, locked: false, clips: [], srt: false, style: { bold: true } }], dialogueTracks: [
+      { ...proposed.dialogueTracks[0], style: { bold: true } },
+      { ...proposed.dialogueTracks[0], id: "other", order: 1, locked: true, burn: false,
+        cues: [{ ...cue, id: "locked", style: { color: "#aaccee" } }] },
+    ] });
+    await writeProject(folder, original);
+    await expect(writeProject(folder, base)).rejects.toMatchObject({ code: "SAVE_FAILED" });
+    const app = await buildApp(loadConfig({ ENGINE_DATA_DIR: path.join(folder, "engine"), ENGINE_TOKEN: "secret" }));
+    const headers = { "x-engine-token": "secret" };
+    const post = (url: string, payload: object) => app.inject({ method: "POST", url, headers, payload });
+    const get = async (url: string) => (await app.inject({ method: "GET", url, headers })).json();
+    const open = async () => {
+      const attemptId = randomUUID();
+      const response = ProjectResponseSchema.parse((await post("/project/open", { folder, attemptId })).json());
+      expect(ProjectOperationSchema.parse(await get("/project/operations/" + attemptId))).toEqual({ state: "done", attemptId, response });
+      return response;
+    };
+    const send = async (commands: unknown[]) => {
+      const attemptId = randomUUID();
+      const response = CommandsResponseSchema.parse((await post("/project/commands", { commands, attemptId })).json());
+      expect(CommandOperationSchema.parse(await get("/project/command-operations/" + attemptId))).toEqual({ state: "done", attemptId, response });
+      expect((await readProject(folder)).project).toEqual(response.project);
+      return response;
+    };
+    try {
+      expect((await open()).project).toEqual(original);
+      expect(ProjectResponseSchema.parse(await get("/project")).project).toEqual(original);
+      const blocked = await app.inject({ method: "POST", url: "/project/export", headers });
+      expect(blocked.json().error.code).toBe("INVALID_EXPORT_SETTINGS");
+      const edit = { type: "SetDialogueText", trackId: "d1", cueId: "a", text: "Updated" };
+      for (const command of [
+        { ...edit, trackId: "other", cueId: "locked" }, { ...edit, cueId: "missing" },
+        { type: "RemoveTextTrack", trackId: "titles" },
+        { type: "RemoveCaptionCue", cueId: "a" }, { type: "SetProjectFps", fps: { num: 24, den: 1 } },
+      ]) {
+        const rejected = await post("/project/commands", { commands: [edit, command] });
+        expect(rejected.statusCode).toBeGreaterThanOrEqual(400);
+        expect(rejected.statusCode).toBeLessThan(500);
+        expect((await readProject(folder)).project).toEqual(original);
+      }
+      const result = await send([edit]);
+      const expected = structuredClone(original);
+      expected.dialogueTracks[0]!.cues[0]!.text = edit.text;
+      expect({ ...result.project, updatedAt: original.updatedAt }).toEqual(expected);
+      const undo = await send(result.inverse);
+      expect({ ...undo.project, updatedAt: original.updatedAt }).toEqual(original);
+      const redo = await send(undo.inverse);
+      expect({ ...redo.project, updatedAt: original.updatedAt }).toEqual(expected);
+      await post("/project/close", {});
+      expect((await open()).project).toEqual(redo.project);
+      await post("/project/close", {});
+      await writeFile(path.join(folder, PROJECT_FILE), "broken");
+      expect(await open()).toMatchObject({ recoveredFromBackup: true, project: undo.project });
+    } finally { await app.close(); }
+  }));
+
   it.each([1, 2, 3, 4, 5, 6, 7, 8])("opens v%s without rewriting the source", version => inFolder(async folder => {
     const original = JSON.stringify({
       ...common, schemaVersion: version,
@@ -39,7 +140,7 @@ describe("pre-upgrade project compatibility", () => {
     await writeFile(file, original);
     const opened = await readProject(folder);
     expect(opened.migratedFromVersion).toBe(version);
-    expect(opened.project.captionCues).toEqual(version === 1 ? emptyCues : [cue]);
+    expect(opened.project).toMatchObject({ captionCues: version === 1 ? emptyCues : [cue] });
     expect(await readFile(file, "utf8")).toBe(original);
     await writeProject(folder, opened.project);
     const saved = JSON.parse(await readFile(file, "utf8"));
@@ -66,9 +167,8 @@ describe("pre-upgrade project compatibility", () => {
   });
 
   it.each([
-    proposed, { ...proposed, schemaVersion: 10 }, { ...proposed, captionCues: [] },
+    { ...proposed, schemaVersion: 10 }, { ...proposed, captionCues: [] },
     { ...base, dialogueTracks: [] }, { ...base, captionCues: [{ ...cue, endOffset: 30000 }] },
-    { ...toStoredProject({ ...base, captionCues: [cue] }), speakers: [{ id: "s", name: "Host" }] },
   ])("protects unsupported main data from older backup fallback", data => inFolder(async folder => {
     const main = path.join(folder, PROJECT_FILE), backup = path.join(folder, BACKUP_FILE);
     await writeFile(main, JSON.stringify(data));

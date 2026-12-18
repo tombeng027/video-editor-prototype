@@ -13,9 +13,55 @@ is complete on `test/clipboard-contract` with 19 focused tests passing.
 are implemented on `refactor/paste-destination`. [Step 3](25-system-ownership.md#step-3-results)
 verified draft handoff and corrected media trim cancellation on Escape and
 lost capture on `test/edit-lifecycle`. 37 focused checks passed. Desktop
-acceptance is pending. Next review the Dialogue selection and API handoff
-before resuming integration from the storage checkpoint.
-Preserve existing runtime behavior and previously deferred work.
+acceptance is pending. [Dialogue integration](25-system-ownership.md#step-4-dialogue-integration)
+on `feat/dialogue-session` preserves complete rows through live edits, receipts,
+Undo/Redo, reopening and backup recovery. Isolated Electron checks passed at
+`6c612cc` for rename, Undo/Redo, reopen and switching to single-lane controls.
+`feat/dialogue-wording` adds cue selection and direct wording edits for native
+rows. Desktop verification passed on disposable data. Owner UX review remains
+open. Timing edits, SRT actions, Dialogue preview and export remain gated for
+these projects. The 2026-12-18 desktop review reproduced identical labels for
+two speakers on the same row with matching start times and words. Phase A on
+`feat/dialogue-labels` displays speaker names, read-only millisecond ranges
+and an editor-only [uncertainty marker](15-captions-concept.md#speaker-uncertainty).
+71 focused tests passed. Electron distinguished the original matching lines in
+both list and selection. Phase B on `feat/dialogue-overlaps` adds informational
+[overlap indicators](15-captions-concept.md#overlap-indicators) and selection
+details. On `feat/dialogue-overlap-preference`, Settings > Timeline > Editing
+aids controls both. 49 focused checks and two isolated Electron launches
+verified the preference and unchanged project file. Next review visual
+clarity and the 100 ms list threshold. Confirmation storage and automatic
+scoring remain deferred.
+
+**SRT import C1, 2026-12-18.** On `feat/dialogue-srt-parser`, the internal
+[Dialogue parser](15-captions-concept.md#dialogue-import-timing) accepts
+concurrent and sub-frame cues. 71 focused checks, timeline-core typecheck
+and targeted lint passed. The live Import button still uses the single lane.
+**C2, 2026-12-18.** On `feat/dialogue-import-preview`, the internal
+[impact preview](15-captions-concept.md#impact-preview) compares source timing,
+proposed rows and effects on current edits. 92 focused checks, timeline-core
+typecheck and targeted lint passed.
+
+**C3, 2026-12-18.** On `feat/dialogue-import-transaction`, the internal
+[reviewed transaction](15-captions-concept.md#reviewed-import-transaction)
+uses session-owned approvals, one save and one inverse. 84 focused tests,
+four typechecks, targeted lint and a staged production build passed (bundle
+size warning). Keep live Import unchanged until C4 passes and C5 connects
+explicit user authorization. No new desktop import workflow is available yet.
+
+**C4.1, 2026-12-18.** On `feat/dialogue-output-plan`, the internal
+[delivery planner](15-captions-concept.md#delivery-choices-and-output-review)
+resolves per-track burn-in and separate SRT choices without project edits.
+71 focused tests, three affected typechecks, targeted lint and a staged
+production build passed (bundle size warning).
+
+**C4.2, 2026-12-18.** On `feat/dialogue-srt-output`, the internal writer
+generates combined and per-track SRT content in memory. 85 focused tests,
+timeline-core typecheck, targeted lint and a staged production build passed
+(bundle size warning). The shared text check also rejects whitespace-only
+boundary lines on legacy export. The live dialog and advanced export guards
+remain unchanged. Next C4.3 covers stable stacking and overflow analysis.
+Desktop acceptance, player checks and file publication remain pending.
 
 ## Paused - M3 product polish - 2026-12-17
 
@@ -50,9 +96,8 @@ schema 8 transcript is complete internally. Migration reporting is fixed.
 The [timing prototype](15-captions-concept.md#disposable-timing-experiment)
 and [edit policy](15-captions-concept.md#timing-edits-and-history) are complete
 on disposable data. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
-is active on save with lightweight migration and rolling backups. The live
-editor/API remain v8. When resumed, integrate dialogue rows without losing metadata
-or changing legacy output. Export changes remain gated. AI transcription
+is active on save with lightweight migration and rolling backups. Live snapshots retain v9
+when conversion to a single lane would lose data. Advanced export remains gated. AI transcription
 and diarization are deferred.
 Keep earlier feature acceptance and deferred work below. Release work remains
 paused and AI expansion is outside this pass.

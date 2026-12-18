@@ -6,6 +6,7 @@ import { CaptionCueSchema } from "./captions.js";
 import { AssetSchema, CanvasSizeSchema, ClipCropSchema, ClipSchema, ClipSpeedSchema, ClipVolumeSchema, RationalSchema, TextClipSchema, TextTrackSchema, TrackNameSchema, TrackSchema, TransformSchema } from "./project.js";
 
 export const CommandSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("ApplyDialogueImport"), token: z.uuid() }),
   z.object({ type: z.literal("AddTextTrack"), track: TextTrackSchema, index: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("RemoveTextTrack"), trackId: z.string() }),
   z.object({ type: z.literal("UpdateTextTrack"), trackId: z.string(), name: TrackNameSchema.optional(), visible: z.boolean().optional(), locked: z.boolean().optional() }),
@@ -14,6 +15,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("SetTextClip"), trackId: z.string(), clip: TextClipSchema, index: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("RemoveTextClip"), clipId: z.string() }),
   z.object({ type: z.literal("AddCaptionCue"), cue: CaptionCueSchema, index: z.number().int().nonnegative().optional() }),
+  z.strictObject({ type: z.literal("SetDialogueText"), trackId: z.string().min(1),
+    cueId: z.string().min(1), text: CaptionCueSchema.shape.text }),
   z.object({ type: z.literal("SetCaptionCue"), cue: CaptionCueSchema }),
   z.object({ type: z.literal("RemoveCaptionCue"), cueId: z.string().min(1) }),
   z.object({ type: z.literal("SetProjectFps"), fps: RationalSchema }),

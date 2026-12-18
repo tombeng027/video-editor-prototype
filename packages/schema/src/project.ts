@@ -150,7 +150,8 @@ export const ProjectSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
 });
-export type Project = z.infer<typeof ProjectSchema>;
+export type SingleLaneProject = z.infer<typeof ProjectSchema>;
+export type Project = SingleLaneProject | import("./dialogueStorage.js").StoredProject;
 
 const LegacyProjectSchema = ProjectSchema.omit({ captionCues: true, textTracks: true }).extend({ schemaVersion: z.literal(1) });
 const Version2ProjectSchema = ProjectSchema.omit({ textTracks: true }).extend({ schemaVersion: z.literal(2) });
@@ -186,7 +187,7 @@ function hasRegionalAnimation(input: unknown): boolean {
 
 /** Only saved-project loading migrates older versions; API payloads must use the current schema. */
 export function parseStoredProject(input: unknown):
-  | { ok: true; project: Project; migrated: boolean }
+  | { ok: true; project: SingleLaneProject; migrated: boolean }
   | { ok: false; code: "CORRUPT" | "UNSUPPORTED_PROJECT_VERSION"; message: string } {
   const version = z.object({ schemaVersion: z.number().int() }).safeParse(input);
   if (!version.success) return { ok: false, code: "CORRUPT", message: "Project schema version is missing or invalid." };
@@ -221,7 +222,7 @@ export function parseStoredProject(input: unknown):
     }
     const old = Version6ProjectSchema.safeParse(input);
     if (!old.success) return { ok: false, code: "CORRUPT", message: `Invalid project fields: ${old.error.issues[0]?.message}` };
-    const project: Project = {
+    const project: SingleLaneProject = {
       ...old.data,
       schemaVersion: SCHEMA_VERSION,
       tracks: old.data.tracks.map((track) => ({

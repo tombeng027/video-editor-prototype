@@ -1,3 +1,4 @@
+import { toStoredProject } from "@ve/schema";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -53,10 +54,10 @@ vi.mock("./Preview.js", async (importOriginal) => {
 
 const config = { url: "http://engine", token: "test" };
 const health: HealthResult = { state: "ok", health: { ok: true, version: "test", components: [] } };
-const response: ProjectResponse = {
+const response = {
   folder: "C:\\Samples\\Demo", recoveredFromBackup: false,
   project: createEmptyProject({ id: "p", name: "Demo", fps: { num: 30, den: 1 }, width: 640, height: 360 }),
-};
+} satisfies ProjectResponse;
 function ExportDialog(props: { config: typeof config; onClose: () => void }) {
   return <ExportDialogComponent {...props} projectSettings={response.project.settings} />;
 }
@@ -74,7 +75,7 @@ function addAssetAction(assetName = "Video") {
   return screen.getByRole("menuitem", { name: `Add ${assetName} to timeline` });
 }
 
-function clipboardProject(): Project {
+function clipboardProject(): typeof response.project {
   const project = structuredClone(response.project);
   project.assets = [{ id: "copy-media", name: "Still", kind: "image", mediaMode: "reference",
     sourcePath: "C:\\still.png", contentHash: "fixture", durationFrames: 60, fps: null,
@@ -268,6 +269,48 @@ describe("shared modal input policy", () => {
     fireEvent.click(follow);
     expect(follow.getAttribute("aria-pressed")).toBe("true");
     expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
+  });
+
+  it("toggles dialogue overlaps immediately across projects without changing selection or speaker labels", () => {
+    const project = toStoredProject(clipboardProject());
+    project.speakers = [{ id: "jo", name: "Jo" }];
+    project.dialogueTracks = [{ id: "d", name: "Dialogue", locked: false, order: 0, burn: true, srt: true,
+      cues: [{ id: "first", text: "First", speakerId: "jo", start: 0, end: 30 },
+        { id: "second", text: "Second", start: 15, end: 45 }] }];
+    const props = { config, project, folder: response.folder, health, onClose: vi.fn() };
+    const toggle = (checked: boolean) => {
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show dialogue overlaps", checked }));
+      fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    };
+    const view = render(<Editor {...props} />);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("First"));
+    expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
+    expect(screen.getByText(/for 500 ms/)).toBeTruthy();
+    toggle(true);
+    expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
+    expect(screen.queryByText(/for 500 ms/)).toBeNull();
+    expect(screen.getAllByLabelText("Speaker unconfirmed")).toHaveLength(2);
+    expect((screen.getByLabelText("Dialogue text") as HTMLTextAreaElement).value).toBe("First");
+    view.unmount();
+    render(<Editor {...props} project={{ ...project, id: "different" }} />);
+    fireEvent.click(screen.getByText("Expand Dialogue"));
+    expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
+    toggle(false);
+    expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("keeps dialogue overlaps visible when saving the preference fails", () => {
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full"); });
+    fireEvent.click(screen.getByRole("switch", { name: "Show dialogue overlaps" }));
+    expect(screen.getByRole("alert").textContent).toContain("Could not save the overlap preference");
+    expect(screen.getByRole("switch", { name: "Show dialogue overlaps", checked: true })).toBeTruthy();
   });
 
   it("reports invalid or unsaved follow defaults", () => {
@@ -613,6 +656,14 @@ describe("shared modal input policy", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", false));
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     await waitFor(() => expect(project.textTracks).toHaveLength(2));
+  });
+  it("preserves advanced Dialogue without offering single-lane actions", () => {
+    const project = toStoredProject(clipboardProject());
+    project.speakers = [{ id: "jo", name: "Jo" }];
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    expect(screen.getByText(/Preview omits Dialogue/)).toBeTruthy();
+    expect(screen.queryByText("Expand captions")).toBeNull();
+    expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(true);
   });
   it("replaces SRT captions as one confirmed Undo/Redo step and blocks media shortcuts during confirmation", async () => {
     let project = clipboardProject();

@@ -2,10 +2,10 @@ import { z } from "zod";
 import { CaptionCueSchema, captionCuesError } from "./captions.js";
 import {
   ProjectSchema, SCHEMA_VERSION, TextStyleSchema, TextTrackSchema, TrackNameSchema,
-  type Project,
+  type Project, type SingleLaneProject,
 } from "./project.js";
 
-/** Disk version. The single-lane editor still exchanges version 8 snapshots. */
+/** Native row snapshots use the same version on disk and over the API. */
 export const STORAGE_VERSION = 9 as const;
 const id = z.string().min(1);
 const frame = z.number().int().nonnegative();
@@ -61,21 +61,30 @@ export const StoredProjectSchema = ProjectSchema.omit({ captionCues: true }).ext
   }
 });
 export type StoredProject = z.infer<typeof StoredProjectSchema>;
+export const LiveProjectSchema = z.discriminatedUnion("schemaVersion", [ProjectSchema.strict(), StoredProjectSchema]);
 
-function defaultRow(cues: Project["captionCues"]) {
-  return { id: "legacy-dialogue", name: "Dialogue", order: 0, locked: false, burn: true, srt: true, cues };
+export const LEGACY_DIALOGUE_ID = "legacy-dialogue";
+
+function defaultRow(cues: SingleLaneProject["captionCues"]) {
+  return { id: LEGACY_DIALOGUE_ID, name: "Dialogue", order: 0, locked: false, burn: true, srt: true, cues };
+}
+
+export function dialogueRows(project: Pick<SingleLaneProject, "captionCues"> | Pick<StoredProject, "dialogueTracks">): StoredProject["dialogueTracks"] {
+  if ("dialogueTracks" in project) return project.dialogueTracks;
+  return project.captionCues.length ? [defaultRow(project.captionCues)] : [];
 }
 
 export function toStoredProject(project: Project): StoredProject {
+  if (project.schemaVersion === STORAGE_VERSION) return StoredProjectSchema.parse(project);
   const { captionCues, ...rest } = project;
   return StoredProjectSchema.parse({
     ...rest, schemaVersion: STORAGE_VERSION, speakers: [],
-    dialogueTracks: captionCues.length ? [defaultRow(captionCues)] : [],
+    dialogueTracks: dialogueRows({ captionCues }),
   });
 }
 
 /** Refuse any conversion that would discard row metadata or unsupported timing. */
-export function toEditorProject(stored: StoredProject): Project | null {
+export function toEditorProject(stored: StoredProject): SingleLaneProject | null {
   const { dialogueTracks, speakers, ...rest } = stored;
   if (speakers.length || dialogueTracks.length > 1 ||
     rest.textTracks.some(track => track.srt !== undefined || track.style !== undefined)) return null;

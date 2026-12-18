@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CommandSchema } from "./commands.js";
-import { ProjectSchema, RationalSchema } from "./project.js";
+import { RationalSchema } from "./project.js";
+import { LiveProjectSchema } from "./dialogueStorage.js";
 import { ExportSettingsSchema, ResolvedExportSettingsSchema } from "./exportSettings.js";
 
 export const ComponentStatusSchema = z.object({
@@ -48,7 +49,7 @@ export type CloseProjectRequest = z.infer<typeof CloseProjectRequestSchema>;
 
 export const ProjectResponseSchema = z.object({
   folder: z.string(),
-  project: ProjectSchema,
+  project: LiveProjectSchema,
   recoveredFromBackup: z.boolean(),
   warnings: z.array(z.object({ code: z.string(), message: z.string() })).optional(),
 });
@@ -65,7 +66,7 @@ export const CommandsRequestSchema = z.object({ attemptId: z.uuid().optional(), 
 export type CommandsRequest = z.infer<typeof CommandsRequestSchema>;
 
 export const CommandsResponseSchema = z.object({
-  project: ProjectSchema,
+  project: LiveProjectSchema,
   inverse: z.array(CommandSchema),
   warnings: z.array(z.object({ code: z.string(), message: z.string() })).optional(),
 });
@@ -99,7 +100,7 @@ export const ImportRequestSchema = z.object({
 export type ImportRequest = z.infer<typeof ImportRequestSchema>;
 
 export const ImportResponseSchema = z.object({
-  project: ProjectSchema,
+  project: LiveProjectSchema,
   imported: z.array(z.object({ assetId: z.string(), name: z.string() })),
   failed: z.array(z.object({ path: z.string(), code: z.string(), message: z.string(), diagnosticId: z.uuid().optional() })),
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Project, Track } from "@ve/schema";
+import type { SingleLaneProject as Project, Track } from "@ve/schema";
 import { createEmptyProject } from "@ve/timeline-core";
 import { exportDisabledReason, saveLabel, timelineHasClips } from "./exportStatus.js";
 

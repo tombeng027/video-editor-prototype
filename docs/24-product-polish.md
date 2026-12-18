@@ -2,10 +2,10 @@
 
 [Milestones](09-milestones.md) · [Session checklist](20-development-session-checklist.md) · [Architecture](ARCHITECTURE.md)
 
-## Paused for the ownership review
+## Dialogue integration
 
-See [Milestones](09-milestones.md) for active work and the [architecture
-roadmap](25-system-ownership.md#roadmap-and-acceptance) for the return to Dialogue.
+See [Milestones](09-milestones.md) for active work and the [ownership
+roadmap](25-system-ownership.md#step-4-dialogue-integration) for integration evidence.
 
 **2026-12-17 · Unified Text and captions.** The owner reported CAP-02 working
 at e69caad and prioritized easier organization of manual and imported text.
@@ -24,9 +24,9 @@ and targeted lint. The [edit policy](15-captions-concept.md#timing-edits-and-his
 on `test/subtitle-edit-policy` passed 30 focused tests, core type checking
 and targeted lint. [Schema 9 storage](15-captions-concept.md#schema-9-storage)
 on `feat/dialogue-storage` passed 128 focused tests, schema, engine and
-client type checks and targeted lint. Desktop acceptance pending. When resumed,
-integrate row-aware editing through the API. The v8 editor refuses advanced
-v9 data it cannot preserve. Existing Import rejects overlapping cues
+client type checks and targeted lint. Desktop acceptance pending. Wording edits
+now carry row and cue IDs through the API. Advanced snapshots preserve v9 rows
+with wording edits enabled and timing and export gated. Existing Import rejects overlapping cues
 and still requires confirmation
 to replace existing captions. Animation replacement remains a separate assessment.
 

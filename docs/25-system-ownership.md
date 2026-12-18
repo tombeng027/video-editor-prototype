@@ -15,6 +15,30 @@ Later checks and approved fixes are recorded under each step.
 The map covers the paths relevant to the next Dialogue work. Packaging,
 AI, release work and a general visual redesign are outside this review.
 
+## Editing aids
+
+Give users control over optional visual guides. Explain what disappears,
+where the preference applies and whether it affects output. Use the existing
+profile preference mechanism for display choices across projects. Keep the
+underlying data, permissions, history and output independent. Review any
+indicator whose absence could imply verification or hide a restriction
+before making it optional.
+
+For Dialogue, Settings and CaptionWorkspace share useDialogueOverlapPreference.
+Turning it off skips interval analysis for display and hides both markers and
+details. Speaker uncertainty and existing lock labels stay visible.
+
+## Confidence and verification
+
+For inferred or imported information, the feature that interprets the evidence
+owns its classification. Keep source, confidence and user confirmation
+independent. Define what can proceed with a suggestion and what needs review
+based on the consequence of error. Later analysis can flag conflicts but must
+preserve user decisions until explicitly corrected. Keep review indicators in
+the editor. See [speaker uncertainty](15-captions-concept.md#speaker-uncertainty)
+for the first application. Defer numerical thresholds until tested against
+representative examples for that particular decision.
+
 ## Ownership map
 
 | Responsibility | Current owner and consumers | Assessment and boundary |
@@ -26,7 +50,7 @@ AI, release work and a general visual redesign are outside this review.
 | Paste | Editor holds clipboard and conflict state. [Destination policy](../apps/client/src/pasteDestination.ts) resolves selection and locks for [media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts). | Planners own compatibility, messages, asset lookup, duration, collision checks and row creation. |
 | Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. | Compare cancellation and commit paths. Media snapping and neighbor-constrained caption timing have different semantics. |
 | Properties | [ClipProperties](../apps/client/src/components/ClipProperties.tsx) settles grouped inputs. [TextProperties](../apps/client/src/components/TextProperties.tsx) holds formatting drafts. CaptionWorkspace distinguishes new and existing cues. | Share a finish/cancel contract where useful. Keep control-specific validation, explicit Add and grouped Undo. |
-| Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. The live editor uses v8. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Transitional. Keep the refusal guard until a full row can survive load, edits and save. Never persist a second transcript. |
+| Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. Live snapshots use v8 for lossless single-lane data and v9 otherwise. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Block legacy replacements of advanced rows. Never persist a second transcript. |
 | Playback and output | [Clock](../apps/client/src/clock.ts) drives preview. [Playback](../apps/client/src/playback.ts) computes editor duration. [Render plan](../packages/timeline-core/src/renderPlan.ts) chooses exported layers and duration. | Intentional differences. The editor includes trailing captions. Video duration includes them only with burn-in. Preserve these rules during consolidation. |
 | Feedback and background work | [Error catalog](../packages/schema/src/errorCatalog.ts) maps edit context to recovery. [Exporter](../apps/engine/src/exporter.ts) owns output work. | Reuse current definitions and lifecycle rules. No evidence here justifies a global notification or job manager. |
 
@@ -126,8 +150,101 @@ and releases capture when held. Capture loss on another pointer leaves the
 trim active. No new global gesture manager. Both earlier failures passed
 in a 37-test focused run, with client type checking and targeted lint.
 [Desktop verification](13-run-and-manual-testing.md#cancel-a-media-trim)
-remains pending. Next apply the selection and draft rules to the Dialogue
-integration plan before adding another selection owner.
+remains pending.
+
+### Step 4 Dialogue integration
+
+First slice on `feat/dialogue-integration` from `39600ff`. The following
+boundaries keep a single owner for each part of a dialogue edit.
+
+| Responsibility | Live behavior and next integration boundary |
+| --- | --- |
+| Identity | [dialogueRows](../packages/schema/src/dialogueStorage.ts) maps the v8 lane to the same stable ID used on disk. The transcript reads v8 or v9 and carries kind, track ID, entry ID and lock. Never route by name, array position or timestamp. |
+| Selection and Properties | CaptionWorkspace owns cue selection and fields. Editor coordinates the pending draft with clip selection. A future Transcript or Properties control must request the same selection and finish operation. Keep an invalid or failed draft attached to its cue. Preserve the independent media selection. |
+| Validation and mutation | The [strict command](../packages/schema/src/commands.ts) accepts only the target IDs and wording. The [row reducer](../packages/timeline-core/src/dialogue.ts) checks membership, locking and text. Combined timing edits keep the existing caption path. |
+| History and save | Existing command batches, ProjectSession, confirmed inverses and CommandHistory handle wording edits. A stale row rejects the batch. Do not create a transcript history stack. |
+
+**Session integration** on `feat/dialogue-session` from `374284c`. The
+[multi-row test](../apps/engine/src/dialogueStorage.test.ts) exercises live open,
+command receipts, failed batches, confirmed inverse and redo, reopen and backup
+recovery. A v8 write cannot replace an advanced main file. Legacy cue commands
+and removal of title rows with extended metadata are blocked for v9 snapshots.
+The timeline explains the preview and export limits. 73 focused tests passed,
+along with all four affected type checks, targeted lint and the client build
+(bundle size warning).
+
+**Desktop verification at `6c612cc`.** A fresh Electron profile opened two
+overlapping rows with a speaker, styling, offsets and differing locks and burn
+settings. The warning appeared, single-lane controls were absent and Export
+was disabled. Media track rename, Undo, Redo and reopen passed. The main file
+matched the fixture except for the rename and update time. The rolling backup
+matched the original except for update time. Switching to a simple project
+cleared the warning and restored the expandable caption lane. The harness
+supplied folder choices. Native picker and visual layout remain unverified.
+### Subtitle delivery
+
+[planSubtitleOutput](../packages/timeline-core/src/subtitleOutput.ts) resolves
+per-delivery choices, video cue eligibility, subtitle file membership and
+output-specific issues. It uses the transcript's chronological order,
+[shared video duration and content checks](../packages/timeline-core/src/renderPlan.ts)
+and [SRT timing and text rules](../packages/timeline-core/src/srt.ts).
+The planned SRT writer consumes those exact entries after issue review.
+Both export paths share block formatting and blank-line validation. Only
+the legacy lane rejects overlapping cues as a format constraint.
+The editor will own temporary selections. Keep project defaults unchanged.
+Preview and burn-in should share stable placement decisions. The engine owns
+final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
+
+### SRT impact review
+
+The [parser](../packages/timeline-core/src/srt.ts) owns source times and
+frame projection. The [preview](../packages/timeline-core/src/srtPreview.ts)
+owns proposed grouping, occupancy checks and impact reporting. It reuses
+the speaker analyzer and the transcript interval sweep. Review state is
+disposable. [DialogueImports](../apps/engine/src/dialogueImport.ts) owns the
+pending review and reversible Dialogue changes. ProjectSession serializes
+review, application and saves. The ordinary command route records receipts
+and the stateless reducer rejects session handles. Never infer approval from
+successful analysis or a clear destination. See the
+[transaction checks](../apps/engine/src/dialogueImport.test.ts).
+
+### Dialogue overlap analysis
+
+[Transcript](../packages/timeline-core/src/transcript.ts) orders same-frame
+starts by signed offset before row order. Its interval analysis compares
+exact endpoints, marks qualifying cues in a sorted pass and computes pair
+details only for the selected cue. CaptionWorkspace owns the 100 ms display
+threshold and reuses the analysis outside playback. No saved flags, lock
+commands or rendering changes. Overlap and speaker uncertainty never set locks.
+
+71 focused checks passed with client and timeline-core type checks, targeted
+lint and a production build (bundle size warning). Electron showed three
+marked cues and one with only a 1 ms overlap visible on selection. Only the
+prelocked row was read only. The disposable project hash stayed unchanged.
+
+### Dialogue labels
+
+On `feat/dialogue-labels`, buildTranscript resolves assigned names from the
+project and carries signed timing offsets. CaptionWorkspace displays the same
+label in the list and editor. The SRT timestamp formatter supplies millisecond
+precision for display. The marker stays outside the cue text and commands.
+The desktop fixture at 1424 × 835 retained 46 px rows without horizontal
+overflow for the short example names. Longer names and visual acceptance
+remain open.
+
+### Dialogue wording controls
+
+On `feat/dialogue-wording` from `f87474b`, CaptionWorkspace uses the Dialogue
+entries from buildTranscript, keyed by row and cue ID. The same direct-edit
+flow owns selection, draft validation, retry and history for both formats.
+Native rows validate text alone so overlapping or same-frame intervals survive.
+Locked rows allow seeking and reading. Timing and output stay gated.
+
+34 focused tests, client typecheck, targeted lint and build passed (bundle
+size warning). Isolated Electron verified switching to a locked row saves
+the edit, Undo/Redo, reopening and returning to ordinary captions. The saved
+file differed only in wording and update time. The backup matched the initial
+fixture apart from update time. Visual acceptance remains open.
 
 Keep any later extraction separate from behavior changes so it can be reverted
 while retaining the tests. Leave the confirmed command path, playback clock
