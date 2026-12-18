@@ -548,7 +548,7 @@ fonts, complex scripts, edge cases and Preview pixels before enabling use.
 its original width and baseline. Add six transparent pixels on each side
 for the shadow and guard edge. Subtract six from both project coordinates
 when composing. Budget a 950×149 cue as 962×161×4 = 619,528 bytes.
-No encoded handoff or live export yet.
+The isolated handoff follows in C4.5G. Live export remains disabled.
 
 An isolated Electron comparison used 1:1 offscreen capture over gray (128)
 with the two overlapping Filipino and Japanese/Chinese cues from the
@@ -562,7 +562,110 @@ Keep fractional positions. This is not pixel identity or encoded video
 acceptance. The repeatable smoke check separately requires dark ink and
 clear outer edges on all six portrait fixtures.
 
-**Adoption gates**
+**C4.5G isolated image transfer and composition.** Preflight all selected
+padded dimensions against a trial limit of 16 MiB per RGBA payload before
+requesting any images. Each request carries one cue, expected layout box,
+geometry, byte count and a fresh token. The worker remeasures and renders.
+The desktop checks the sender, token and image length before forwarding.
+Node advanced IPC can expose a typed view inside a larger message. Use
+only that view, never its entire backing buffer. The engine validates
+the token and exact view size and awaits consumption before requesting the
+next image. The limit excludes IPC copies and downstream storage.
+
+The isolated Windows fixture disconnects during the first image request
+and verifies no image reached the consumer. A fresh attempt writes two
+962×161 images of 619,528 bytes each. Their transparent edges survive
+transfer. On gray 1080×1920 video at 30 fps, full-chroma overlays at
+(59,1650) and (59,1489) use intervals [0,4) and [2,6). After H.264 4:2:0
+encoding, all seven decoded frames matched expected bright line bands
+within one vertical pixel. Dark shadow pixels were present on active
+frames. Frame 6 cleared. This checks bounds and timing on this fixture,
+not pixel identity or long-project performance.
+
+One raw file and FFmpeg input per cue are acceptable for this two-image
+test only. Keep the production path gated pending bounded composition,
+cancellation during encoding, cleanup, downsampling and compatibility checks.
+
+#### C4.5H bounded composition experiment
+
+The [optional harness](../apps/desktop/scripts/dialogue/stream.mjs) uses
+one additional FFmpeg input. It computes the rectangle enclosing every
+padded placement for the delivery. At each boundary it releases ending
+cues, requests arriving images one at a time and redraws the strip in
+stack order using straight alpha. It sends the same strip on unchanged
+frames and clears it for gaps. Each pipe write completes before reuse.
+No raw cue files are needed on this path. The comparison still creates
+the two reference files in a disposable directory.
+
+| Fixture at 30 fps | Frames | Strip bytes | Peak active RGBA bytes | Total pipe bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 1080×1920, two overlapping cues | 7 | 1,239,056 | 1,239,056 | 8,673,392 |
+| 640×360, 100 cues | 200 | 152,064 | 170,496 | 30,412,800 |
+| 640×360, 1,000 cues | 2,000 | 152,064 | 170,496 | 304,128,000 |
+| 3840×2160, one cue plus final clear | 30 | 2,170,880 | 2,170,880 | 65,126,400 |
+
+The two smaller-resolution scale cases kept the same maximum overlap.
+Both used 322,560 bytes for the strip plus active image payloads. This
+does not bound schedule metadata, verification hashes, transfer copies,
+browser memory or FFmpeg buffers. The trial rejected a 2,000,000-byte
+active budget for 4K as expected. The successful trial limited active images
+to 4 MiB and combined strip plus active bytes to 8 MiB. These are test
+limits only. A tall stack can make the strip approach the full canvas.
+
+The seven H.264 portrait frames matched the reference decoded luma byte
+for byte. The other sizes checked frame count, unchanged intervals and
+visibility against a final clear via frame hashes. They did not compare
+color or measure normal export speed. A forced abort after the third
+write stopped the disposable FFmpeg process. The harness waits for exit.
+
+**Decision.** Keep this as a baseline. Raw traffic depends on frame count
+and the largest occupied region even during gaps. Compare a stream that
+updates only at cue boundaries on long holds, gaps and bursts. Preserve
+the exclusive end, repeated-frame behavior and bounded cancellation.
+No production FFmpeg runner, timing or file publication changes.
+
+#### C4.5I boundary-only streaming
+
+The same isolated harness now sends the strip on frame zero and at each
+subsequent display change inside the video. Frame zero may be transparent.
+Removing the last visible cue sends a clear during a gap. If a cue lasts
+through the video end, no extra frame is needed. FFmpeg holds each strip
+until the next timestamp. The output frame count is fixed independently.
+
+The test maps input index to project frame with a balanced setpts expression
+and collapses evenly spaced runs. One attempt-owned graph file keeps this
+expression out of the command line. All cases use a single caption input.
+The harness compares frame timestamps and hashes, then checks decoded
+portrait luma against the original two-input fixture.
+
+| Trial | Output frames | Strip writes | Pipe bytes saved | Graph bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Portrait overlap | 7 | 4 | 42.9% | 112 |
+| Leading, interior and trailing gaps | 300 | 6 | 98.0% | 153 |
+| One-frame burst followed by a hold | 90 | 5 | 94.4% | 119 |
+| 30-second hold | 900 | 1 | 99.9% | 89 |
+| 100 dense cues | 200 | 190 | 5.0% | 1,031 |
+| 1,000 dense cues | 2,000 | 1,900 | 5.0% | 11,600 |
+| 1,000 irregular cues | 3,499 | 2,000 | 42.8% | 29,456 |
+| 4K with final clear | 30 | 2 | 93.3% | 100 |
+
+The gaps, burst and irregular cases ran at 30000/1001 fps. Others used 30.
+All 7,026 output frames matched the per-frame stream. Decoded portrait
+luma matched the reference. Both cancellation paths waited for FFmpeg exit.
+The 4K pipe dropped from 65,126,400 to 4,341,760 bytes. The 30-second hold
+took 1,111 ms per-frame and 1,110 ms boundary-only in one run. Checks
+include frame hashing and use a warm worker. No general speedup is proven.
+
+**Recommendation.** Keep the boundary-only path as a candidate for holds
+and gaps. Use the same placement and raster data for either transport.
+Timing metadata still grows with irregular changes. The largest fixture
+exceeded the app's 28,000-character argument budget even before adding
+other options. Establish a graph size and parser cost limit before use.
+Prefer the simpler per-frame path when updates are dense or metadata
+exceeds that limit. Decide before starting the job. Never change a running
+delivery silently. Neither path is connected to live export.
+
+#### Adoption gates
 
 - Compare explicit breaks and coordinates (B) against shared surfaces (D)
   on identical overlapping, multiline, multilingual, long-token and

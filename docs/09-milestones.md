@@ -136,8 +136,29 @@ the raw RGBA budget. The [pixel comparison](15-captions-concept.md#c45-static-di
 matched vertical text bounds at three sizes with some pixel differences.
 163 focused tests, three affected typechecks, lint, the hidden Electron
 smoke check and staged client build passed (chunk size warning).
-Next test bounded transfer and composition of padded
-images with the existing frame schedule before considering live export.
+C4.5E and F are checkpointed at `b17d6de`.
+
+**C4.5G, 2026-12-18.** The isolated worker sends one padded RGBA image
+at a time. Six [desktop checks](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+passed including loss during transfer and a fresh seven-frame FFmpeg
+composition with two overlapping cues. 169 focused tests, five typechecks
+and targeted lint passed. The 16 MiB image ceiling is experimental.
+The reference fixture uses one FFmpeg input per cue. Keep live export gated.
+
+**C4.5H, 2026-12-18.** An [isolated strip stream](15-captions-concept.md#c45h-bounded-composition-experiment)
+used one caption input and no per-cue files. Active pixel storage stayed
+constant from 100 to 1,000 same-size cues. Seven decoded portrait frames
+matched reference luma. Cancellation passed. One static 4K caption still
+required 65.1 MB of pipe data per second. 41 focused tests, targeted lint,
+the original six smoke cases and the separate stream run passed.
+
+**C4.5I, 2026-12-18.** [Boundary-only streaming](15-captions-concept.md#c45i-boundary-only-streaming)
+matched per-frame hashes and timestamps across 7,026 frames in eight
+isolated cases. Both cancellation checks, 41 focused tests and targeted
+lint passed. The 4K case saved 93% of pipe bytes. The dense case saved
+5%. No general speedup established. Next review bounded timing metadata
+and C4.6 compatibility checks before deciding production integration.
+Live export remains gated.
 
 ## Paused - M3 product polish - 2026-12-17
 

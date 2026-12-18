@@ -14,13 +14,14 @@ app.on("browser-window-created", (_, win) => {
 });
 async function check(mode) {
   const child = fork(file("engine.cjs"), [mode], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true, serialization: "advanced",
   });
   const exit = once(child, "exit");
   const close = bindDialogueWorker(child, file("page.html"), file("preload.cjs"));
-  const timer = setTimeout(() => child.kill(), 16000);
+  const timer = setTimeout(() => child.kill(), mode === "stream" ? 70000 : 16000);
   let fault = false;
-  if (mode === "loss" || mode === "stale") {
+  const inject = ["loss", "stale", "image-loss"].includes(mode);
+  if (inject) {
     let first;
     child.on("message", request => {
       if (!first) {
@@ -30,14 +31,14 @@ async function check(mode) {
       const [win] = BrowserWindow.getAllWindows();
       if (!win) return;
       fault = true;
-      if (mode === "loss") win.destroy();
+      if (mode !== "stale") win.destroy();
       else child.send({ token: first, boxes: [{ index: 0, width: 950, height: 149 }] });
     });
   }
   try {
     const [code] = await exit;
     assert.equal(code, 0);
-    if (mode === "loss" || mode === "stale") assert.ok(fault);
+    if (inject) assert.ok(fault);
     assert.equal(BrowserWindow.getAllWindows().length, 0);
     process.stdout.write("Dialogue " + mode + " passed\n");
   } finally {
@@ -46,7 +47,8 @@ async function check(mode) {
   }
 }
 app.whenReady().then(async () => {
-  for (const mode of ["ok", "cancel", "loss", "stale", "ok"]) await check(mode);
+  const modes = process.argv.includes("--stream") ? ["stream"] : ["ok", "cancel", "loss", "stale", "image-loss", "compose"];
+  for (const mode of modes) await check(mode);
   app.exit(0);
 }).catch(error => {
   process.stderr.write(String(error) + "\n");

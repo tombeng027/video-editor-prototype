@@ -7,14 +7,29 @@ How to launch the prototype on a Windows PC and walk through the manual test che
 ### Isolated Dialogue measurement
 
 From the repository root run `node apps/desktop/scripts/dialogue/smoke.mjs`
-with the workspace dependencies and Electron installed. It builds disposable
-bundles and a temporary profile. It needs no project or running editor.
-Expect success, cancellation, loss, stale reply and success again. Each
-case must settle in the engine child and leave no open worker window.
+with the workspace dependencies, Electron and FFmpeg with libx264 on PATH.
+It builds disposable bundles and a temporary profile. It needs no project
+or running editor.
+Expect success, cancellation, worker loss, stale reply, image transfer loss
+and successful composition. Each case must settle in the engine child and
+leave no open worker window.
 The fixture expects the Windows default Arial Bold metrics. The disposable
 preload also checks six portrait layouts, actual text and shadow pixels,
-transparent guard edges, an empty row, stale dimensions and canvas release. The
-fixture cannot enable export and passes no images to the engine.
+transparent guard edges, an empty row, stale dimensions and canvas release.
+The dedicated child writes two raw images, encodes a synthetic MP4 and
+checks all seven decoded frames. The launcher removes its temporary folder
+on exit. It never opens a real project or enables live export.
+
+For the separate [bounded composition experiment](15-captions-concept.md#c45h-bounded-composition-experiment),
+run `node apps/desktop/scripts/dialogue/smoke.mjs --stream`. It builds the
+two-input reference and compares the per-frame and [boundary-only streams](15-captions-concept.md#c45i-boundary-only-streaming).
+Use FFmpeg with `-/filter_complex` support. Expect eight metric records,
+two cancellation checks and “Dialogue stream passed”.
+`bytes` is the reusable strip size, `peak` counts retained active RGBA
+payloads and `pipeBytes` counts all image bytes written. Compare with the
+nested `sparse` values. `graphBytes` counts the filter description.
+These exclude process overhead. Both streams must match timestamps and
+frame hashes. Only the portrait case also compares decoded MP4 luma.
 
 ### Animation creator prototype
 

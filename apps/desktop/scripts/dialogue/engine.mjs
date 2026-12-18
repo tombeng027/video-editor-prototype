@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import { openDialogueChannel } from "../../../engine/src/dialogueChannel.ts";
 import { measureDialogueDelivery } from "../../../engine/src/dialogueMeasurement.ts";
+import { checkComposition } from "./composition.mjs";
+import { checkStream } from "./stream.mjs";
 
 const mode = process.argv[2];
 const worker = openDialogueChannel();
@@ -15,6 +17,14 @@ const plan = {
   issues: [], subtitles: [],
 };
 async function check() {
+  if (mode === "stream") {
+    await checkStream(plan, worker);
+    return;
+  }
+  if (mode === "compose" || mode === "image-loss") {
+    await checkComposition(plan, worker, mode === "image-loss");
+    return;
+  }
   let batches = 0;
   const pending = measureDialogueDelivery(plan, {
     ...worker,

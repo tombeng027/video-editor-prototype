@@ -209,7 +209,13 @@ owns a single pending request on a dedicated process connection. The
 are separate from project storage. The stack module also owns default
 shadow offsets and padded allocation sizes. [The isolated renderer](../apps/client/src/dialogueRaster.ts)
 owns local drawing instructions and the temporary canvas lifetime. Only the
-disposable smoke preload exercises it. The engine receives measurements only.
+disposable smoke preload exercises it. [The engine image transfer](../apps/engine/src/dialogueImages.ts)
+checks image sizes, verifies each reply and applies the composition offset.
+The [two-cue fixture](../apps/desktop/scripts/dialogue/composition.mjs)
+owns the reference graph and decoded frame checks. The optional
+[strip experiment](../apps/desktop/scripts/dialogue/stream.mjs) owns its
+temporary pipe, boundary timestamp expression and process cleanup.
+Both are separate from the live exporter.
 The engine owns delivery cancellation, resource limits,
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
 The [static rendering experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)

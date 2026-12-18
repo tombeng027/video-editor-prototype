@@ -56,8 +56,9 @@ engine measurement contract validates batches against a copied video plan.
 The isolated browser adapter shares Preview's DOM measurement helpers.
 Engine tests use simulated workers. A [separate smoke launcher](13-run-and-manual-testing.md#isolated-dialogue-measurement)
 connects a dedicated engine child to an isolated Electron page for one
-measurement job. Its disposable preload also tests text with shadows on
-a bounded canvas without transferring images. Shadow padding affects the
+delivery. Its disposable preload measures captions and transfers one
+padded RGBA image at a time to the child for synthetic FFmpeg checks.
+Shadow padding affects the
 pixel budget and composition origin only. The live launcher and exporter
 do not use this channel.
 

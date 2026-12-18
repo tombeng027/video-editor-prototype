@@ -19,3 +19,18 @@ export const DialogueMeasurementReplySchema = z.strictObject({
     index: z.int().nonnegative(), width: pixels, height: pixels,
   })).min(1).max(dialogueBatchSize),
 });
+
+// Isolated transport ceiling, independent of the active delivery budget.
+export const maxDialogueImageBytes = 16 * 1024 * 1024;
+export const DialogueImageRequestSchema = z.strictObject({
+  kind: z.literal("rgba"), token, area: DialogueMeasurementRequestSchema.shape.area,
+  text: CaptionCueSchema.shape.text, width: pixels, height: pixels,
+  bytes: pixels.max(maxDialogueImageBytes),
+});
+export type DialogueImageRequest = z.infer<typeof DialogueImageRequestSchema>;
+export const DialogueImageReplySchema = z.strictObject({
+  // Node advanced IPC may return a view into a larger serialized message.
+  // Only the view's bytes belong to the image.
+  token, rgba: z.instanceof(Uint8Array).refine(image =>
+    image.byteLength > 0 && image.byteLength <= maxDialogueImageBytes),
+});
