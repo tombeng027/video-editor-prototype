@@ -123,6 +123,10 @@ export function TextProperties({ ref, onStatus, project, track, clip, disabled, 
     return () => node?.removeEventListener("change", finalize);
   });
   const { background, outline, shadow } = draft.style;
+  const content = <div className="text-content-field">Text
+    <RichTextEditor key={editorKey} ref={editor} clip={draft} label="Text content" disabled={locked} onChange={change}
+      onFinish={() => void finishContent()} onCancel={() => { if (!pending.current) reset(saved.current); }} />
+  </div>;
   return <section className="pane clip-properties text-properties" aria-label="Text properties">
     <h2>Text properties</h2>
     <p>Text saves when you leave the text editor or press Ctrl+Enter. Numbers save on Enter or when you leave the field.</p>
@@ -145,103 +149,116 @@ export function TextProperties({ ref, onStatus, project, track, clip, disabled, 
         if (group?.matches(".rich-text-editor")) { void finishContent(); return; }
         if (group || target instanceof HTMLInputElement && ["number", "color"].includes(target.type)) void finish();
       }}>
-      <fieldset disabled={locked}>
-        <legend>Content and typography</legend>
-        <div className="text-content-field">Text
-          <RichTextEditor key={editorKey} ref={editor} clip={draft} label="Text content" disabled={locked} onChange={change} onFinish={() => void finishContent()} onCancel={() => { if (!pending.current) reset(saved.current); }} />
-        </div>
-        <label>Font<select value={draft.style.fontFamily} onChange={(event) => {
-          const fontFamily = TEXT_FONTS.find((font) => font === event.target.value);
-          if (fontFamily) change({ ...draft, style: { ...draft.style, fontFamily } }, true);
-        }}>{TEXT_FONTS.map((font) => <option key={font}>{font}</option>)}</select></label>
-        <div className="text-font-fields">
-          <label>Font size<input type="number" min={8} max={400} step="any" value={Number.isFinite(draft.style.fontSize) ? draft.style.fontSize : ""}
-            onChange={(event) => change({ ...draft, style: { ...draft.style, fontSize: event.target.valueAsNumber } })} /></label>
-          <label>Text color<input type="color" value={draft.style.color}
-            onChange={(event) => change({ ...draft, style: { ...draft.style, color: event.target.value } })} /></label>
-        </div>
-        <label>Text alignment<select value={draft.style.align} onChange={(event) => {
-          const align = event.target.value;
-          if (align === "left" || align === "center" || align === "right") change({ ...draft, style: { ...draft.style, align } }, true);
-        }}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
-      </fieldset>
-      <fieldset disabled={locked}>
-        <legend>Background</legend>
-        <label className="text-effect-toggle"><input type="checkbox" checked={Boolean(background)} onChange={(event) => {
-          const style = { ...draft.style };
-          if (event.target.checked) style.background = { ...DEFAULT_TEXT_BACKGROUND };
-          else delete style.background;
-          change({ ...draft, style }, true);
-        }} />Enable text background</label>
-        {background && <>
-          <label>Background color<input type="color" value={background.color}
-            onChange={(event) => change({ ...draft, style: { ...draft.style, background: { ...background, color: event.target.value } } })} /></label>
-          <div className="text-effect-fields">
-            <label>Background opacity<input type="number" min={0} max={1} step="any"
-              value={Number.isFinite(background.opacity) ? background.opacity : ""}
-              onChange={(event) => change({ ...draft, style: { ...draft.style, background: { ...background, opacity: event.target.valueAsNumber } } })} /></label>
-            <label>Background padding (px)<input type="number" min={0} max={80} step="any"
-              value={Number.isFinite(background.padding) ? background.padding : ""}
-              onChange={(event) => change({ ...draft, style: { ...draft.style, background: { ...background, padding: event.target.valueAsNumber } } })} /></label>
+      {content}
+      <details open>
+        <summary>Typography</summary>
+        <fieldset disabled={locked} aria-label="Typography">
+          <label>Font<select value={draft.style.fontFamily} onChange={(event) => {
+            const fontFamily = TEXT_FONTS.find((font) => font === event.target.value);
+            if (fontFamily) change({ ...draft, style: { ...draft.style, fontFamily } }, true);
+          }}>{TEXT_FONTS.map((font) => <option key={font}>{font}</option>)}</select></label>
+          <div className="text-font-fields">
+            <label>Font size<input type="number" min={8} max={400} step="any" value={Number.isFinite(draft.style.fontSize) ? draft.style.fontSize : ""}
+              onChange={(event) => change({ ...draft, style: { ...draft.style, fontSize: event.target.valueAsNumber } })} /></label>
+            <label>Text color<input type="color" value={draft.style.color}
+              onChange={(event) => change({ ...draft, style: { ...draft.style, color: event.target.value } })} /></label>
           </div>
-        </>}
-      </fieldset>
-      <fieldset disabled={locked}>
-        <legend>Outline</legend>
-        <label className="text-effect-toggle"><input type="checkbox" checked={Boolean(outline)} onChange={(event) => {
-          const style = { ...draft.style };
-          if (event.target.checked) style.outline = { ...DEFAULT_TEXT_OUTLINE };
-          else delete style.outline;
-          change({ ...draft, style }, true);
-        }} />Enable text outline</label>
-        {outline && <div className="text-effect-fields">
-          <label>Outline color<input type="color" value={outline.color}
-            onChange={(event) => change({ ...draft, style: { ...draft.style, outline: { ...outline, color: event.target.value } } })} /></label>
-          <label>Outline width (px)<input type="number" min={0} max={40} step="any" value={Number.isFinite(outline.width) ? outline.width : ""}
-            onChange={(event) => change({ ...draft, style: { ...draft.style, outline: { ...outline, width: event.target.valueAsNumber } } })} /></label>
-        </div>}
-      </fieldset>
-      <fieldset disabled={locked}>
-        <legend>Shadow</legend>
-        <label className="text-effect-toggle"><input type="checkbox" checked={Boolean(shadow)} onChange={(event) => {
-          const style = { ...draft.style };
-          if (event.target.checked) style.shadow = { ...DEFAULT_TEXT_SHADOW };
-          else delete style.shadow;
-          change({ ...draft, style }, true);
-        }} />Enable text shadow</label>
-        {shadow && <>
-          <label>Shadow color<input type="color" value={shadow.color}
-            onChange={(event) => change({ ...draft, style: { ...draft.style, shadow: { ...shadow, color: event.target.value } } })} /></label>
-          <div className="text-effect-fields">
-            {(["opacity", "blur", "offsetX", "offsetY"] as const).map((field) => <label key={field}>
-              {field === "opacity" ? "Shadow opacity" : field === "blur" ? "Shadow blur (px)" : field === "offsetX" ? "Shadow horizontal offset (px)" : "Shadow vertical offset (px)"}
-              <input type="number" min={field === "offsetX" || field === "offsetY" ? -200 : 0}
-                max={field === "opacity" ? 1 : field === "blur" ? 80 : 200} step="any" value={Number.isFinite(shadow[field]) ? shadow[field] : ""}
-                onChange={(event) => change({ ...draft, style: { ...draft.style, shadow: { ...shadow, [field]: event.target.valueAsNumber } } })} />
-            </label>)}
+          <label>Text alignment<select value={draft.style.align} onChange={(event) => {
+            const align = event.target.value;
+            if (align === "left" || align === "center" || align === "right") change({ ...draft, style: { ...draft.style, align } }, true);
+          }}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+        </fieldset>
+      </details>
+      <details>
+        <summary>Background</summary>
+        <fieldset disabled={locked} aria-label="Background">
+          <label className="text-effect-toggle"><input type="checkbox" checked={Boolean(background)} onChange={(event) => {
+            const style = { ...draft.style };
+            if (event.target.checked) style.background = { ...DEFAULT_TEXT_BACKGROUND };
+            else delete style.background;
+            change({ ...draft, style }, true);
+          }} />Enable text background</label>
+          {background && <>
+            <label>Background color<input type="color" value={background.color}
+              onChange={(event) => change({ ...draft, style: { ...draft.style, background: { ...background, color: event.target.value } } })} /></label>
+            <div className="text-effect-fields">
+              <label>Background opacity<input type="number" min={0} max={1} step="any"
+                value={Number.isFinite(background.opacity) ? background.opacity : ""}
+                onChange={(event) => change({ ...draft, style: { ...draft.style, background: { ...background, opacity: event.target.valueAsNumber } } })} /></label>
+              <label>Background padding (px)<input type="number" min={0} max={80} step="any"
+                value={Number.isFinite(background.padding) ? background.padding : ""}
+                onChange={(event) => change({ ...draft, style: { ...draft.style, background: { ...background, padding: event.target.valueAsNumber } } })} /></label>
+            </div>
+          </>}
+        </fieldset>
+      </details>
+      <details>
+        <summary>Outline</summary>
+        <fieldset disabled={locked} aria-label="Outline">
+          <label className="text-effect-toggle"><input type="checkbox" checked={Boolean(outline)} onChange={(event) => {
+            const style = { ...draft.style };
+            if (event.target.checked) style.outline = { ...DEFAULT_TEXT_OUTLINE };
+            else delete style.outline;
+            change({ ...draft, style }, true);
+          }} />Enable text outline</label>
+          {outline && <div className="text-effect-fields">
+            <label>Outline color<input type="color" value={outline.color}
+              onChange={(event) => change({ ...draft, style: { ...draft.style, outline: { ...outline, color: event.target.value } } })} /></label>
+            <label>Outline width (px)<input type="number" min={0} max={40} step="any" value={Number.isFinite(outline.width) ? outline.width : ""}
+              onChange={(event) => change({ ...draft, style: { ...draft.style, outline: { ...outline, width: event.target.valueAsNumber } } })} /></label>
+          </div>}
+        </fieldset>
+      </details>
+      <details>
+        <summary>Shadow</summary>
+        <fieldset disabled={locked} aria-label="Shadow">
+          <label className="text-effect-toggle"><input type="checkbox" checked={Boolean(shadow)} onChange={(event) => {
+            const style = { ...draft.style };
+            if (event.target.checked) style.shadow = { ...DEFAULT_TEXT_SHADOW };
+            else delete style.shadow;
+            change({ ...draft, style }, true);
+          }} />Enable text shadow</label>
+          {shadow && <>
+            <label>Shadow color<input type="color" value={shadow.color}
+              onChange={(event) => change({ ...draft, style: { ...draft.style, shadow: { ...shadow, color: event.target.value } } })} /></label>
+            <div className="text-effect-fields">
+              {(["opacity", "blur", "offsetX", "offsetY"] as const).map((field) => <label key={field}>
+                {field === "opacity" ? "Shadow opacity" : field === "blur" ? "Shadow blur (px)" : field === "offsetX" ? "Shadow horizontal offset (px)" : "Shadow vertical offset (px)"}
+                <input type="number" min={field === "offsetX" || field === "offsetY" ? -200 : 0}
+                  max={field === "opacity" ? 1 : field === "blur" ? 80 : 200} step="any" value={Number.isFinite(shadow[field]) ? shadow[field] : ""}
+                  onChange={(event) => change({ ...draft, style: { ...draft.style, shadow: { ...shadow, [field]: event.target.valueAsNumber } } })} />
+              </label>)}
+            </div>
+          </>}
+        </fieldset>
+      </details>
+      <details>
+        <summary>Timing</summary>
+        <fieldset disabled={locked} aria-label="Timing">
+          <div className="text-timing" style={{ display: "contents" }}>
+            <label>Text track<select value={trackId} onChange={(event) => change(draft, true, event.target.value)}>
+              {[...project.textTracks].sort((a, b) => b.order - a.order).map((item) =>
+                <option key={item.id} value={item.id} disabled={item.locked && item.id !== track.id}>{item.name}{item.locked ? " (locked)" : ""}</option>)}
+            </select></label>
+            <label>Start frame<input type="number" min={0} step={1} value={Number.isFinite(draft.timelineStart) ? draft.timelineStart : ""}
+              onChange={(event) => change({ ...draft, timelineStart: event.target.valueAsNumber })} /></label>
+            <label>Duration frames<input type="number" min={1} step={1} value={Number.isFinite(draft.durationFrames) ? draft.durationFrames : ""}
+              onChange={(event) => change({ ...draft, durationFrames: event.target.valueAsNumber })} /></label>
           </div>
-        </>}
-      </fieldset>
-      <fieldset disabled={locked}>
-        <legend>Timing and placement</legend>
-        <div className="text-timing" style={{ display: "contents" }}>
-          <label>Text track<select value={trackId} onChange={(event) => change(draft, true, event.target.value)}>
-            {[...project.textTracks].sort((a, b) => b.order - a.order).map((item) =>
-              <option key={item.id} value={item.id} disabled={item.locked && item.id !== track.id}>{item.name}{item.locked ? " (locked)" : ""}</option>)}
-          </select></label>
-          <label>Start frame<input type="number" min={0} step={1} value={Number.isFinite(draft.timelineStart) ? draft.timelineStart : ""}
-            onChange={(event) => change({ ...draft, timelineStart: event.target.valueAsNumber })} /></label>
-          <label>Duration frames<input type="number" min={1} step={1} value={Number.isFinite(draft.durationFrames) ? draft.durationFrames : ""}
-            onChange={(event) => change({ ...draft, durationFrames: event.target.valueAsNumber })} /></label>
-        </div>
-        {(["x", "y", "scale", "opacity"] as const).map((field) => <label key={field}>{field === "x" ? "Horizontal position" : field === "y" ? "Vertical position" : field === "scale" ? "Text scale" : "Text opacity"}
-          <input type="number" step="any" min={field === "opacity" ? 0 : field === "scale" ? 0.01 : -10}
-            max={field === "opacity" ? 1 : 10} value={Number.isFinite(draft.transform[field]) ? draft.transform[field] : ""}
-            onChange={(event) => change({ ...draft, transform: { ...draft.transform, [field]: event.target.valueAsNumber } })} />
-        </label>)}
-        <label>Text box width (%)<input type="number" min={5} max={200} step="any" value={Number.isFinite(draft.width) ? draft.width * 100 : ""}
-          onChange={(event) => change({ ...draft, width: event.target.valueAsNumber / 100 })} /></label>
-      </fieldset>
+        </fieldset>
+      </details>
+      <details>
+        <summary>Placement</summary>
+        <fieldset disabled={locked} aria-label="Placement">
+          {(["x", "y", "scale", "opacity"] as const).map((field) => <label key={field}>{field === "x" ? "Horizontal position" : field === "y" ? "Vertical position" : field === "scale" ? "Text scale" : "Text opacity"}
+            <input type="number" step="any" min={field === "opacity" ? 0 : field === "scale" ? 0.01 : -10}
+              max={field === "opacity" ? 1 : 10} value={Number.isFinite(draft.transform[field]) ? draft.transform[field] : ""}
+              onChange={(event) => change({ ...draft, transform: { ...draft.transform, [field]: event.target.valueAsNumber } })} />
+          </label>)}
+          <label>Text box width (%)<input type="number" min={5} max={200} step="any" value={Number.isFinite(draft.width) ? draft.width * 100 : ""}
+            onChange={(event) => change({ ...draft, width: event.target.valueAsNumber / 100 })} /></label>
+        </fieldset>
+      </details>
     </form>
   </section>;
 }

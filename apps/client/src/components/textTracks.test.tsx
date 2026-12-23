@@ -297,6 +297,26 @@ describe("text editing gestures", () => {
     expect(group.style.display).toBe("none");
     clock.dispose();
   });
+  it("separates overlapping clips on one row while Preview keeps authored order and exclusive ends", () => {
+    const { project, clip, track, clock } = fixture();
+    track.clips.push({ ...clip, id: "next", text: "Second", timelineStart: 15 },
+      { ...clip, id: "third", text: "Third", timelineStart: 30 });
+    const view = render(<>
+      <TextTimelineRows project={project} clock={clock} zoom={DEFAULT_ZOOM} labelWidth={160}
+        selectedClipId={null} selectedTrackId={null} disabled={false} onSelect={vi.fn()} onSelectTrack={vi.fn()} />
+      <PreviewText project={project} clock={clock} controls={{ selectedClipId: null, onSelect: vi.fn(), onCommit: vi.fn() }} />
+    </>);
+    const blocks = Array.from(view.container.querySelectorAll<HTMLElement>(".text-clip"));
+    expect(blocks.map(block => block.style.top)).toEqual(["2px", "30px", "2px"]);
+    const visible = () => Array.from(view.container.querySelectorAll<SVGGElement>("[data-text-start]"))
+      .filter(group => group.style.display !== "none").map(group => group.dataset.textStart);
+    act(() => clock.seek(15));
+    expect(visible()).toEqual(["10", "15"]);
+    act(() => clock.seek(30));
+    expect(visible()).toEqual(["15", "30"]);
+    clock.dispose();
+  });
+
   it("trims text in shared project frames and cancels an unfinished gesture when editing becomes disabled", () => {
     const { project, clip, track, clock } = fixture(), onCommands = vi.fn().mockResolvedValue(true);
     const props = { project, clock, zoom: DEFAULT_ZOOM, labelWidth: 160, selectedClipId: clip.id, selectedTrackId: track.id,

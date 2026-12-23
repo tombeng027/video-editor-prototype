@@ -278,6 +278,154 @@ describe("shared modal input policy", () => {
     expect(localStorage.getItem("ve.follow-playhead-default.v1")).toBe("false");
   });
 
+  it("keeps subtitle selection, add, rename and lock on the chosen row", async () => {
+    const project = toStoredProject(clipboardProject());
+    project.dialogueTracks = ["A", "B"].map((id, order) => ({
+      id, name: "Speaker " + id, order, locked: false, burn: true, srt: true,
+      cues: [{ id: "line-" + id, text: "Words " + id, start: 10, end: 70 }],
+    }));
+    let saved = project;
+    vi.mocked(api.sendCommands).mockImplementation(async (_, commands) => {
+      const command = commands[0]!;
+      if (command.type === "ChangeDialogueTrack") {
+        const change = command.change;
+        saved = { ...saved, dialogueTracks: saved.dialogueTracks.map(row => row.id !== command.trackId ? row
+          : change.action === "lock" ? { ...row, locked: change.locked }
+          : change.action === "rename" ? { ...row, name: change.name } : row) };
+        return { ok: true, data: { project: saved, inverse: [] } };
+      }
+      const result = applyCommands(saved, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      saved = toStoredProject(result.project);
+      return { ok: true, data: { project: saved, inverse: result.inverse } };
+    });
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const row = (name: string) => within(screen.getByLabelText("Manage subtitle track " + name).closest<HTMLElement>(".subtitle-row")!);
+    fireEvent.click(row("Speaker B").getByText("Words B"));
+    const editor = screen.getByRole("form", { name: "Subtitle editor" });
+    expect(within(editor).getByLabelText("Subtitle text")).toHaveProperty("value", "Words B");
+    expect(within(editor).getByText("Timing").parentElement).toHaveProperty("open", false);
+    fireEvent.click(screen.getByText("Text list"));
+    expect(screen.getByLabelText("Subtitle destination")).toHaveProperty("value", "B");
+    fireEvent.click(screen.getByText("Close list"));
+    fireEvent.click(row("Speaker A").getByText("+ Subtitle"));
+    fireEvent.change(screen.getByLabelText("Subtitle text"), { target: { value: "New words" } });
+    fireEvent.click(screen.getByText("Add subtitle"));
+    await waitFor(() => expect(row("Speaker A").getByText("New words")).toBeTruthy());
+    const input = screen.getByLabelText("Name for Speaker B subtitle track");
+    fireEvent.change(input, { target: { value: "Narrator" } });
+    fireEvent.click(row("Speaker B").getByText("Rename"));
+    await screen.findByLabelText("Manage subtitle track Narrator");
+    fireEvent.click(row("Narrator").getByLabelText("Lock"));
+    await waitFor(() => expect(row("Narrator").getByText("+ Subtitle")).toHaveProperty("disabled", true));
+    expect(row("Speaker A").getByText("+ Subtitle")).toHaveProperty("disabled", false);
+    expect(saved.dialogueTracks.map(r => [r.name, r.locked, r.cues.length])).toEqual([["Speaker A", false, 2], ["Narrator", true, 1]]);
+  });
+
+  it("requires explicit confirmation for populated text and subtitle tracks", async () => {
+    const project = toStoredProject(clipboardProject());
+    project.textTracks = [{ ...newTextTrack(project), name: "Credits", clips: [newTextClip(project, 0)] }];
+    project.dialogueTracks = [{ id: "d", name: "Speech", locked: false, order: 0, burn: true, srt: true,
+      cues: [{ id: "first", text: "First", start: 0, end: 90 }] }];
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText("Manage Credits text track"));
+    fireEvent.click(screen.getByText("Delete text track…"));
+    const confirm = screen.getByRole("dialog", { name: "Delete track" });
+    expect(document.activeElement).toBe(within(confirm).getByText("Cancel"));
+    fireEvent.click(within(confirm).getByText("Cancel"));
+    fireEvent.click(screen.getByLabelText("Manage subtitle track Speech"));
+    fireEvent.click(screen.getByText("Delete subtitle track…"));
+    const subtitle = screen.getByRole("dialog", { name: "Delete track" });
+    expect(document.activeElement).toBe(within(subtitle).getByText("Cancel"));
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    vi.mocked(api.sendCommands).mockResolvedValueOnce({ ok: true, data: { project: { ...project, dialogueTracks: [] }, inverse: [] } });
+    fireEvent.click(within(subtitle).getByText("Delete track"));
+    await waitFor(() => expect(api.sendCommands).toHaveBeenCalledOnce());
+    expect(vi.mocked(api.sendCommands).mock.calls[0]![1]).toEqual([{
+      type: "DeleteTimedTextTrack", kind: "subtitle", trackId: "d", count: 1, projectId: project.id, updatedAt: project.updatedAt,
+    }]);
+  });
+
+  it("moves an overlapping subtitle with its residuals and cancels interrupted trims", async () => {
+    const project = toStoredProject(clipboardProject());
+    project.dialogueTracks = [{ id: "d", name: "Speech", locked: false, order: 0, burn: true, srt: true,
+      cues: [{ id: "first", text: "First", start: 0, end: 90 },
+        { id: "second", text: "Second", start: 15, end: 75, startOffset: 1, endOffset: -1 }] }];
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const timeline = within(screen.getByLabelText("Timeline"));
+    const move = timeline.getByRole("button", { name: "Second" });
+    const trim = timeline.getByRole("button", { name: "Trim subtitle end: Second" });
+    move.parentElement!.setPointerCapture = vi.fn();
+    const down = { button: 0, pointerId: 2, clientX: 100 };
+    const up = { ...down, clientX: 140 };
+    fireEvent.pointerDown(trim, down);
+    fireEvent.pointerMove(trim, up);
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(trim, up);
+    fireEvent.pointerDown(move, down);
+    fireEvent.lostPointerCapture(move);
+    fireEvent.pointerUp(move, up);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    vi.mocked(api.sendCommands).mockImplementationOnce(async (_, commands) => {
+      const result = applyCommands(project, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      return { ok: true, data: { project: result.project, inverse: result.inverse } };
+    });
+    fireEvent.pointerDown(move, down);
+    fireEvent.pointerMove(move, up);
+    fireEvent.pointerUp(move, up);
+    await waitFor(() => expect(api.sendCommands).toHaveBeenCalledOnce());
+    const command = vi.mocked(api.sendCommands).mock.calls[0]![1][0]!;
+    if (command.type !== "EditDialogueCue") throw new Error("Expected subtitle edit");
+    expect(command.cue).toMatchObject({ id: "second", startOffset: 1, endOffset: -1 });
+    expect(command.cue.start).toBeGreaterThan(15);
+    expect(command.cue.end - command.cue.start).toBe(60);
+    const current = applyCommands(project, [command]);
+    if (!current.ok) throw new Error(current.error.message);
+    vi.mocked(api.sendCommands).mockImplementationOnce(async (_, commands) => {
+      const result = applyCommands(current.project, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      return { ok: true, data: { project: result.project, inverse: result.inverse } };
+    });
+    const endHandle = await timeline.findByRole("button", { name: "Trim subtitle end: Second" });
+    fireEvent.pointerDown(endHandle, down);
+    fireEvent.pointerUp(endHandle, up);
+    await waitFor(() => expect(api.sendCommands).toHaveBeenCalledTimes(2));
+    const trimmed = vi.mocked(api.sendCommands).mock.calls[1]![1][0]!;
+    if (trimmed.type !== "EditDialogueCue") throw new Error("Expected subtitle trim");
+    expect(trimmed.cue.startOffset).toBe(1);
+    expect(trimmed.cue.endOffset).toBeUndefined();
+    expect(trimmed.cue.end).toBeGreaterThan(command.cue.end);
+  });
+
+  it("selects overlapping subtitles in the timeline and deletes only the selected cue", async () => {
+    const project = toStoredProject(clipboardProject());
+    project.dialogueTracks = [{ id: "d", name: "Speech", locked: false, order: 0, burn: true, srt: true,
+      cues: [{ id: "first", text: "First", start: 0, end: 30 }, { id: "second", text: "Second", start: 15, end: 45 }] }];
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    vi.mocked(api.sendCommands).mockImplementationOnce(async (_, commands) => {
+      const result = applyCommands(project, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      return { ok: true, data: { project: result.project, inverse: result.inverse } };
+    });
+    const timeline = screen.getByLabelText("Timeline");
+    const properties = screen.getByLabelText("Properties");
+    expect(within(timeline).queryByText("Import SRT")).toBeNull();
+    expect(within(properties).getByText("Import SRT")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    expect(screen.getAllByRole("menuitem").map(b => b.textContent)).toEqual(["Visual", "Audio", "Text"]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    fireEvent.click(within(timeline).getByRole("button", { name: "Second" }));
+    expect(within(properties).getByLabelText("Subtitle text")).toHaveProperty("value", "Second");
+    expect(view.container.querySelector(".timeline .caption-workspace")).toBeNull();
+    fireEvent.click(within(timeline).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(vi.mocked(api.sendCommands).mock.calls[0]?.[1]).toEqual([
+      { type: "RemoveDialogueCue", trackId: "d", cueId: "second" },
+    ]));
+    await waitFor(() => expect(within(timeline).queryByText("Second")).toBeNull());
+    expect(within(timeline).getByText("First")).toBeTruthy();
+  });
+
   it("toggles dialogue overlaps immediately across projects without changing selection or speaker labels", () => {
     const project = toStoredProject(clipboardProject());
     project.speakers = [{ id: "jo", name: "Jo" }];
@@ -292,18 +440,18 @@ describe("shared modal input policy", () => {
       fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     };
     const view = render(<Editor {...props} />);
-    fireEvent.click(screen.getByText("Expand Dialogue"));
-    fireEvent.click(screen.getByText("First"));
+    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(within(screen.getByLabelText("Text entries")).getByText("First"));
     expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
     expect(screen.getByText(/for 500 ms/)).toBeTruthy();
     toggle(true);
     expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
     expect(screen.queryByText(/for 500 ms/)).toBeNull();
     expect(screen.getAllByLabelText("Speaker unconfirmed")).toHaveLength(2);
-    expect((screen.getByLabelText("Dialogue text") as HTMLTextAreaElement).value).toBe("First");
+    expect((screen.getByLabelText("Subtitle text") as HTMLTextAreaElement).value).toBe("First");
     view.unmount();
     render(<Editor {...props} project={{ ...project, id: "different" }} />);
-    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("Text list"));
     expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
     toggle(false);
     expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
@@ -492,7 +640,8 @@ describe("shared modal input policy", () => {
       return { ok: true, data: { project, inverse: applied.inverse } };
     });
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add text track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Text" }));
     fireEvent.click(await screen.findByRole("button", { name: "+ Text" }));
     const text = await screen.findByLabelText("Text content");
     const original = structuredClone(project.textTracks);
@@ -536,6 +685,199 @@ describe("shared modal input policy", () => {
     });
     expect(screen.getByRole("button", { name: "Export" })).toHaveProperty("disabled", false);
   });
+  it.each([280, 520])("keeps Text expansion temporary for a %i px timeline across toggles and reopen", height => {
+    localStorage.setItem("ve.layout.v1", JSON.stringify({ timelineHeight: height }));
+    const open = () => render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const view = open();
+    const timeline = () => screen.getByLabelText("Timeline").style.height;
+    const expand = () => fireEvent.click(screen.getByText("Text list"));
+    expand();
+    expect(timeline()).toBe(height + "px");
+    fireEvent.click(screen.getByText("Close list"));
+    expect(timeline()).toBe(height + "px");
+    expand();
+    view.unmount();
+    open();
+    expect(timeline()).toBe(height + "px");
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("resizes the displayed Text height, saves manual changes and honors Reset layout", () => {
+    render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const height = () => screen.getByLabelText("Timeline").style.height;
+    const splitter = screen.getByLabelText("Resize timeline");
+    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.keyDown(splitter, { key: "ArrowDown" });
+    expect(height()).toBe("270px");
+    fireEvent.click(screen.getByText("Close list"));
+    expect(height()).toBe("270px");
+    fireEvent.click(screen.getByText("Text list"));
+    Object.defineProperty(splitter, "setPointerCapture", { value: vi.fn() });
+    fireEvent.pointerDown(splitter, { pointerId: 1, clientY: 100 });
+    fireEvent.pointerMove(splitter, { pointerId: 1, clientY: 70 });
+    expect(height()).toBe("300px");
+    fireEvent.pointerMove(splitter, { pointerId: 1, clientY: 100 });
+    expect(height()).toBe("270px");
+    fireEvent.pointerMove(splitter, { pointerId: 1, clientY: 70 });
+    fireEvent.pointerUp(splitter, { pointerId: 1, clientY: 70 });
+    fireEvent.click(screen.getByText("Close list"));
+    expect(height()).toBe("300px");
+    expect(JSON.parse(localStorage.getItem("ve.layout.v1")!).timelineHeight).toBe(300);
+    fireEvent.click(screen.getByText("Reset layout"));
+    fireEvent.click(screen.getByText("Text list"));
+    expect(height()).toBe("280px");
+    fireEvent.click(screen.getByText("Reset layout"));
+    expect(height()).toBe("280px");
+    fireEvent.click(screen.getByText("Close list"));
+    expect(height()).toBe("280px");
+  });
+
+  it("lists Text entries together in time order and routes each selection without writing", async () => {
+    const project = structuredClone(response.project);
+    project.textTracks = [{ ...newTextTrack(project), name: "Credits", locked: true, visible: false,
+      clips: [{ ...newTextClip(project, 30), text: "End card" }] }];
+    project.captionCues = [{ id: "first", start: 0, end: 10, text: "Opening" },
+      { id: "next", start: 30, end: 45, text: "Closing" }];
+    const user = userEvent.setup();
+    render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Text list" }));
+    const entries = within(screen.getByRole("group", { name: "Text entries" })).getAllByRole("button");
+    expect(entries).toHaveLength(3);
+    expect(entries[0]!.textContent).toMatch(/Subtitle.*Opening/);
+    expect(entries[1]!.textContent).toMatch(/Text.*Credits.*Hidden.*Locked.*End card/);
+    expect(entries[2]!.textContent).toMatch(/Subtitle.*Closing/);
+    await user.click(entries[1]!);
+    expect(entries[1]!.getAttribute("aria-pressed")).toBe("true");
+    const editor = screen.getByLabelText("Text content");
+    expect(screen.getByLabelText("Text properties").contains(editor)).toBe(true);
+    for (const name of ["Typography", "Background", "Outline", "Shadow", "Timing", "Placement"]) {
+      const summary = screen.getByText(name, { selector: "summary" });
+      const section = summary.closest("details")!;
+      const initial = section.open;
+      await user.click(summary);
+      expect(section.open).toBe(!initial);
+      expect(screen.getByLabelText("Text content")).toBe(editor);
+    }
+    expect(editor.getAttribute("contenteditable")).toBe("false");
+    expect(screen.getByLabelText("Font size").matches(":disabled")).toBe(true);
+    await user.click(entries[0]!);
+    expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Opening");
+    expect(entries[1]!.getAttribute("aria-pressed")).toBe("false");
+    expect(entries[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("hands off Title and Dialogue only after the previous edit is confirmed", async () => {
+    let project = structuredClone(response.project);
+    const title = newTextClip(project, 0);
+    project.textTracks = [{ ...newTextTrack(project), clips: [title] }];
+    project.captionCues = [{ id: "cue", start: 1, end: 15, text: "Dialogue" }];
+    let release!: () => void;
+    const gate = () => new Promise<void>(resolve => { release = resolve; });
+    let pending = gate();
+    vi.mocked(api.sendCommands).mockImplementation(async (_, commands) => {
+      await pending;
+      const result = applyCommands(project, commands);
+      if (!result.ok) throw new Error(result.error.message);
+      project = result.project;
+      return { ok: true, data: { project, inverse: result.inverse } };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const selectTitle = () => fireEvent.click(within(view.getByLabelText("Text entries")).getByRole("button", { name: /Text/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    selectTitle();
+    const cue = screen.getByRole("button", { name: "Select caption: Dialogue" });
+    const size = screen.getByLabelText("Font size");
+    fireEvent.change(size, { target: { value: "401" } });
+    fireEvent.click(cue);
+    expect(screen.queryByLabelText("Caption text")).toBeNull();
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.change(size, { target: { value: "78" } });
+    fireEvent.click(cue);
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+    expect(screen.queryByLabelText("Caption text")).toBeNull();
+    await act(async () => { release(); await pending; });
+    expect(screen.queryByLabelText("Font size")).toBeNull();
+    const field = screen.getByLabelText("Caption text");
+    fireEvent.change(field, { target: { value: "" } });
+    selectTitle();
+    expect(screen.queryByLabelText("Font size")).toBeNull();
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+    pending = gate();
+    fireEvent.change(field, { target: { value: "Edited dialogue" } });
+    selectTitle();
+    expect(api.sendCommands).toHaveBeenCalledTimes(2);
+    expect(screen.queryByLabelText("Font size")).toBeNull();
+    await act(async () => { release(); await pending; });
+    expect(screen.getByLabelText("Font size")).toHaveProperty("value", "78");
+    expect(screen.queryByLabelText("Caption text")).toBeNull();
+    expect(project.captionCues[0]!.text).toBe("Edited dialogue");
+    expect(project.textTracks[0]!.clips[0]!.text).toBe(title.text);
+  });
+
+  it("keeps the Title draft on a failed Dialogue switch and requires an explicit recovery", async () => {
+    const project = structuredClone(response.project);
+    project.textTracks = [{ ...newTextTrack(project), clips: [newTextClip(project, 0)] }];
+    project.captionCues = [{ id: "saved", text: "Saved line", start: 1, end: 15 }];
+    vi.mocked(api.sendCommands).mockResolvedValueOnce({
+      ok: false, code: "SAVE_FAILED", message: "Disk full.", outcome: "not-applied",
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.keyDown(view.container.querySelector("[data-clip-id]")!, { key: "Enter" });
+    const size = screen.getByLabelText("Font size");
+    await user.click(size);
+    fireEvent.change(size, { target: { value: "78" } });
+    const cue = within(screen.getByLabelText("Text entries")).getByRole("button", { name: /Saved line/ });
+    await user.click(cue);
+    const discard = await screen.findByRole("button", { name: "Discard unsaved text changes" });
+    await user.click(cue);
+    expect(screen.queryByLabelText("Caption text")).toBeNull();
+    expect(size).toHaveProperty("value", "78");
+    await user.click(discard);
+    await user.click(cue);
+    expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Saved line");
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+  });
+
+  it("hands off a title to a locked Dialogue row for reading and back without editing", () => {
+    const original = structuredClone(response.project);
+    original.textTracks = [{ ...newTextTrack(original), clips: [newTextClip(original, 0)] }];
+    original.captionCues = [{ id: "read", text: "Locked line", start: 0, end: 15 }];
+    const project = toStoredProject(original);
+    project.dialogueTracks[0]!.locked = true;
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const selectTitle = () => fireEvent.keyDown(view.container.querySelector("[data-clip-id]")!, { key: "Enter" });
+    selectTitle();
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(within(screen.getByLabelText("Text entries")).getByRole("button", { name: /Locked line/ }));
+    expect(screen.getByLabelText("Subtitle text")).toHaveProperty("readOnly", true);
+    expect(screen.queryByLabelText("Font size")).toBeNull();
+    selectTitle();
+    expect(screen.queryByLabelText("Subtitle text")).toBeNull();
+    expect(screen.getByLabelText("Font size")).toBeDefined();
+    expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("keeps a new caption draft until explicit Add or Cancel before selecting a title", () => {
+    const project = structuredClone(response.project);
+    project.textTracks = [{ ...newTextTrack(project), clips: [newTextClip(project, 0)] }];
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const selectTitle = () => fireEvent.keyDown(view.container.querySelector("[data-clip-id]")!, { key: "Enter" });
+    selectTitle();
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
+    fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Unsaved" } });
+    selectTitle();
+    expect(screen.queryByLabelText("Font size")).toBeNull();
+    expect(screen.getByLabelText("Caption text")).toHaveProperty("value", "Unsaved");
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel draft" }));
+    selectTitle();
+    expect(screen.getByLabelText("Font size")).toBeDefined();
+  });
+
   it("protects Text Properties when switching clips and waits for the confirmed edit", async () => {
     let project = structuredClone(response.project);
     const source = newTextClip(project, 0), other = { ...newTextClip(project, 120), text: "Other" };
@@ -668,9 +1010,11 @@ describe("shared modal input policy", () => {
     const project = toStoredProject(clipboardProject());
     project.speakers = [{ id: "jo", name: "Jo" }];
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    expect(screen.getByText(/Preview stacks Dialogue/)).toBeTruthy();
-    expect(screen.queryByText("Expand captions")).toBeNull();
-    expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByText("Text list"));
+    expect(screen.getByText(/Preview stacks subtitles/)).toBeTruthy();
+    expect(screen.getByText("Import SRT")).toBeTruthy();
+    expect(screen.queryByText("New caption at playhead")).toBeNull();
+    expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false);
   });
   it("replaces SRT captions as one confirmed Undo/Redo step and blocks media shortcuts during confirmation", async () => {
     let project = clipboardProject();
@@ -685,7 +1029,7 @@ describe("shared modal input policy", () => {
     const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     const file = new File([], "captions.srt");
     Object.defineProperty(file, "arrayBuffer", {
       value: async () => new TextEncoder().encode("1\n00:00:01,000 --> 00:00:02,000\nImported").buffer,
@@ -887,7 +1231,7 @@ describe("shared modal input policy", () => {
       return { ok: true, data: { project, inverse: result.inverse } };
     });
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={close} />);
-    fireEvent.click(screen.getByText("Expand captions"));
+    fireEvent.click(screen.getByText("Text list"));
     fireEvent.click(screen.getByRole("button", { name: "Select caption: Saved" }));
     const text = screen.getByLabelText("Caption text");
     fireEvent.change(text, { target: { value: " " } });
@@ -900,7 +1244,7 @@ describe("shared modal input policy", () => {
     expect(api.sendCommands).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => { confirm(); await pending; });
-    await screen.findByText(/Captions are not included unless Burn in captions/);
+    await screen.findByText(/Captions are not included in the video unless Burn in captions/);
     expect(project.captionCues[0]?.text).toBe("Final");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.change(text, { target: { value: "Before leaving" } });
@@ -930,7 +1274,7 @@ describe("shared modal input policy", () => {
     Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
     fireEvent.pointerDown(view.container.querySelector(".tl-clip")!, { button: 0, clientX: 10, pointerId: 1 });
     fireEvent.pointerCancel(content);
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
     const waitForCaptionReady = () => waitFor(() => {
       expect((screen.getByRole("button", { name: "Delete caption" }) as HTMLButtonElement).disabled).toBe(false);
@@ -946,9 +1290,9 @@ describe("shared modal input policy", () => {
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Edited caption" } });
     expect(screen.getByText("Editing caption")).toBeDefined();
     expect(project.captionCues[0]?.text).toBe("Manual caption");
-    fireEvent.click(screen.getByRole("button", { name: "Collapse captions" }));
-    await screen.findByRole("button", { name: "Expand captions" });
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close list" }));
+    await screen.findByRole("button", { name: "Text list" });
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     await waitFor(() => expect(project.captionCues[0]?.text).toBe("Edited caption"));
     await waitForCaptionReady();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -964,7 +1308,7 @@ describe("shared modal input policy", () => {
     await waitFor(() => expect(screen.getByText("1 cue")).toBeDefined());
     expect(project.tracks).toEqual(originalTracks);
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(screen.getByText(/Captions are not included unless Burn in captions is enabled/)).toBeDefined();
+    expect(screen.getByText(/Captions are not included in the video unless Burn in captions is enabled/)).toBeDefined();
   });
   it("saves grouped crop fields through confirmed commands and Undo/Redo while preserving other clip edits", async () => {
     let project = structuredClone(response.project);
@@ -1147,7 +1491,8 @@ describe("shared modal input policy", () => {
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "INVALID_REQUEST",
       message: "Invalid command list.", outcome: "not-applied" });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await screen.findByText("The editor could not send this edit");
     expect(screen.getByRole("alert").textContent).toContain("Restart the app");
     expect(screen.getByRole("alert").textContent).toContain("The edit was not applied");
@@ -1173,7 +1518,8 @@ describe("shared modal input policy", () => {
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Developer tools" })).toBeNull();
     expect(api.getUnknownEditErrors).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await screen.findByText("This edit could not be applied");
     expect(api.recordUnknownEditError).toHaveBeenCalledExactlyOnceWith(config, {
       code: "NEW_ENGINE_CASE", stage: "submit", outcome: "not-applied", operation: "track-edit", diagnosticId,
@@ -1213,7 +1559,8 @@ describe("shared modal input policy", () => {
     } }));
     vi.mocked(api.recordUnknownEditError).mockResolvedValue({ ok: false, code: "ERROR_INBOX_FULL", message: "Full." });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await screen.findByText(/This unknown error could not be recorded for development/, { selector: "p.error" });
     expect(screen.getByRole("button", { name: "← Projects" }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("button", { name: "Retry edit" })).toBeNull();
@@ -1229,7 +1576,8 @@ describe("shared modal input policy", () => {
     vi.mocked(api.getProject).mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Offline." })
       .mockResolvedValueOnce({ ok: true, data: { ...response, folder: "C:\\Another" } });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await screen.findByText("A different project may now be open");
     fireEvent.click(screen.getByRole("button", { name: "Load saved project for review" }));
     await screen.findByText("The editor lost contact with the editing engine");
@@ -1263,7 +1611,7 @@ describe("shared modal input policy", () => {
     expect(JSON.parse(localStorage.getItem("ve.layout.v1")!).propertiesWidth).toBe(290);
     fireEvent.click(screen.getByRole("button", { name: "Show assistant" }));
     expect(screen.getByRole("region", { name: "AI Assistant" })).toBeDefined();
-    expect(view.container.querySelector(".upper")!.children[4]).toBe(pane);
+    expect(view.container.querySelector(".upper")!.children[4]).toBe(pane.parentElement);
     Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
     try {
       const event = new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 180 });
@@ -1343,12 +1691,13 @@ describe("shared modal input policy", () => {
     const result = deferred<Awaited<ReturnType<typeof api.sendCommands>>>();
     vi.mocked(api.sendCommands).mockReturnValue(result.promise);
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     expect(screen.getByText(/Saving your edit\./).closest('[role="status"]')?.className).toBe("muted");
     expect(screen.queryByText(/Command outcome is unresolved/)).toBeNull();
     expect(screen.getByText("Resolve the pending edit using the recovery controls before importing or changing assets.")).toBeDefined();
     expect(screen.getByRole("button", { name: "Undo" }).title).toBe("Resolve the pending edit before using Undo");
-    expect(screen.getByRole("button", { name: "Add visual track" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Add track" }).hasAttribute("disabled")).toBe(true);
     const applied = applyCommands(response.project, vi.mocked(api.sendCommands).mock.calls[0]![1]);
     if (!applied.ok) throw new Error(applied.error.message);
     await act(async () => result.resolve({ ok: true, data: { project: applied.project, inverse: applied.inverse } }));
@@ -1374,7 +1723,7 @@ describe("shared modal input policy", () => {
     expect(prepare.hasAttribute("disabled")).toBe(true);
     fireEvent.click(prepare);
     expect(api.updatePreviewJob).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "Add visual track" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "Add track" }).hasAttribute("disabled")).toBe(false);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Refresh preview status" })));
     expect(screen.getByRole("menuitem", { name: "Prepare optimized preview" }).hasAttribute("disabled")).toBe(true);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Refresh preview status" })));
@@ -1421,7 +1770,8 @@ describe("shared modal input policy", () => {
       recoveredFromBackup health={health} onClose={vi.fn()} />);
     expect(screen.getByText("Backup loaded")).toBeDefined();
     expect(screen.getByText(/has not been saved to the main file yet/)).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     expect(screen.getByText("Saving…")).toBeDefined();
     expect(screen.queryByText("Autosaved")).toBeNull();
     const commands = vi.mocked(api.sendCommands).mock.calls[0]![1];
@@ -1445,7 +1795,8 @@ describe("shared modal input policy", () => {
       return { ok: true, data: { project: applied.project, inverse: applied.inverse } };
     });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await waitFor(() => expect(screen.getByText("Save failed")).toBeDefined());
     expect(screen.getByRole("alert").textContent).toContain("The edit was not applied");
     expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(true);
@@ -1465,7 +1816,8 @@ describe("shared modal input policy", () => {
     vi.mocked(api.sendCommands).mockResolvedValue({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." });
     vi.mocked(api.getCommandOperation).mockResolvedValue({ ok: false, code: "UNREACHABLE", message: "Offline." });
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await waitFor(() => expect(screen.getByText("Save unconfirmed")).toBeDefined());
     expect(screen.queryByText("Save failed")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry edit" })).toBeNull();
@@ -1480,7 +1832,8 @@ describe("shared modal input policy", () => {
         attemptId, error: { code, message: "Could not write project." } } }));
     render(<Editor config={config} project={response.project} folder={response.folder}
       recoveredFromBackup health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await waitFor(() => expect(screen.getByText("Save unconfirmed")).toBeDefined());
     expect(screen.queryByRole("button", { name: "Retry edit" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Check whether edit saved" }));
@@ -1499,7 +1852,8 @@ describe("shared modal input policy", () => {
       error: { code: "NOT_FOUND", message: "Track missing." },
     } }));
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("The edit was not applied"));
     expect(screen.getByText("Autosaved")).toBeDefined();
     expect(screen.queryByText("Save failed")).toBeNull();
@@ -2778,7 +3132,8 @@ describe("Editor refresh recovery", () => {
     });
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     await act(async () => proxyHook.onDone?.());
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add track" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
     await waitFor(() => expect(api.sendCommands).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.getByRole("button", { name: "Select overlay track 1" })).toBeDefined());
 

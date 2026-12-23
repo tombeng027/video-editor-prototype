@@ -40,6 +40,12 @@ describe("text clipboard and splitting", () => {
     const target = { ...newTextTrack(project), clips: [{ ...clip, id: "other" }] };
     const occupied = { ...project, textTracks: [...project.textTracks, target] };
     expect(planPasteText(occupied, copied, 10, false, undefined, target.id)).toMatchObject({ conflict: true });
+    expect(planPasteText(occupied, copied, 10, false, undefined, target.id, true)).toMatchObject({
+      ok: true, commands: [{ type: "AddTextClip", trackId: target.id, clip: { timelineStart: 10 } }],
+    });
+    const locked = { ...project, textTracks: [...project.textTracks, { ...target, locked: true }] };
+    expect(planPasteText(locked, copied, 10, false, undefined, target.id, true).ok).toBe(false);
+    expect(planPasteText(project, copied, 10, false, undefined, target.id, true).ok).toBe(false);
     const result = planPasteText(project, copied, 10, true, undefined, target.id);
     expect(result.ok).toBe(false);
     expect(result).not.toHaveProperty("commands");

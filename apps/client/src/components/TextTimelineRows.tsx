@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { TrackNameSchema, type Command, type Project, type TextClip, type TextTrack } from "@ve/schema";
+import { TimedTextTrackLabel } from "./TimedTextTrackLabel.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Command, Project, TextClip } from "@ve/schema";
 import type { PlayheadClock } from "../clock.js";
 import { framesToPx } from "../timelineMath.js";
 import { newTextClip } from "../textOps.js";
+import { retimeText, timedTextSlots } from "@ve/timeline-core";
 
 type Props = {
   project: Project; clock: PlayheadClock; zoom: number; labelWidth: number;
@@ -10,42 +12,17 @@ type Props = {
   disabled: boolean; onSelect: (id: string) => void; onSelectTrack: (id: string) => void;
   onCommands?: (commands: Command[]) => Promise<boolean>;
 };
-function TrackLabel({ track, tracks, project, clock, disabled, onCommands, onSelectTrack }: {
-  track: TextTrack; tracks: TextTrack[]; project: Project; clock: PlayheadClock; disabled: boolean;
-  onCommands: (commands: Command[]) => Promise<boolean>; onSelectTrack: (id: string) => void;
-}) {
-  const [name, setName] = useState(track.name), [error, setError] = useState<string | null>(null);
-  const index = tracks.indexOf(track);
-  return <div className="tl-track-label text-track-label" onPointerDown={(event) => { event.stopPropagation(); onSelectTrack(track.id); }}>
-    <form onSubmit={(event) => {
-      event.preventDefault();
-      const parsed = TrackNameSchema.safeParse(name.trim());
-      if (!parsed.success) { setError("Use a nonblank track name of up to 80 characters."); return; }
-      setError(null);
-      void onCommands([{ type: "UpdateTextTrack", trackId: track.id, name: parsed.data }]);
-    }}>
-      <input aria-label={`Name for ${track.name} text track`} value={name} onChange={(event) => setName(event.target.value)} disabled={disabled || track.locked} />
-      <button disabled={disabled || track.locked} title="Rename text track">Rename</button>
-    </form>
-    <div className="row">
-      <button disabled={disabled || track.locked} onClick={() => { clock.pause(); void onCommands([{ type: "AddTextClip", trackId: track.id, clip: newTextClip(project, clock.frame) }]); }}>+ Text</button>
-      <button disabled={disabled} aria-pressed={track.visible} title="Show or hide this text track"
-        onClick={() => void onCommands([{ type: "UpdateTextTrack", trackId: track.id, visible: !track.visible }])}>{track.visible ? "Hide" : "Show"}</button>
-      <button disabled={disabled} aria-pressed={track.locked} title="Lock or unlock this text track"
-        onClick={() => void onCommands([{ type: "UpdateTextTrack", trackId: track.id, locked: !track.locked }])}>{track.locked ? "Unlock" : "Lock"}</button>
-      {([-1, 1] as const).map((direction) => <button key={direction} disabled={disabled || track.locked || !tracks[index + direction] || tracks[index + direction]?.locked}
-        aria-label={`Move ${track.name} text track ${direction === -1 ? "up" : "down"}`}
-        onClick={() => { const other = tracks[index + direction]; if (other) void onCommands([{ type: "SwapTextTrackOrder", firstTrackId: track.id, secondTrackId: other.id }]); }}>{direction === -1 ? "^" : "v"}</button>)}
-      <button disabled={disabled || track.locked || track.clips.length > 0} title="Remove empty text track"
-        onClick={() => void onCommands([{ type: "RemoveTextTrack", trackId: track.id }])}>X</button>
-    </div>
-    {error && <span role="alert">{error}</span>}
-  </div>;
-}
 export function TextTimelineRows({ project, clock, zoom, labelWidth, selectedClipId, selectedTrackId, disabled, onSelect, onSelectTrack, onCommands }: Props) {
-  const tracks = [...project.textTracks].sort((a, b) => b.order - a.order);
+  const tracks = useMemo(() => [...project.textTracks].sort((a, b) => b.order - a.order), [project.textTracks]);
   const gesture = useRef<{ clip: TextClip; trackId: string; x: number; edge?: string } | null>(null);
   const [draft, setDraft] = useState<TextClip | null>(null);
+  const layout = useMemo(() => tracks.map(track => {
+    const clips = track.clips.map(saved => draft?.id === saved.id ? draft : saved);
+    const slots = timedTextSlots(clips.map(clip => ({
+      id: clip.id, start: clip.timelineStart, end: clip.timelineStart + clip.durationFrames,
+    })));
+    return { track, clips, ...slots };
+  }), [tracks, draft]);
   useEffect(() => { gesture.current = null; setDraft(null); }, [project, disabled]);
   useEffect(() => {
     const cancel = (event: KeyboardEvent) => {
@@ -73,8 +50,9 @@ export function TextTimelineRows({ project, clock, zoom, labelWidth, selectedCli
       if (!current) return;
       const delta = Math.round((event.clientX - current.x) / framesToPx(1, project.settings.fps, zoom));
       const { clip, edge } = current;
-      const start = edge === "right" ? clip.timelineStart : Math.max(0, edge === "left" ? Math.min(clip.timelineStart + clip.durationFrames - 1, clip.timelineStart + delta) : clip.timelineStart + delta);
-      setDraft({ ...clip, timelineStart: start, durationFrames: edge === "left" ? clip.timelineStart + clip.durationFrames - start : edge === "right" ? Math.max(1, clip.durationFrames + delta) : clip.durationFrames });
+      const { start, end } = retimeText({ start: clip.timelineStart, end: clip.timelineStart + clip.durationFrames },
+        edge === "left" ? "start" : edge === "right" ? "end" : "move", delta);
+      setDraft({ ...clip, timelineStart: start, durationFrames: end - start });
     }}
     onPointerUp={(event) => {
       const current = gesture.current;
@@ -89,16 +67,19 @@ export function TextTimelineRows({ project, clock, zoom, labelWidth, selectedCli
       setDraft(null);
     }}
     onPointerCancel={() => { gesture.current = null; setDraft(null); }}>
-    {tracks.map((track) => <div key={track.id} data-track-id={track.id} data-text-track={track.id}
+    {layout.map(({ track, clips, positions, count }) => <div key={track.id} data-track-id={track.id} data-text-track={track.id}
+      style={count > 1 ? { minHeight: count * 28 } : undefined}
       className={`tl-lane text-lane${track.locked ? " locked-track" : ""}${!track.visible ? " hidden-text-track" : ""}${selectedTrackId === track.id ? " selected-track" : ""}`}>
-      {onCommands && <TrackLabel key={`${track.id}:${track.name}`} track={track} tracks={tracks} project={project} clock={clock}
-        disabled={disabled} onCommands={onCommands} onSelectTrack={onSelectTrack} />}
-      {track.clips.map((saved) => {
-        const clip = draft?.id === saved.id ? draft : saved;
+      {onCommands && <TimedTextTrackLabel key={`${track.id}:${track.name}`} kind="text" track={track} tracks={tracks}
+        project={project} disabled={disabled} onCommand={command => void onCommands([command])} onSelectTrack={onSelectTrack}
+        onAdd={() => { clock.pause(); void onCommands([{ type: "AddTextClip", trackId: track.id, clip: newTextClip(project, clock.frame) }]); }} />}
+      {clips.map(clip => {
         return <div key={clip.id} role="button" tabIndex={0} data-clip-id={clip.id} data-track-locked={track.locked}
           aria-label={`Text clip: ${clip.text}`} title={`${clip.text}\nDrag to move; drag the edges to trim. Properties provides exact frame edits.`}
           className={`tl-clip text-clip${selectedClipId === clip.id ? " selected" : ""}`}
-          style={{ left: labelWidth + framesToPx(clip.timelineStart, project.settings.fps, zoom), width: Math.max(2, framesToPx(clip.durationFrames, project.settings.fps, zoom)) }}
+          style={{ left: labelWidth + framesToPx(clip.timelineStart, project.settings.fps, zoom),
+            width: Math.max(2, framesToPx(clip.durationFrames, project.settings.fps, zoom)),
+            ...(count > 1 && { top: 2 + positions.get(clip.id)! * 28, height: 24, bottom: "auto" }) }}
           onKeyDown={(event) => { if (event.key === "Enter") { onSelect(clip.id); onSelectTrack(track.id); } }}>
           <span data-text-trim="left" className="text-trim left" />
           {clip.text}

@@ -51,7 +51,7 @@ function setup(initial: Project | StoredProject = makeProject(), rejectFirst = f
       }} />;
   }
   const view = render(<Harness />);
-  const expand = () => fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+  const expand = () => fireEvent.click(screen.getByRole("button", { name: "Text list" }));
   const select = () => fireEvent.click(screen.getByRole("button", { name: "Select caption: First caption" }));
   return { ...view, clock, sent, onExpand, onScroll, expand, select };
 }
@@ -68,10 +68,39 @@ describe("Dialogue wording", () => {
   };
   const begin = (reject = false) => {
     const view = setup(fixture(), reject);
-    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("Text list"));
     fireEvent.click(screen.getByText("Editable line"));
-    return { ...view, field: screen.getByLabelText("Dialogue text") as HTMLTextAreaElement };
+    return { ...view, field: screen.getByLabelText("Subtitle text") as HTMLTextAreaElement };
   };
+  it("preserves untouched subtitle edges and metadata through edits, deletion and undo", () => {
+    const original = fixture();
+    const row = original.dialogueTracks[1]!;
+    original.speakers = [{ id: "speaker", name: "Jo" }];
+    const cue = { ...row.cues[0]!, speakerId: "speaker", startOffset: -30, style: { bold: true } };
+    row.cues = [cue];
+    const edit = { type: "EditDialogueCue", trackId: row.id,
+      cue: { id: cue.id, text: "New words", start: 30, startOffset: -30, end: 60 } } as const;
+    const changed = applyCommands(original, [edit]);
+    if (!changed.ok) throw new Error(changed.error.message);
+    const saved = changed.project.dialogueTracks[1]!.cues[0]!;
+    expect(saved).toMatchObject({ speakerId: "speaker", style: { bold: true }, startOffset: -30, end: 60 });
+    expect(saved.endOffset).toBeUndefined();
+    expect(applyCommands(changed.project, changed.inverse)).toMatchObject({ ok: true, project: original });
+    const deleted = applyCommands(original, [{ type: "RemoveDialogueCue", trackId: row.id, cueId: cue.id }]);
+    if (!deleted.ok) throw new Error(deleted.error.message);
+    expect(applyCommands(deleted.project, deleted.inverse)).toMatchObject({ ok: true, project: original });
+    expect(applyCommands(original, [{ ...edit, trackId: "row0" }])).toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
+  });
+  it("adds manual text to an unlocked imported row without moving another cue", async () => {
+    const { sent } = begin();
+    fireEvent.click(screen.getByText("New subtitle at playhead"));
+    fireEvent.change(screen.getByLabelText("Subtitle text"), { target: { value: "New line" } });
+    fireEvent.click(screen.getByText("Add subtitle"));
+    await waitFor(() => expect(sent.mock.calls[0]?.[0]).toMatchObject([
+      { type: "AddDialogueCue", trackId: "row1", cue: { text: "New line", start: 30 } },
+    ]));
+    expect(screen.getByText("Editable line")).toBeTruthy();
+  });
   it("distinguishes matching lines, preserves literal punctuation and keeps uncertainty out of edits", async () => {
     const project = fixture();
     project.speakers = [{ id: "j", name: "Jo" }, { id: "s", name: "Sam" }];
@@ -79,14 +108,14 @@ describe("Dialogue wording", () => {
       id, speakerId: id, text: "Ready?", start: 30, startOffset: -30, end: 30, endOffset: (i + 1) * 30,
     }));
     const { sent } = setup(project);
-    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("Text list"));
     const jo = screen.getByRole("button", { name: /Jo Speaker unconfirmed.*00:00:00,999.*00:00:01,001.*Ready\?/ });
     const sam = screen.getByRole("button", { name: /Sam Speaker unconfirmed.*00:00:01,002.*Ready\?/ });
     expect(screen.getAllByLabelText("Speaker unconfirmed")).toHaveLength(2);
     fireEvent.click(sam);
     expect(screen.getAllByText("Sam")).toHaveLength(2);
     expect(screen.getAllByText("00:00:00,999 → 00:00:01,002")).toHaveLength(2);
-    const field = screen.getByLabelText("Dialogue text") as HTMLTextAreaElement;
+    const field = screen.getByLabelText("Subtitle text") as HTMLTextAreaElement;
     expect(field.value).toBe("Ready?");
     fireEvent.change(field, { target: { value: "Are you ready?" } });
     fireEvent.click(jo);
@@ -114,11 +143,11 @@ describe("Dialogue wording", () => {
       delete row.cues[0]!.endOffset;
     }
     const { sent } = setup(project);
-    fireEvent.click(screen.getByText("Expand Dialogue"));
+    fireEvent.click(screen.getByText("Text list"));
     expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
     for (const [label, readOnly] of [["Locked line", true], ["Editable line", false]] as const) {
       fireEvent.click(screen.getByText(label));
-      expect((screen.getByLabelText("Dialogue text") as HTMLTextAreaElement).readOnly).toBe(readOnly);
+      expect((screen.getByLabelText("Subtitle text") as HTMLTextAreaElement).readOnly).toBe(readOnly);
       expect(screen.getByText(/for 100 ms/)).toBeTruthy();
     }
     expect(sent).not.toHaveBeenCalled();
@@ -214,7 +243,7 @@ describe("caption workspace", () => {
   it("starts collapsed with density markers on the shared axis, expands and seeks independently of media selection", () => {
     const { container, clock, onExpand, onScroll, expand, select } = setup();
     expect(screen.queryByRole("form", { name: "Caption editor" })).toBeNull();
-    expect(screen.getByText("2 cues")).toBeDefined();
+    expect(screen.queryByText("2 cues")).toBeNull();
     expect(container.querySelector<HTMLElement>(".caption-axis-content")!.style.transform).toBe("translateX(-100px)");
     expect(container.querySelector<HTMLElement>('[data-caption-id="one"]')!.style.left).toBe("220px");
     expand();
@@ -371,7 +400,7 @@ describe("caption workspace", () => {
     const onCommands = vi.fn(() => new Promise<boolean>(done => { resolve = done; }));
     render(<CaptionWorkspace project={makeProject()} clock={clock} zoom={60} width={1000} labelWidth={160}
       scrollLeft={0} onScroll={vi.fn()} onCommands={onCommands} />);
-    fireEvent.click(screen.getByText("Expand captions"));
+    fireEvent.click(screen.getByText("Text list"));
     fireEvent.click(screen.getByRole("button", { name: "Select caption: First caption" }));
     const text = screen.getByLabelText("Caption text");
     fireEvent.change(text, { target: { value: "Unsaved" } });
@@ -465,7 +494,7 @@ describe("caption workspace", () => {
     const onCommands = vi.fn(() => new Promise<boolean>((done) => { resolve = done; }));
     const props = { project: p, clock, zoom: 60, width: 1000, labelWidth: 160, scrollLeft: 0, onScroll: vi.fn(), onCommands };
     const view = render(<CaptionWorkspace {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Keep draft" } });
     fireEvent.submit(screen.getByRole("form", { name: "Caption editor" }));
@@ -486,7 +515,7 @@ describe("caption workspace", () => {
     const onCommands = vi.fn<(commands: Command[]) => Promise<boolean>>().mockResolvedValue(false);
     const props = { project, clock, zoom: 60, width: 1000, labelWidth: 160, scrollLeft: 0, onScroll: vi.fn(), onCommands };
     const view = render(<CaptionWorkspace {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     fireEvent.click(screen.getByRole("button", { name: "Select caption: First caption" }));
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Unsaved words" } });
     view.rerender(<CaptionWorkspace {...props} project={structuredClone(project)} />);
@@ -511,7 +540,7 @@ describe("caption workspace", () => {
     const onCommands = vi.fn().mockResolvedValue(true);
     const props = { project, clock, zoom: 60, width: 1000, labelWidth: 160, scrollLeft: 0, onScroll: vi.fn(), onCommands };
     const view = render(<CaptionWorkspace {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     const block = view.container.querySelector<HTMLElement>('[data-caption-id="one"]')!;
     Object.defineProperty(block, "setPointerCapture", { configurable: true, value: vi.fn() });
     fireEvent(block, pointer("pointerdown", 220));

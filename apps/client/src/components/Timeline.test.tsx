@@ -5,6 +5,7 @@ import type { Project } from "@ve/schema";
 import { createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
 import { Timeline } from "./Timeline.js";
+import { SUBTITLE_DRAG_TYPE } from "./SubtitleAssets.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
 import { newTextClip, newTextTrack } from "../textOps.js";
 
@@ -148,7 +149,7 @@ describe("Timeline visual editing", () => {
       onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} onCaptionCommands={vi.fn().mockResolvedValue(true)} />);
     expect(clock.length).toBe(600);
     expect(screen.getByRole("button", { name: "Play" })).toHaveProperty("disabled", false);
-    fireEvent.click(screen.getByRole("button", { name: "Expand captions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
     fireEvent.click(screen.getByRole("button", { name: "Select caption: Beyond media" }));
     expect(clock.frame).toBe(300);
     const box = screen.getByRole("region", { name: "Timeline scroll area" });
@@ -416,7 +417,8 @@ describe("Timeline visual editing", () => {
     view.rerender(<Timeline {...props} project={locked} />);
     expect(name.value).toBe("B-roll");
     expect(screen.getByRole("button", { name: "Select overlay track 1" }).textContent).toBe("[L] B-roll");
-    expect((screen.getByRole("button", { name: "Remove overlay track 1" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Manage overlay track 1" }));
+    expect((screen.getByRole("menuitem", { name: "Remove overlay track 1" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Unlock track" }));
     expect(onLockTrack).toHaveBeenLastCalledWith("overlay", false);
     view.rerender(<Timeline {...props} selectedTrackId="base" mutationsDisabled />);
@@ -429,10 +431,11 @@ describe("Timeline visual editing", () => {
   it("drops assets at the pointer time on the target row, not the selected row", () => {
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const onDropAsset = vi.fn();
+    const onDropSubtitle = vi.fn();
     const props = {
       project, clock, selectedClipId: null, selectedTrackId: "base", offline: new Set<string>(),
       message: null, onSelect: vi.fn(), onSplit: vi.fn(), onDelete: vi.fn(), onTrim: vi.fn(),
-      onAddVisualTrack: vi.fn(), onReorderVisualTrack: vi.fn(), onDropAsset,
+      onAddVisualTrack: vi.fn(), onReorderVisualTrack: vi.fn(), onDropAsset, onDropSubtitle,
     };
     const view = render(<Timeline {...props} />);
     const content = view.container.querySelector<HTMLElement>(".tl-content")!;
@@ -453,6 +456,13 @@ describe("Timeline visual editing", () => {
     expect(content.querySelector<HTMLElement>(".tl-snap-guide")?.style.left).toBe("280px");
     fireEvent(lane, drag("drop"));
     expect(onDropAsset).toHaveBeenCalledExactlyOnceWith("a", 60, "overlay");
+    dataTransfer.types = [SUBTITLE_DRAG_TYPE];
+    fireEvent(content, drag("dragover"));
+    fireEvent(content, drag("drop"));
+    expect(onDropSubtitle).toHaveBeenCalledExactlyOnceWith("a", undefined);
+    fireEvent(lane, drag("drop"));
+    expect(onDropSubtitle).toHaveBeenLastCalledWith("a", "");
+    dataTransfer.types = [ASSET_DRAG_TYPE];
     expect(content.querySelector(".tl-snap-guide")).toBeNull();
     view.rerender(<Timeline {...props} mutationsDisabled />);
     fireEvent(lane, drag("drop"));
@@ -485,14 +495,17 @@ describe("Timeline visual editing", () => {
         onReorderVisualTrack={vi.fn()}
       />,
     );
-    const removeEmptyVisual = screen.getByRole("button", { name: "Remove overlay track 1" });
-    const removeOccupiedVisual = screen.getByRole("button", { name: "Remove video track 2" });
-    const removeEmptyAudio = screen.getByRole("button", { name: "Remove audio track 1" });
-    expect((removeEmptyVisual as HTMLButtonElement).disabled).toBe(false);
-    expect((removeOccupiedVisual as HTMLButtonElement).disabled).toBe(true);
-    expect((removeEmptyAudio as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(removeEmptyVisual);
-    fireEvent.click(removeEmptyAudio);
+    const manage = screen.getByRole("button", { name: "Manage video track 2" });
+    fireEvent.click(manage);
+    const occupied = screen.getByRole("menuitem", { name: "Remove video track 2" }) as HTMLButtonElement;
+    expect(occupied.disabled).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.activeElement).toBe(manage);
+    for (const label of ["overlay track 1", "audio track 1"]) {
+      fireEvent.click(screen.getByRole("button", { name: "Manage " + label }));
+      if (label === "audio track 1") expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Remove " + label }));
+    }
     expect(onRemoveTrack.mock.calls).toEqual([["overlay"], ["audio-track"]]);
     clock.dispose();
   });
@@ -1025,8 +1038,21 @@ describe("Timeline visual editing", () => {
         onToggleTrackMuted={onToggleTrackMuted}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Add visual track" }));
-    fireEvent.click(screen.getByRole("button", { name: "Lower overlay track 1" }));
+    const add = screen.getByRole("button", { name: "Add track" });
+    // The transport reserves a fixed 32px for icon-only controls.
+    expect(add.querySelector(":scope > svg:only-child")).toBeNull();
+    fireEvent.keyDown(add, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Visual" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Audio" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.activeElement).toBe(add);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onAddVisualTrack).not.toHaveBeenCalled();
+    fireEvent.click(add);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Visual" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage overlay track 1" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Lower overlay track 1" }));
     fireEvent.click(screen.getByRole("button", { name: /^Mute video track/ }));
     expect(onAddVisualTrack).toHaveBeenCalledOnce();
     expect(onReorderVisualTrack).toHaveBeenCalledWith("overlay", -1);
