@@ -126,6 +126,10 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
 
   const hit = (event: ReactPointerEvent | ReactMouseEvent) => {
     const { x, y } = pointAt(event);
+    // The crop border and its handles can extend beyond the picture bounds.
+    if (croppingActive && selectedIndex >= 0 &&
+        ((event.target instanceof Element && event.target.closest(".canvas-selection.cropping")) ||
+          topmostAt([rects[selectedIndex]!], { x, y }) === 0)) return selectedIndex;
     const index = topmostAt(rects, { x, y });
     return index < 0 ? null : index;
   };
@@ -151,6 +155,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     setMenu(null);
     if (clock.playing) clock.pause();
     const index = hit(event);
+    if (croppingActive && index === selectedIndex) return;
     if (focusEditRangeId) {
       if (index !== null) {
         const { clip, track, asset } = layers[index]!;
@@ -270,7 +275,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     const index = hit(event);
     if (index === null) { setMenu(null); return; }
     const { clip } = layers[index]!;
-    onSelect(clip.id);
+    if (!croppingActive || index !== selectedIndex) onSelect(clip.id);
     setMenu({ clipId: clip.id, x: event.clientX, y: event.clientY });
   };
 

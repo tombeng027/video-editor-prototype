@@ -179,6 +179,9 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .preview-crop-window video, .preview-crop-window img { object-fit: fill; border-radius: 0; }
 .canvas-edit { position: absolute; inset: 0; z-index: 2; touch-action: none; }
 .canvas-selection { position: absolute; box-sizing: border-box; border: 1px solid var(--accent); pointer-events: none; }
+/* Let only the crop rectangle rise above Preview text. Outside it, titles still receive clicks. */
+.canvas-edit:has(> .canvas-selection.cropping) { z-index: auto; }
+.canvas-selection.cropping { z-index: 7; pointer-events: auto; }
 .canvas-selection.editable { cursor: move; }
 .canvas-handle { position: absolute; width: 10px; height: 10px; margin: -5px; background: #fff; border: 1px solid var(--accent); border-radius: 2px; pointer-events: auto; }
 .canvas-handle.nw { left: 0; top: 0; cursor: nwse-resize; }
