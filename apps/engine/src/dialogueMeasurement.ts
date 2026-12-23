@@ -69,6 +69,7 @@ export async function measureDialogueDelivery(
       const batch = cues.slice(i, i + batchSize);
       const boxes = await requestBoxes(worker, {
         token: randomUUID(), area: { ...area }, texts: batch.map(cue => cue.text),
+        ...(batch.some(cue => cue.color) && { colors: batch.map(cue => cue.color ?? null) }),
       }, signal);
       boxes.forEach((size, j) => sizes.set(batch[j]!.id, size));
     }

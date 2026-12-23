@@ -58,7 +58,6 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
   }).fps;
   const issues: OutputIssue[] = [];
   const tracks = new Map<string, ReturnType<typeof textOutputPreference>>();
-  const styled = new Set<string>();
   const rows = timedTextTracks(project);
   const overrides = new Map((choices.overrides ?? []).map(override => [key(override), override]));
   if (overrides.size !== (choices.overrides?.length ?? 0)) {
@@ -68,9 +67,6 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
     const id = key({ kind: row.kind, trackId: row.id });
     tracks.set(id, textOutputPreference(row, overrides.get(id)));
     overrides.delete(id);
-    if (row.video === "optional") {
-      for (const clip of row.clips) if (row.style || clip.style) styled.add(clip.id);
-    }
   }
   if (overrides.size) throw new Error("Output selection is stale. Review the tracks again.");
 
@@ -81,7 +77,7 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
     issues.push({ output: "delivery", severity: "error", code: "NO_OUTPUT" });
   }
 
-  const burned: (EntryRef & { start: number; end: number; text: string; styled?: true })[] = [];
+  const burned: (EntryRef & { start: number; end: number; text: string; color?: string; styled?: true })[] = [];
   const files = new Map<string, SubtitleFile>();
   const latestEnd = new Map<string, bigint>();
   const overlappingFiles = new Set<string>();
@@ -97,7 +93,8 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
         if (hasUnsupportedCaptionControls(text)) {
           issues.push({ output: "video", severity: "error", code: "INVALID_VIDEO_TEXT", entry: ref });
         }
-        burned.push({ ...ref, start: entry.start, end: entry.end, text, ...(styled.has(id) ? { styled: true } : {}) });
+        burned.push({ ...ref, start: entry.start, end: entry.end, text,
+          ...(entry.color && { color: entry.color }), ...(entry.unsupportedStyle && { styled: true }) });
         totalFrames = Math.max(totalFrames, entry.end);
       }
     }
@@ -165,7 +162,7 @@ export function reviewedDialogueVideo(plan: OutputPlan, options: DialogueDeliver
   requireReviewedOutput(plan, options);
   if (!plan.video?.burned.length) return null;
   if (plan.video.burned.some(cue => cue.styled)) {
-    throw new Error("Custom Dialogue styling is not supported for burn-in.");
+    throw new Error("Only foreground color is supported for custom subtitle styling during burn-in.");
   }
   if (!Number.isSafeInteger(options.maxActiveBytes) || options.maxActiveBytes <= 0) {
     throw new RangeError("Invalid Dialogue pixel budget.");

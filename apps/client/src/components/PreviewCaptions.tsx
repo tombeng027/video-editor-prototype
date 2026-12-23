@@ -65,7 +65,7 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
       current = low - 1;
       const state = frames[current];
       root.replaceChildren(...(state?.boxes ?? []).map(box => {
-        const node = dialogueLine(box.cue.text);
+        const node = dialogueLine(box.cue.text, box.cue.color);
         node.style.top = box.top + "px";
         node.style.left = box.left + "px";
         return node;
@@ -74,7 +74,7 @@ function DialoguePreview({ project, clock }: { project: StoredProject; clock: Pl
     }
     function measure() {
       // Batch writes before reads. Scroll dimensions are unscaled project pixels.
-      const nodes = cues.map(cue => dialogueLine(cue.text));
+      const nodes = cues.map(cue => dialogueLine(cue.text, cue.color));
       root.replaceChildren(...nodes);
       waitingForLayout = nodes.length > 0 && !root.clientWidth;
       if (waitingForLayout) {

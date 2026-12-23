@@ -29,7 +29,12 @@ async function run() {
   const dialog = review.reopen();
   const settings = { ...DEFAULT_EXPORT_SETTINGS, burnCaptions: true };
   let revision = 0;
-  for (const mode of ["cancel", "loss", "combined", "per-track", "only"]) {
+  let originalSrt;
+  for (const mode of ["cancel", "loss", "combined", "per-track", "only", "color"]) {
+    if (mode === "color") {
+      project.dialogueTracks[0].cues[0].style = { color: "#00ff00" };
+      session.version++;
+    }
     const draft = { settings, video: mode !== "only", srt: mode === "per-track" ? mode : "combined" };
     const { token } = review.review(dialog, ++revision, draft);
     await exporter.start(undefined, settings, review.consume(token, draft, "accept-warnings"));
@@ -49,6 +54,19 @@ async function run() {
     assert.equal(state, "done", message);
     assert.equal(outputPaths.length, mode === "per-track" ? 3 : mode === "only" ? 1 : 2);
     assert.match(await readFile(outputPaths.at(-1), "utf8"), /Second/);
+    if (mode === "combined") originalSrt = await readFile(outputPaths.at(-1));
+    if (mode === "color") {
+      assert.deepEqual(await readFile(outputPaths.at(-1)), originalSrt);
+      const rgb = execFileSync("ffmpeg", ["-v", "error", "-i", outputPaths[0], "-vf", "select=eq(n\\,10)",
+        "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+      let green = 0, white = 0;
+      for (let i = 0; i < rgb.length; i += 3) {
+        const [r, g, b] = [rgb[i], rgb[i + 1], rgb[i + 2]];
+        if (g > 160 && r < 90 && b < 90) green++;
+        if (Math.min(r, g, b) > 180) white++;
+      }
+      assert.ok(green > 20 && white > 20, "Expected green foreground and unchanged white neighbor");
+    }
     if (draft.video) {
       const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", outputPaths[0], "-pix_fmt", "gray", "-f", "rawvideo", "-"],
         { maxBuffer: 10_000_000 });
@@ -59,7 +77,7 @@ async function run() {
       }
     }
   }
-  assert.equal((await readdir("exports")).length, 6);
+  assert.equal((await readdir("exports")).length, 8);
 }
 run().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; })
   .finally(() => { if (process.connected) process.disconnect(); });

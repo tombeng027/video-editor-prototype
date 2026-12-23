@@ -17,6 +17,8 @@ describe("Preview captions", () => {
       id: String(order), order, name: text, locked: true, burn: false, srt: true,
       cues: [{ id: String(order), start: order, end: 5 + order, text }],
     }));
+    project.dialogueTracks[1]!.style = { color: "#00ff00" };
+    project.dialogueTracks[1]!.cues[0]!.style = { color: "#ff8000" };
     const clock = new PlayheadClock();
     clock.configure(project.settings.fps, timelineDuration(project));
     const view = render(<PreviewCaptions project={project} clock={clock} />);
@@ -24,6 +26,8 @@ describe("Preview captions", () => {
     act(() => clock.seek(2));
     expect(screen.getByRole("status").textContent).toContain("1 hidden");
     expect(view.container.querySelector("b")).toBeNull();
+    expect(reply().style.color).toBe("rgb(255, 128, 0)");
+    expect(screen.getByText("First").style.color).toBe("rgb(255, 255, 255)");
     const top = reply().style.top;
     expect(parseInt(top)).toBeLessThan(parseInt(screen.getByText("First").style.top));
     act(() => clock.seek(5));

@@ -11,6 +11,7 @@ import { useClockTick } from "../useClock.js";
 import { useDialogueOverlapPreference } from "../useDialogueOverlapPreference.js";
 import { DialogueImport, type OpenSubtitle } from "./DialogueImport.js";
 import { Modal } from "./Modal.js";
+import { captionAppearance } from "../dialogueLayout.js";
 
 export type CaptionEdit = { openSubtitle: OpenSubtitle; deleteSelection: () => boolean; dirty: () => boolean; finish: () => Promise<boolean>; clearSelection: () => void };
 export type CaptionDraft = { cue: CaptionCue; problem: string | null; failed: boolean };
@@ -45,6 +46,30 @@ type Item = CaptionCue & { startOffset?: number; endOffset?: number; trackId?: s
 const keyFor = (cue: Item) => cue.trackId === undefined ? cue.id : JSON.stringify([cue.trackId, cue.id]);
 type Fields = { start: string; end: string; text: string };
 type Drag = { cue: Item; kind: "move" | "start" | "end"; x: number; pointerId: number; project: Project };
+function SubtitleColor({ value, disabled, overridden, onCommit }: {
+  value: string; disabled: boolean; overridden: boolean; onCommit: (color: string | null) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  // Chromium fires input throughout the picker gesture and change on acceptance.
+  useEffect(() => {
+    const node = input.current!;
+    const commit = () => {
+      const color = node.value;
+      node.value = value;
+      if (!disabled && color !== value.toLowerCase()) onCommit(color);
+    };
+    node.addEventListener("change", commit);
+    return () => node.removeEventListener("change", commit);
+  }, [value, disabled, onCommit]);
+  return <details className="subtitle-timing">
+    <summary>Typography</summary>
+    <div className="caption-timing">
+      <label>Text color<input ref={input} type="color" key={value} defaultValue={value} disabled={disabled} /></label>
+      <button type="button" disabled={disabled || !overridden} onClick={() => onCommit(null)}>Reset color</button>
+    </div>
+  </details>;
+}
+
 const fieldsFor = (cue: CaptionCue): Fields => ({ start: String(cue.start), end: String(cue.end), text: cue.text });
 
 export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, ref, onDraft, project, clock, zoom, width, labelWidth, scrollLeft, onScroll, onCommands,
@@ -104,6 +129,8 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
   const byKey = useMemo(() => new Map(expanded ? cues.map(cue => [keyFor(cue), cue]) : []), [expanded, cues]);
   const target = rows.get(destination) ?? (newId ? undefined : [...rows.values()].find(row => !row.locked));
   const selected = cues.find(cue => keyFor(cue) === selectedId);
+  const activeRow = selected?.trackId ? rows.get(selected.trackId) : undefined;
+  const activeClip = activeRow?.clips.find(clip => clip.id === selected?.id);
   const editingCue = Boolean(selected || newId);
   useEffect(() => {
     if (inspector?.parentElement && (selectedId || newId || expanded)) inspector.parentElement.scrollTop = 0;
@@ -525,7 +552,7 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
       }}>{expanded ? "Close list" : "Text list"}</button>
       {expanded && <span>{titleCount} {titleCount === 1 ? "text clip" : "text clips"}</span>}
       {expanded && <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>}
-      {native && expanded && <span role="status">Preview stacks subtitles using the default style. Choose outputs in Export.</span>}
+      {native && expanded && <span role="status">Preview stacks subtitles automatically. Choose outputs in Export.</span>}
 
       {config && <DialogueImport ref={openSubtitle} config={config} project={project} disabled={locked || dirty} onCommands={onCommands} />}
       {native && expanded && rows.size > 0 && <>
@@ -599,6 +626,10 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
           </> : null}
           <label>{native ? "Subtitle text" : "Caption text"}<textarea readOnly={selected?.locked} disabled={locked} maxLength={2000}
             value={fields.text} onChange={(event) => edit({ ...fields, text: event.target.value })} /></label>
+          {activeRow && activeClip && <SubtitleColor key={selectedId} disabled={locked || dirty || activeRow.locked}
+            value={activeClip.style?.color ?? activeRow.style?.color ?? captionAppearance.color!}
+            overridden={activeClip.style?.color !== undefined}
+            onCommit={color => void submit([{ type: "SetDialogueColor", trackId: activeRow.id, cueId: activeClip.id, color }])} />}
           <details className="subtitle-timing" open={!native || !!newId}>
             <summary>Timing</summary>
             <div className="caption-timing">

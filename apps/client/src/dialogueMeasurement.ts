@@ -19,7 +19,7 @@ async function waitForFonts(signal: AbortSignal) {
 /** Trusted, typed requests only. The isolated document must load the Preview stylesheet.
  * No playhead, visible editor, project access or rendering side effects are required. */
 export async function withDialogueLayout<T>(
-  request: Pick<DialogueMeasurementRequest, "area" | "texts">, signal: AbortSignal, read: (nodes: HTMLDivElement[]) => T,
+  request: Pick<DialogueMeasurementRequest, "area" | "texts" | "colors">, signal: AbortSignal, read: (nodes: HTMLDivElement[]) => T,
 ) {
   signal.throwIfAborted();
   const { texts, area: { width, height, fontSize } } = request;
@@ -34,7 +34,7 @@ export async function withDialogueLayout<T>(
     position: "fixed", visibility: "hidden", pointerEvents: "none",
     width: width + "px", height: height + "px", fontSize: fontSize + "px",
   });
-  const nodes = texts.map(dialogueLine);
+  const nodes = texts.map((text, index) => dialogueLine(text, request.colors?.[index] ?? undefined));
   layer.append(...nodes);
   document.body.append(layer);
   try {

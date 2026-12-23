@@ -29,6 +29,8 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("AddDialogueCue"), trackId: z.string().min(1), cue: DialogueCueSchema, index: z.int().nonnegative().optional() }),
   z.strictObject({ type: z.literal("RemoveDialogueCue"), trackId: z.string().min(1), cueId: z.string().min(1) }),
   z.strictObject({ type: z.literal("EditDialogueCue"), trackId: z.string().min(1), cue: DialogueCueSchema.omit({ style: true, speakerId: true }) }),
+  z.strictObject({ type: z.literal("SetDialogueColor"), trackId: z.string().min(1),
+    cueId: z.string().min(1), color: TextClipSchema.shape.style.shape.color.nullable() }),
   z.strictObject({ type: z.literal("SetDialogueText"), trackId: z.string().min(1),
     cueId: z.string().min(1), text: CaptionCueSchema.shape.text }),
   z.object({ type: z.literal("SetCaptionCue"), cue: CaptionCueSchema }),

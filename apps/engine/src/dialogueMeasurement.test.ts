@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { toStoredProject } from "@ve/schema";
+import { DialogueMeasurementRequestSchema, toStoredProject } from "@ve/schema";
 import { createEmptyProject, planSubtitleOutput, serializePlannedSrt } from "@ve/timeline-core";
 import { measureDialogueDelivery, type DialogueMeasurer } from "./dialogueMeasurement.js";
 
@@ -27,6 +27,27 @@ function setup() {
 }
 
 describe("Dialogue measurement contract", () => {
+  it("keeps foreground overrides aligned across batches without changing SRT content", async () => {
+    const { worker, job } = setup();
+    const p = project(66);
+    const baseline = serializePlannedSrt(planSubtitleOutput(p, choices));
+    const row = p.dialogueTracks[0]!;
+    row.cues[63]!.style = { color: "#00ff00" };
+    row.cues[64]!.style = { color: "#ffaa00" };
+    const plan = planSubtitleOutput(p, choices);
+    expect(serializePlannedSrt(plan)).toEqual(baseline);
+    const requests: Request[] = [];
+    worker.measure = async request => { requests.push(DialogueMeasurementRequestSchema.parse(request)); return valid(request); };
+    await measureDialogueDelivery(plan, worker, job);
+    expect(requests[0]!.colors?.slice(-2)).toEqual([null, "#00ff00"]);
+    expect(requests[1]!.colors).toEqual(["#ffaa00", null]);
+    for (const colors of [["#ffaa00"], ["bogus", null]]) {
+      expect(DialogueMeasurementRequestSchema.safeParse({ ...requests[1], colors }).success).toBe(false);
+    }
+    row.style = { color: "#abcdef" };
+    expect(planSubtitleOutput(p, choices).video!.burned.slice(-3).map(cue => cue.color))
+      .toEqual(["#00ff00", "#ffaa00", "#abcdef"]);
+  });
   it("bounds request size, isolates the snapshot and renews each token", async () => {
     const { job, worker } = setup();
     const plan = planSubtitleOutput(project(130), choices);
@@ -96,10 +117,11 @@ describe("Dialogue measurement contract", () => {
     await expect(measureDialogueDelivery(plan, worker, job)).rejects.toThrow("Font unavailable");
   });
 
-  it("blocks custom styling before measurement and still permits SRT", async () => {
+  it("blocks unsupported styling even alongside a supported color and still permits SRT", async () => {
     const { worker, job } = setup();
     const p = project();
     p.dialogueTracks[0]!.style = { bold: true };
+    p.dialogueTracks[0]!.cues[0]!.style = { color: "#00ff00" };
     const plan = planSubtitleOutput(p, choices);
     await expect(measureDialogueDelivery(plan, worker, job)).rejects.toThrow(/styling/);
     expect(serializePlannedSrt(plan)).toHaveLength(1);

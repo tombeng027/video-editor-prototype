@@ -1,4 +1,4 @@
-type Cue = Readonly<{ trackId: string; id: string; start: number; end: number; text: string }>;
+type Cue = Readonly<{ trackId: string; id: string; start: number; end: number; text: string; color?: string }>;
 type Size = { width: number; height: number };
 type Placement = { cue: Cue; left: number; top: number } & Size;
 type Overflow = { cue: Cue; reason: "width" | "height" | "stack" };

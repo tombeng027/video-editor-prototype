@@ -276,7 +276,7 @@ export function ExportDialog({ config, videoReason, projectSettings, captionCoun
           {ready?.errors?.map(code => <p key={code}>{({
             NO_OUTPUT: "Choose MP4 or a subtitle file.", EMPTY_VIDEO: "Add media or disable MP4.",
             EMPTY_SRT: "Select a track with text for SRT.", DESKTOP_REQUIRED: "Open the desktop app for Dialogue burn-in.",
-            CUSTOM_STYLE: "Custom Dialogue styles cannot be burned in. Choose SRT or disable burn-in.",
+            CUSTOM_STYLE: "Only custom subtitle color can be burned in. Choose SRT or turn off burn-in for other custom styles.",
             INVALID_SRT_INTERVAL: "Check subtitle start and end times.", INVALID_SRT_TEXT: "Check for blank lines in subtitle text.",
             INVALID_VIDEO_TEXT: "Check for unsupported characters in Dialogue.",
           } as Record<string, string>)[code] ?? code}</p>)}

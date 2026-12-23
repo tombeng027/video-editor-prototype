@@ -72,6 +72,28 @@ describe("Dialogue wording", () => {
     fireEvent.click(screen.getByText("Editable line"));
     return { ...view, field: screen.getByLabelText("Subtitle text") as HTMLTextAreaElement };
   };
+  it("commits one accepted color, restores inheritance and protects locked lines", async () => {
+    const project = fixture();
+    project.dialogueTracks[1]!.style = { color: "#123456" };
+    const { sent } = setup(project);
+    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Editable line"));
+    fireEvent.click(screen.getByText("Typography"));
+    const input = screen.getByLabelText("Text color");
+    expect(input).toHaveProperty("value", "#123456");
+    fireEvent.input(input, { target: { value: "#00ff00" } });
+    expect(sent).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "#00ff00" } });
+    await waitFor(() => expect(screen.getByText("Reset color")).toHaveProperty("disabled", false));
+    expect(sent).toHaveBeenCalledOnce();
+    expect(sent.mock.calls[0]![0]).toEqual([{ type: "SetDialogueColor", trackId: "row1", cueId: "cue1", color: "#00ff00" }]);
+    fireEvent.click(screen.getByText("Reset color"));
+    await waitFor(() => expect(screen.getByLabelText("Text color")).toHaveProperty("value", "#123456"));
+    expect(sent.mock.calls[1]![0]).toMatchObject([{ color: null }]);
+    fireEvent.click(screen.getByText("Locked line"));
+    expect(screen.getByLabelText("Text color")).toHaveProperty("disabled", true);
+  });
+
   it("preserves untouched subtitle edges and metadata through edits, deletion and undo", () => {
     const original = fixture();
     const row = original.dialogueTracks[1]!;

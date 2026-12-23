@@ -54,9 +54,9 @@ function readLines(node: HTMLDivElement, lineHeight: number): Line[] {
 
 /** Recheck one scheduled cue after preflight. Never retain the DOM or project. */
 export function prepareDialogueDrawing(
-  area: DialogueMeasurementRequest["area"], text: string, expected: Box, signal: AbortSignal,
+  area: DialogueMeasurementRequest["area"], text: string, expected: Box & { color?: string }, signal: AbortSignal,
 ): Promise<DialogueDrawing> {
-  return withDialogueLayout({ area, texts: [text] }, signal, nodes => {
+  return withDialogueLayout({ area, texts: [text], colors: [expected.color ?? null] }, signal, nodes => {
     const node = nodes[0]!;
     const { width, height } = dialogueBox(node, area.width);
     if (width !== expected.width || height !== expected.height || !height ||

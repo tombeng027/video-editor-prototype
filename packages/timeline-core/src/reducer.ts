@@ -177,6 +177,7 @@ export function applyCommand(project: Project, command: Command): CommandResult 
     case "ApplyDialogueImport":
       return fail("INVALID_CAPTION", "Dialogue transactions must run through the owning project session.");
     case "AddDialogueCue":
+    case "SetDialogueColor":
     case "RemoveDialogueCue":
     case "EditDialogueCue": {
       if (!("dialogueTracks" in project)) return fail("INVALID_CAPTION", "Choose a Dialogue track first.");
@@ -192,11 +193,18 @@ export function applyCommand(project: Project, command: Command): CommandResult 
         cues.splice(index, 0, command.cue);
         inverse = { type: "RemoveDialogueCue", trackId, cueId: command.cue.id };
       } else {
-        const cueId = command.type === "RemoveDialogueCue" ? command.cueId : command.cue.id;
+        const cueId = "cueId" in command ? command.cueId : command.cue.id;
         const index = cues.findIndex(item => item.id === cueId);
         const previous = cues[index];
         if (!previous) return fail("NOT_FOUND", "Dialogue cue not found on this track.");
-        if (command.type === "RemoveDialogueCue") {
+        if (command.type === "SetDialogueColor") {
+          const next = { ...previous, style: { ...previous.style } };
+          if (command.color === null) delete next.style.color;
+          else next.style.color = command.color;
+          cues[index] = next;
+          if (!Object.keys(next.style).length) delete cues[index]!.style;
+          inverse = { type: "SetDialogueColor", trackId, cueId, color: previous.style?.color ?? null };
+        } else if (command.type === "RemoveDialogueCue") {
           cues.splice(index, 1);
           inverse = { type: "AddDialogueCue", trackId, cue: previous, index };
         } else {

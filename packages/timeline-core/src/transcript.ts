@@ -1,5 +1,5 @@
 import type { Rational } from "@ve/schema";
-import { timedTextTracks, type TimedTextSource, type TimedTextTrack } from "./timedText.js";
+import { resolveTimedTextStyle, timedTextTracks, type TimedTextSource, type TimedTextTrack } from "./timedText.js";
 
 /** Use kind, trackId and id together for navigation. */
 export type TranscriptEntry = Readonly<{
@@ -7,6 +7,8 @@ export type TranscriptEntry = Readonly<{
   start: number;
   end: number;
   text: string;
+  color?: string;
+  unsupportedStyle?: true;
 } & (
   | { kind: "title"; trackId: string; locked: boolean }
   | { kind: "dialogue"; trackId: string; locked: boolean; speakerName?: string; startOffset?: number; endOffset?: number }
@@ -26,8 +28,12 @@ export function transcriptFromTracks(tracks: readonly TimedTextTrack[]): readonl
     for (const clip of track.clips) {
       const { id, text, start, end, speakerName, startOffset, endOffset } = clip;
       const common = { trackId, locked, id, text, start, end };
+      const appearance = kind === "dialogue" && (track.style || clip.style)
+        ? resolveTimedTextStyle({}, track.style, clip.style) : undefined;
       entries.push(kind === "title" ? { kind, ...common } : {
         kind, ...common,
+        ...(appearance?.color && { color: appearance.color }),
+        ...(appearance && Object.keys(appearance).some(key => key !== "color") && { unsupportedStyle: true as const }),
         ...(speakerName && { speakerName }),
         ...(startOffset !== undefined && { startOffset }),
         ...(endOffset !== undefined && { endOffset }),

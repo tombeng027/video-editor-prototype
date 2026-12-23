@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyDialogueText, buildTranscript, createEmptyProject } from "@ve/timeline-core";
+import { applyCommands, applyDialogueText, buildTranscript, createEmptyProject } from "@ve/timeline-core";
 import { CommandsRequestSchema, StoredProjectSchema, toStoredProject } from "@ve/schema";
 import { BACKUP_FILE, PROJECT_FILE, readProject, writeProject } from "./projectStore.js";
 
@@ -32,6 +32,24 @@ async function inFolder(run: (folder: string) => Promise<void>) {
 }
 
 describe("pre-upgrade project compatibility", () => {
+  it("round-trips a foreground edit and its inverse without touching timing or speakers", async () => inFolder(async folder => {
+    const original = StoredProjectSchema.parse(proposed);
+    const edit = { type: "SetDialogueColor", trackId: "d1", cueId: "a", color: "#00ff00" } as const;
+    expect(CommandsRequestSchema.safeParse({ commands: [{ ...edit, color: "bad" }], attemptId: randomUUID() }).success).toBe(false);
+    const result = applyCommands(original, [edit]);
+    if (!result.ok) throw new Error(result.error.message);
+    await writeProject(folder, result.project);
+    const reopened = (await readProject(folder)).project;
+    const expected = structuredClone(original.dialogueTracks);
+    expected[0]!.cues[0]!.style = { color: edit.color };
+    expect(reopened).toMatchObject({ dialogueTracks: expected });
+    const undone = applyCommands(reopened, result.inverse);
+    if (!undone.ok) throw new Error(undone.error.message);
+    expect(undone.project).toMatchObject({ dialogueTracks: original.dialogueTracks });
+    expect(applyCommands(undone.project, undone.inverse)).toMatchObject({ ok: true, project: { dialogueTracks: expected } });
+    original.dialogueTracks[0]!.locked = true;
+    expect(applyCommands(original, [edit])).toMatchObject({ ok: false, error: { code: "TRACK_LOCKED" } });
+  }));
   it("preserves complete multi-row data through a wording edit, inverse, redo and JSON reload", async () => inFolder(async folder => {
     const original = StoredProjectSchema.parse({ ...proposed, dialogueTracks: [
       { id: "other", name: "Dialogue", order: 1, locked: true, burn: false, srt: true,

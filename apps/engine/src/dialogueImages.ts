@@ -28,6 +28,7 @@ export async function transferDialogueImages(
       const token = randomUUID();
       const raw = await worker.image({
         kind: "rgba", token, area: { ...plan.area }, text: box.cue.text,
+        ...(box.cue.color && { color: box.cue.color }),
         width: box.width, height: box.height, bytes,
       }, signal);
       signal.throwIfAborted();
