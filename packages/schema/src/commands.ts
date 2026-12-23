@@ -2,10 +2,21 @@ import { z } from "zod";
 import { ClipAnimationsSchema } from "./animations.js";
 import { RegionalAnimationSchema } from "./animationLibrary.js";
 import { ClipZoomsSchema } from "./zoom.js";
+import { DialogueCueSchema } from "./dialogueStorage.js";
 import { CaptionCueSchema } from "./captions.js";
 import { AssetSchema, CanvasSizeSchema, ClipCropSchema, ClipSchema, ClipSpeedSchema, ClipVolumeSchema, RationalSchema, TextClipSchema, TextTrackSchema, TrackNameSchema, TrackSchema, TransformSchema } from "./project.js";
 
 export const CommandSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("DeleteTimedTextTrack"), kind: z.enum(["text", "subtitle"]),
+    trackId: z.string().min(1), projectId: z.string().min(1), updatedAt: z.string().min(1),
+    count: z.number().int().positive() }),
+  z.strictObject({ type: z.literal("ChangeDialogueTrack"), trackId: z.string().min(1),
+    change: z.discriminatedUnion("action", [
+      z.strictObject({ action: z.literal("add"), name: TrackNameSchema }),
+      z.strictObject({ action: z.literal("rename"), name: TrackNameSchema }),
+      z.strictObject({ action: z.literal("lock"), locked: z.boolean() }),
+      z.strictObject({ action: z.literal("remove") }),
+    ]) }),
   z.strictObject({ type: z.literal("ApplyDialogueImport"), token: z.uuid() }),
   z.object({ type: z.literal("AddTextTrack"), track: TextTrackSchema, index: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("RemoveTextTrack"), trackId: z.string() }),
@@ -15,6 +26,9 @@ export const CommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("SetTextClip"), trackId: z.string(), clip: TextClipSchema, index: z.number().int().nonnegative().optional() }),
   z.object({ type: z.literal("RemoveTextClip"), clipId: z.string() }),
   z.object({ type: z.literal("AddCaptionCue"), cue: CaptionCueSchema, index: z.number().int().nonnegative().optional() }),
+  z.strictObject({ type: z.literal("AddDialogueCue"), trackId: z.string().min(1), cue: DialogueCueSchema, index: z.int().nonnegative().optional() }),
+  z.strictObject({ type: z.literal("RemoveDialogueCue"), trackId: z.string().min(1), cueId: z.string().min(1) }),
+  z.strictObject({ type: z.literal("EditDialogueCue"), trackId: z.string().min(1), cue: DialogueCueSchema.omit({ style: true, speakerId: true }) }),
   z.strictObject({ type: z.literal("SetDialogueText"), trackId: z.string().min(1),
     cueId: z.string().min(1), text: CaptionCueSchema.shape.text }),
   z.object({ type: z.literal("SetCaptionCue"), cue: CaptionCueSchema }),

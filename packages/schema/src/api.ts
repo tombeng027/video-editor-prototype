@@ -145,16 +145,41 @@ export const StartExportRequestSchema = z.strictObject({
 export const ExportReviewTicketSchema = z.strictObject({ generation: z.int().nonnegative(), sequence: z.int().positive() });
 export const ExportReviewOpenSchema = ExportReviewTicketSchema.extend({ projectId: z.string(), folder: z.string() });
 export const ExportReviewDialogSchema = z.strictObject({ dialogId: z.uuid() });
-export const ExportReviewRequestSchema = ExportReviewDialogSchema.extend({ revision: z.int().positive(), settings: ExportSettingsSchema });
+export const DialogueReviewRequestSchema = z.strictObject({
+  sourceId: z.uuid().optional(),
+  projectId: z.string(), updatedAt: z.string(), text: z.string(), fileName: z.string().max(512),
+  bySpeaker: z.boolean(), createSpeakers: z.boolean(), title: z.boolean().optional(), target: z.string().optional(),
+});
+export type DialogueReviewRequest = z.infer<typeof DialogueReviewRequestSchema>;
+export const DialogueReviewResponseSchema = z.object({
+  approval: z.strictObject({ type: z.literal("ApplyDialogueImport"), token: z.uuid() }).nullable(),
+  rows: z.array(z.object({ name: z.string(), count: z.int(), fresh: z.boolean(), locked: z.boolean(), conflicts: z.int() })),
+  count: z.int(), startMs: z.int(), endMs: z.int(), preservedTitles: z.int(), preservedDialogue: z.int(),
+  overlaps: z.int(), concurrentTitles: z.int(), concurrentDialogue: z.int(), timingChanges: z.int(), maxShiftMs: z.int(), srtOnly: z.int(),
+  speakers: z.array(z.string()), titleSummary: z.string().optional(),
+});
+export type DialogueReviewResponse = z.infer<typeof DialogueReviewResponseSchema>;
+
+const DeliverySchema = z.strictObject({
+  video: z.boolean(), srt: z.enum(["off", "combined", "per-track"]),
+  overrides: z.array(z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("dialogue"), trackId: z.string(), burn: z.boolean().optional(), srt: z.boolean().optional() }),
+    z.strictObject({ kind: z.literal("title"), trackId: z.string(), srt: z.boolean() }),
+  ])).optional(),
+});
+export type Delivery = z.infer<typeof DeliverySchema>;
+export const ExportReviewRequestSchema = ExportReviewDialogSchema.extend({ revision: z.int().positive(), delivery: DeliverySchema.optional(), settings: ExportSettingsSchema });
 export const ExportReviewSchema = ExportReviewDialogSchema.extend({
   revision: z.int().positive(), token: z.uuid(), totalFrames: z.int().nonnegative(),
   outputFps: RationalSchema, captionCount: z.int().nonnegative(),
   missed: z.array(z.object({ id: z.string(), start: z.int().nonnegative() })),
   blocked: z.boolean(),
+  warnings: z.array(z.string()).optional(), errors: z.array(z.string()).optional(),
+  files: z.array(z.object({ name: z.string(), count: z.int() })).optional(),
 });
 export type ExportReview = z.infer<typeof ExportReviewSchema>;
 export const ReviewedStartSchema = z.strictObject({
-  token: z.uuid(), attemptId: z.uuid(), settings: ExportSettingsSchema, action: z.enum(["start", "accept-warnings"]),
+  token: z.uuid(), attemptId: z.uuid(), settings: ExportSettingsSchema, delivery: DeliverySchema.optional(), action: z.enum(["start", "accept-warnings"]),
 });
 
 export const ExportStateSchema = z.object({
@@ -162,7 +187,7 @@ export const ExportStateSchema = z.object({
   settings: ResolvedExportSettingsSchema.optional(),
   state: z.enum(["idle", "running", "done", "failed", "cancelled"]),
   percent: z.number().min(0).max(100),
-  outputPath: z.string().optional(),
+  outputPath: z.string().optional(), outputPaths: z.array(z.string()).optional(),
   code: z.string().optional(),
   message: z.string().optional(),
   diagnosticId: z.uuid().optional(),

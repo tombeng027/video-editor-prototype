@@ -172,8 +172,45 @@ export function applyCommand(project: Project, command: Command): CommandResult 
   }
   if (isTextCommand(command)) return applyTextCommand(project, command, allIds(project));
   switch (command.type) {
+    case "DeleteTimedTextTrack":
+    case "ChangeDialogueTrack":
     case "ApplyDialogueImport":
-      return fail("INVALID_CAPTION", "A reviewed import must run through its owning project session.");
+      return fail("INVALID_CAPTION", "Dialogue transactions must run through the owning project session.");
+    case "AddDialogueCue":
+    case "RemoveDialogueCue":
+    case "EditDialogueCue": {
+      if (!("dialogueTracks" in project)) return fail("INVALID_CAPTION", "Choose a Dialogue track first.");
+      const { trackId } = command;
+      const row = project.dialogueTracks.find(item => item.id === trackId);
+      if (!row) return fail("NOT_FOUND", "Dialogue track not found.");
+      if (row.locked) return fail("TRACK_LOCKED", "Unlock the Dialogue track first.");
+      const cues = row.cues.slice();
+      let inverse: Command;
+      if (command.type === "AddDialogueCue") {
+        const index = command.index ?? cues.length;
+        if (index > cues.length) return fail("INVALID_CAPTION", "Invalid cue position.");
+        cues.splice(index, 0, command.cue);
+        inverse = { type: "RemoveDialogueCue", trackId, cueId: command.cue.id };
+      } else {
+        const cueId = command.type === "RemoveDialogueCue" ? command.cueId : command.cue.id;
+        const index = cues.findIndex(item => item.id === cueId);
+        const previous = cues[index];
+        if (!previous) return fail("NOT_FOUND", "Dialogue cue not found on this track.");
+        if (command.type === "RemoveDialogueCue") {
+          cues.splice(index, 1);
+          inverse = { type: "AddDialogueCue", trackId, cue: previous, index };
+        } else {
+          const { id, start, end, text, startOffset, endOffset } = previous;
+          const next = { ...previous, ...command.cue };
+          if (command.cue.startOffset === undefined) delete next.startOffset;
+          if (command.cue.endOffset === undefined) delete next.endOffset;
+          cues[index] = next;
+          inverse = { type: "EditDialogueCue", trackId, cue: { id, start, end, text, startOffset, endOffset } };
+        }
+      }
+      const dialogueTracks = project.dialogueTracks.map(item => item === row ? { ...item, cues } : item);
+      return { ok: true, project: { ...project, dialogueTracks }, inverse: [inverse] };
+    }
     case "SetDialogueText": {
       const result = applyDialogueText(dialogueRows(project), command);
       if (!result.ok) return result;

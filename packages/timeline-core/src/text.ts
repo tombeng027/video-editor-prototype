@@ -1,6 +1,12 @@
 import { TextTrackSchema, type Command, type CommandError, type Project, type TextCommand, type TextTrack } from "@ve/schema";
 import type { CommandResult } from "./reducer.js";
 
+export const defaultTitle = (project: Project, frame: number, id: string): import("@ve/schema").TextClip => ({
+  id, timelineStart: frame, durationFrames: Math.max(1, Math.round(project.settings.fps.num / project.settings.fps.den * 3)),
+  text: "Your text", width: 0.8, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 1 },
+  style: { fontFamily: "Arial", fontSize: Math.min(400, Math.max(8, Math.round(project.settings.height * 0.08))), color: "#ffffff", bold: false, italic: false, align: "center" },
+});
+
 export function textTracksError(tracks: TextTrack[]): CommandError | null {
   const ids = new Set<string>(), orders = new Set<number>();
   for (const track of tracks) {
@@ -11,12 +17,8 @@ export function textTracksError(tracks: TextTrack[]): CommandError | null {
       if (ids.has(item.id)) return { code: "DUPLICATE_ID", message: "Text item IDs must be unique." };
       ids.add(item.id);
     }
-    const clips = [...track.clips].sort((a, b) => a.timelineStart - b.timelineStart);
-    for (const [index, clip] of clips.entries()) {
+    for (const clip of track.clips) {
       if (!Number.isSafeInteger(clip.timelineStart + clip.durationFrames)) return { code: "INVALID_RANGE", message: "Text extends beyond the supported timeline." };
-      if (index && clips[index - 1]!.timelineStart + clips[index - 1]!.durationFrames > clip.timelineStart) {
-        return { code: "OVERLAP", message: "Text clips cannot overlap on the same text track." };
-      }
     }
   }
   return null;

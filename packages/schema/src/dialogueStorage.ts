@@ -15,13 +15,13 @@ const style = TextStyleSchema.partial().extend({
   shadow: TextStyleSchema.shape.shadow.nullable(),
   background: TextStyleSchema.shape.background.nullable(),
 }).strict().optional();
-const cue = z.strictObject({
+export const DialogueCueSchema = z.strictObject({
   id, start: frame, end: frame, text: CaptionCueSchema.shape.text,
   startOffset: offset, endOffset: offset, speakerId: id.optional(), style,
 });
 const row = z.strictObject({
   id, name: TrackNameSchema, order: frame, locked: z.boolean(), burn: z.boolean(),
-  srt: z.boolean(), style, cues: z.array(cue),
+  srt: z.boolean(), style, cues: z.array(DialogueCueSchema),
 });
 
 export const StoredProjectSchema = ProjectSchema.omit({ captionCues: true }).extend({

@@ -59,6 +59,12 @@ export function baseVideoFrames(project: Project): number {
  */
 export function buildRenderPlan(project: Project, burnCaptions = false): RenderPlan {
   if ("dialogueTracks" in project) throw new Error("Advanced dialogue rendering is not supported.");
+  return buildMediaPlan(project, 0, burnCaptions);
+}
+
+/** Reviewed Dialogue is composited separately above the title layer. */
+export function buildMediaPlan(project: Project, dialogueEnd = 0, burnCaptions = false): RenderPlan {
+  const captionCues = "captionCues" in project && burnCaptions ? project.captionCues : [];
   const tracks = project.tracks.filter((t) => t.kind !== "audio").sort((a, b) => a.order - b.order);
   const clips = tracks.flatMap((t) => t.clips.map((clip) => ({ clip, track: t })));
   const audioClips = project.tracks
@@ -88,7 +94,7 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
 
   const totalFrames = Math.max(
     baseFrames,
-    burnCaptions ? project.captionCues.reduce((end, cue) => Math.max(end, cue.end), 0) : 0,
+    captionCues.reduce((end, cue) => Math.max(end, cue.end), dialogueEnd),
   );
   const cuts = [...new Set([0, totalFrames, ...clips.flatMap(({ clip }) => [clip.timelineStart, clipEnd(clip)])])].sort(
     (a, b) => a - b,
@@ -139,7 +145,7 @@ export function buildRenderPlan(project: Project, burnCaptions = false): RenderP
   }
   return { ...base, totalFrames, segments, audioClips,
     ...(textClips.length ? { textClips } : {}),
-    ...(burnCaptions && project.captionCues.length ? { captionCues: project.captionCues.map((cue) => ({ ...cue })) } : {}) };
+    ...(captionCues.length ? { captionCues: captionCues.map((cue) => ({ ...cue })) } : {}) };
 }
 
 /** Ids of the assets a plan needs, in first-use order. */

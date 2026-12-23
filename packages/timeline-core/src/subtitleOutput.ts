@@ -1,8 +1,9 @@
-import { DEFAULT_EXPORT_SETTINGS, dialogueRows, hasUnsupportedCaptionControls, resolveExportSettings, type ExportSettings, type Project } from "@ve/schema";
+import { DEFAULT_EXPORT_SETTINGS, hasUnsupportedCaptionControls, resolveExportSettings, type ExportSettings, type Project } from "@ve/schema";
 import { convertFrames, framesToSeconds, secondsToFrames } from "./time.js";
 import { baseVideoFrames, timelineHasClips } from "./renderPlan.js";
+import { transcriptFromTracks } from "./transcript.js";
+import { timedTextTracks, type TimedTextTrack } from "./timedText.js";
 import { canSerializeSrtText, dialogueMilliseconds, formatSrtTime, serializeSrtEntries } from "./srt.js";
-import { buildTranscript } from "./transcript.js";
 import { dialogueGeometry, dialogueSurfaceSize, planSubtitleStack, subtitleBoundaries } from "./subtitleStack.js";
 
 type TrackRef = { kind: "title" | "dialogue"; trackId: string };
@@ -38,6 +39,17 @@ type SubtitleFile = {
 };
 const key = (row: TrackRef) => JSON.stringify([row.kind, row.trackId]);
 
+/** Resolve per-track preferences before the global MP4, burn-in and SRT switches. */
+export function textOutputPreference(row: TimedTextTrack, override?: NonNullable<SubtitleOutputChoices["overrides"]>[number]) {
+  if (override && (override.kind !== row.kind || override.trackId !== row.id)) {
+    throw new Error("Output selection is stale. Review the tracks again.");
+  }
+  return {
+    burn: row.video === "optional" && ((override?.kind === "dialogue" ? override.burn : undefined) ?? row.burn),
+    srt: override?.srt ?? row.srt,
+  };
+}
+
 /** Internal delivery snapshot. The caller supplies a validated, confirmed project. */
 export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoices) {
   const fps = project.settings.fps;
@@ -45,26 +57,22 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
     ...DEFAULT_EXPORT_SETTINGS, frameRate: choices.frameRate ?? "project",
   }).fps;
   const issues: OutputIssue[] = [];
-  const tracks = new Map<string, { burn: boolean; srt: boolean }>();
+  const tracks = new Map<string, ReturnType<typeof textOutputPreference>>();
   const styled = new Set<string>();
-  for (const row of dialogueRows(project)) {
-    tracks.set(key({ kind: "dialogue", trackId: row.id }), { burn: row.burn, srt: row.srt });
-    for (const cue of row.cues) {
-      if (row.style || cue.style) styled.add(cue.id);
+  const rows = timedTextTracks(project);
+  const overrides = new Map((choices.overrides ?? []).map(override => [key(override), override]));
+  if (overrides.size !== (choices.overrides?.length ?? 0)) {
+    throw new Error("Output selection is stale or duplicated. Review the tracks again.");
+  }
+  for (const row of rows) {
+    const id = key({ kind: row.kind, trackId: row.id });
+    tracks.set(id, textOutputPreference(row, overrides.get(id)));
+    overrides.delete(id);
+    if (row.video === "optional") {
+      for (const clip of row.clips) if (row.style || clip.style) styled.add(clip.id);
     }
   }
-  for (const row of project.textTracks) {
-    tracks.set(key({ kind: "title", trackId: row.id }), { burn: false, srt: "srt" in row && row.srt === true });
-  }
-  const seen = new Set<string>();
-  for (const override of choices.overrides ?? []) {
-    const id = key(override);
-    const track = tracks.get(id);
-    if (!track || seen.has(id)) throw new Error("Output selection is stale or duplicated. Review the tracks again.");
-    seen.add(id);
-    if (override.kind === "dialogue") track.burn = override.burn ?? track.burn;
-    track.srt = override.srt ?? track.srt;
-  }
+  if (overrides.size) throw new Error("Output selection is stale. Review the tracks again.");
 
   const baseEnd = choices.video ? baseVideoFrames(project) : 0;
   if (choices.video) {
@@ -78,7 +86,7 @@ export function planSubtitleOutput(project: Project, choices: SubtitleOutputChoi
   const latestEnd = new Map<string, bigint>();
   const overlappingFiles = new Set<string>();
   let totalFrames = baseEnd;
-  for (const entry of buildTranscript(project)) {
+  for (const entry of transcriptFromTracks(rows)) {
     const { kind, trackId, id, text } = entry;
     const ref = { kind, trackId, id };
     const selected = tracks.get(key(ref))!;

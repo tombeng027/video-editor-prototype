@@ -3,6 +3,8 @@ import { toStoredProject } from "@ve/schema";
 import { createEmptyProject } from "./project.js";
 import { planSubtitleStack } from "./subtitleStack.js";
 import { buildRenderPlan } from "./renderPlan.js";
+import { timedTextTracks } from "./timedText.js";
+import { textOutputPreference } from "./subtitleOutput.js";
 import { parseDialogueSrt, serializeSrt } from "./srt.js";
 import { planSubtitleOutput, prepareDialogueDelivery, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
 
@@ -274,6 +276,20 @@ describe("subtitle delivery planning", () => {
       .toMatchObject([{ code: "NO_VIDEO_FRAME", severity: "warning" }]);
     project.dialogueTracks[0]!.locked = false;
     expect(planSubtitleOutput(project, both)).toEqual(plan);
+  });
+
+  it("keeps visibility separate from SRT and rejects overrides from a different track namespace", () => {
+    const project = multi();
+    project.textTracks[0]!.visible = false;
+    const tracks = timedTextTracks(project);
+    const title = tracks.find(row => row.kind === "title" && row.id === "titles")!;
+    const speech = tracks.find(row => row.kind === "dialogue" && row.id === "titles")!;
+    expect(textOutputPreference(title, { kind: "title", trackId: title.id, srt: true }))
+      .toEqual({ burn: false, srt: true });
+    expect(textOutputPreference(speech, { kind: "dialogue", trackId: speech.id, burn: true }))
+      .toEqual({ burn: true, srt: true });
+    expect(() => textOutputPreference(title, { kind: "dialogue", trackId: speech.id, burn: true }))
+      .toThrow(/stale/);
   });
 
   it("applies track overrides to one delivery, even with shared names and IDs across kinds", () => {
