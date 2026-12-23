@@ -85,8 +85,8 @@ describe("export settings form", () => {
   it("keeps saved captions out of export by default and explains opt-in burn-in", () => {
     render(<ExportDialog config={config} projectSettings={projectSettings} captionCount={2} onClose={vi.fn()} />);
     const notice = screen.getByRole("status");
-    expect(notice.textContent).toContain("Captions are not included unless Burn in captions is enabled.");
-    expect(notice.textContent).toContain("Export SRT separately from the caption workspace.");
+    expect(notice.textContent).toContain("Captions are not included in the video unless Burn in captions is enabled.");
+    expect(screen.queryByText("Subtitle files")).toBeNull();
     const burnCaptions = screen.getByRole("checkbox", { name: "Burn in captions" }) as HTMLInputElement;
     expect(burnCaptions.checked).toBe(false);
     fireEvent.click(burnCaptions);

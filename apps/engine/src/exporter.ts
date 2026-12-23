@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { ExportSettingsSchema, resolveExportSettings, type ExportSettings, type ResolvedExportSettings,
   type ExportState, type OfflineAsset, type Project } from "@ve/schema";
-import { assetDurationInProjectFrames, buildRenderPlan, framesToSeconds, planAssetIds } from "@ve/timeline-core";
+import type { DeliveryReview } from "./deliveryReview.js";
+import { dialogueStream } from "./dialogueStream.js";
+import { buildMediaPlan, serializePlannedSrt, assetDurationInProjectFrames, buildRenderPlan, framesToSeconds, planAssetIds } from "@ve/timeline-core";
 import type { EngineConfig } from "./config.js";
 import { buildExportCommand, ExportPlanError, type ExportAsset } from "./exportArgs.js";
 import { runFfmpeg, type FfmpegRun } from "./ffmpegRun.js";
@@ -85,21 +87,29 @@ export class Exporter {
   }
 
   /** Validates, then starts in the background; throws `ExportError` when export cannot begin. */
-  start(attemptId?: string, requestedSettings?: ExportSettings): Promise<ExportState> {
+  start(attemptId?: string, requestedSettings?: ExportSettings, reviewed?: ReturnType<DeliveryReview["consume"]>): Promise<ExportState> {
     const open = this.session.open;
     if (!open) return Promise.reject(new SessionError("NO_PROJECT", "No project is open."));
-    if ("dialogueTracks" in open.project) return Promise.reject(new ExportError("INVALID_EXPORT_SETTINGS",
-      "Export is unavailable for advanced dialogue projects until row rendering is supported."));
+    const advanced = "dialogueTracks" in open.project;
+    if ((advanced && !reviewed) || (reviewed && reviewed.project !== open.project)) return Promise.reject(new ExportError("INVALID_EXPORT_SETTINGS",
+      "Review the current project before exporting advanced dialogue."));
     if (this.active) return Promise.reject(new ExportError("EXPORT_BUSY", "An export is already running or settling."));
     const parsed = ExportSettingsSchema.safeParse(requestedSettings === undefined ? {} : requestedSettings);
     if (!parsed.success) return Promise.reject(new ExportError("INVALID_EXPORT_SETTINGS", "Choose supported export frame rate, resolution and quality settings."));
     const settings = resolveExportSettings(open.project.settings, parsed.data);
 
-    const plan = buildRenderPlan(open.project, settings.burnCaptions);
-    if (plan.segments.length === 0) return Promise.reject(new ExportError("EMPTY_TIMELINE", "The timeline is empty. Add a clip before exporting."));
+    const video = !reviewed || !!reviewed.plan.video;
+    const burned = reviewed?.plan.video?.burned;
+    const plan = advanced ? buildMediaPlan(open.project, burned?.length ? reviewed?.plan.video?.totalFrames : 0)
+      : buildRenderPlan(open.project, burned ? !!burned.length : settings.burnCaptions);
+    if (video && plan.segments.length === 0) return Promise.reject(new ExportError("EMPTY_TIMELINE", "The timeline is empty. Add a clip before exporting."));
 
     const outFile = path.join(open.folder, "exports", exportFileName(open.project.name, this.now()).replace(/\.mp4$/, `-${randomUUID()}.mp4`));
     const part = `${outFile}.part`;
+    const subtitles = reviewed ? serializePlannedSrt(reviewed.plan, reviewed).map(({ content }, index) => ({
+      content, file: outFile.slice(0, -4) + (reviewed.draft.srt === "per-track" ? "-" + (index + 1) : "") + ".srt",
+    })) : [];
+    let stream: Awaited<ReturnType<typeof dialogueStream>> | undefined;
     const captionFile = plan.captionCues?.length || plan.textClips?.length ? `${part}.ass` : undefined;
     const graphFile = `${part}.ffgraph`;
     const renderFiles: string[] = [];
@@ -124,9 +134,29 @@ export class Exporter {
       }
       assertCurrent();
     };
+    const publishSubtitles = async () => {
+      for (const { file, content } of subtitles) {
+        assertCurrent();
+        const temporary = file + ".part";
+        await writeRenderFile(temporary, content);
+        await link(temporary, file);
+        renderFiles.push(file);
+        await this.removeFile(temporary);
+        renderFiles.splice(renderFiles.indexOf(temporary), 1);
+        assertCurrent();
+      }
+      return subtitles.map(item => item.file);
+    };
     return new Promise<ExportState>((resolve, reject) => {
       this.done = (async () => {
         try {
+          if (!video) {
+            resolve(this.current);
+            const paths = await publishSubtitles();
+            assertCurrent();
+            this.report({ state: "done", percent: 100, outputPath: paths[0], outputPaths: paths }, attemptId);
+            return;
+          }
           const used = new Set(planAssetIds(plan));
           const offline = (await findOfflineAssets(open.folder, open.project)).filter((a) => used.has(a.assetId));
           assertCurrent();
@@ -144,12 +174,18 @@ export class Exporter {
               },
             ]),
           );
+          if (advanced && reviewed && burned?.length) {
+            resolve(this.current);
+            stream = await dialogueStream(reviewed.plan, controller.signal, assertCurrent);
+            assertCurrent();
+          }
           const { args, filterGraph } = buildExportCommand(plan, assets, part, settings,
-            captionFile && path.basename(captionFile), graphFile);
+            captionFile && path.basename(captionFile), graphFile, stream?.rect);
           if (captionFile) await writeRenderFile(captionFile, captionAss(plan.captionCues ?? [], plan.width, plan.height, plan.textClips));
           if (filterGraph) await writeRenderFile(graphFile, filterGraph);
           resolve(this.current);
           await this.execute({
+            frames: stream?.frames, publishSubtitles,
             args, part, outFile, controller, epoch, assertCurrent, attemptId, settings, renderFiles,
             expectedSeconds: framesToSeconds(plan.totalFrames, plan.fps),
             frameSeconds: settings.fps.den / settings.fps.num,
@@ -182,6 +218,7 @@ export class Exporter {
           }
           reject(failure);
         } finally {
+          stream?.close();
           if (this.active === controller) this.active = null;
         }
       })();
@@ -194,6 +231,8 @@ export class Exporter {
   }
 
   private async execute(job: {
+    frames?: AsyncIterable<Uint8Array>;
+    publishSubtitles: () => Promise<string[]>;
     settings: ResolvedExportSettings;
     renderFiles: string[];
     attemptId?: string;
@@ -212,7 +251,7 @@ export class Exporter {
     try {
       await this.runner({
         ffmpegPath: this.config.ffmpegPath,
-        args: job.args,
+        args: job.args, frames: job.frames,
         ...(job.renderFiles.length ? { cwd: path.dirname(job.part) } : {}),
         durationSeconds: job.expectedSeconds,
         signal: job.controller.signal,
@@ -243,12 +282,15 @@ export class Exporter {
         throw new ExportSettingsMismatchError("The rendered codec, dimensions or frame rate did not match the requested export settings. The file was discarded.");
       }
       // Linking publishes without replacing an existing output; both paths are on the same volume.
+      const paths = await job.publishSubtitles();
+      job.assertCurrent();
       await link(job.part, job.outFile);
       published = true;
       job.assertCurrent();
       await rm(job.part);
       job.assertCurrent();
-      this.report({ state: "done", percent: 100, outputPath: job.outFile }, job.attemptId);
+      this.report({ state: "done", percent: 100, outputPath: job.outFile,
+        ...(paths.length ? { outputPaths: [job.outFile, ...paths] } : {}) }, job.attemptId);
     } catch (e) {
       const cleanupErrors: unknown[] = [];
       for (const file of [...(published ? [job.part, job.outFile] : [job.part]), ...job.renderFiles]) {

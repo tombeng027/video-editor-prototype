@@ -5,7 +5,7 @@ import type { EngineConfig } from "../engine.js";
 import { closeExportReview, exportTicket, openExportReview, reviewExport } from "../projectApi.js";
 
 export function useExportReview(config: EngineConfig, project: Project | undefined, folder: string | undefined,
-  settings: ExportSettings, locked: boolean) {
+  settings: ExportSettings, locked: boolean, delivery?: import("@ve/schema").Delivery) {
   const [retry, setRetry] = useState(0);
   const [consumed, setConsumed] = useState(0);
   const [requests, setRequests] = useState<DeliveryReviewRequests<ExportReview>>();
@@ -45,10 +45,10 @@ export function useExportReview(config: EngineConfig, project: Project | undefin
   useLayoutEffect(() => {
     if (locked || !requests) return;
     void requests.refresh(async (dialogId, revision) => {
-      const result = await reviewExport(config, dialogId, revision, settings);
+      const result = await reviewExport(config, dialogId, revision, settings, ...(delivery ? [delivery] : []));
       if (!result.ok) throw new Error(result.message);
       return result.data;
     });
-  }, [config, requests, settings, project, locked, consumed]);
+  }, [config, requests, settings, project, locked, consumed, delivery]);
   return { state, retry: () => setRetry(value => value + 1), consume: () => setConsumed(value => value + 1) };
 }

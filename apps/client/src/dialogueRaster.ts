@@ -4,7 +4,7 @@ import { withDialogueLayout } from "./dialogueMeasurement.js";
 
 type Line = Readonly<{ text: string; left: number; baseline: number }>;
 type Box = Readonly<{ width: number; height: number }>;
-export type DialogueDrawing = Box & Readonly<{ font: string; lines: readonly Line[] }>;
+export type DialogueDrawing = Box & Readonly<{ font: string; color: string; lines: readonly Line[] }>;
 
 /** Keep grapheme clusters intact. Read the browser's actual soft wraps rather
  * than asking Canvas to wrap independently. Empty rows still advance the baseline. */
@@ -66,7 +66,8 @@ export function prepareDialogueDrawing(
     const style = getComputedStyle(node);
     const font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
     const lines = readLines(node, parseFloat(style.lineHeight));
-    return { width, height, font, lines };
+    if (!style.color) throw new Error("Dialogue foreground color unavailable.");
+    return { width, height, font, color: style.color, lines };
   });
 }
 
@@ -80,7 +81,7 @@ export async function withDialogueSurface<T>(
 ) {
   signal.throwIfAborted();
   if (surfaceInUse) throw new Error("Dialogue surface already in use.");
-  const { width, height, font, lines } = drawing;
+  const { width, height, font, color, lines } = drawing;
   const size = dialogueSurfaceSize(drawing);
   if (!Number.isSafeInteger(maxBytes) || size.bytes > maxBytes) throw new RangeError("Invalid Dialogue surface or pixel budget.");
   const surface = document.createElement("canvas");
@@ -92,7 +93,7 @@ export async function withDialogueSurface<T>(
     const ctx = surface.getContext("2d");
     if (!ctx || surface.width !== size.width || surface.height !== size.height) throw new Error("Dialogue canvas unavailable.");
     ctx.font = font;
-    ctx.fillStyle = "white";
+    ctx.fillStyle = color;
     ctx.textAlign = "left";
     for (const { text, left, baseline } of lines) {
       const metrics = ctx.measureText(text);

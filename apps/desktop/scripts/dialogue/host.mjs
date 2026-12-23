@@ -17,9 +17,17 @@ async function check(mode) {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true, serialization: "advanced",
   });
   const exit = once(child, "exit");
-  const close = bindDialogueWorker(child, file("page.html"), file("preload.cjs"));
-  const timer = setTimeout(() => child.kill(), mode === "stream" ? 70000 : 16000);
+  const close = bindDialogueWorker(child, file("page.html"), file("preload.cjs"), mode === "delivery");
+  const timer = setTimeout(() => child.kill(), mode === "stream" || mode === "delivery" ? 70000 : 16000);
   let fault = false;
+  if (mode === "delivery") {
+    child.on("message", message => {
+      if (!fault && message?.kind && BrowserWindow.getAllWindows().length) {
+        fault = true;
+        BrowserWindow.getAllWindows()[0].destroy();
+      }
+    });
+  }
   const inject = ["loss", "stale", "image-loss"].includes(mode);
   if (inject) {
     let first;
@@ -38,7 +46,7 @@ async function check(mode) {
   try {
     const [code] = await exit;
     assert.equal(code, 0);
-    if (inject) assert.ok(fault);
+    if (inject || mode === "delivery") assert.ok(fault);
     assert.equal(BrowserWindow.getAllWindows().length, 0);
     process.stdout.write("Dialogue " + mode + " passed\n");
   } finally {
@@ -47,7 +55,7 @@ async function check(mode) {
   }
 }
 app.whenReady().then(async () => {
-  const selected = ["stream", "conversion"].filter(mode => process.argv.includes("--" + mode));
+  const selected = ["stream", "conversion", "delivery"].filter(mode => process.argv.includes("--" + mode));
   const modes = selected.length ? selected : ["ok", "cancel", "loss", "stale", "image-loss", "compose"];
   for (const mode of modes) await check(mode);
   app.exit(0);

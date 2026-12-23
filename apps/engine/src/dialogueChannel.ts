@@ -1,8 +1,8 @@
 import type { DialogueMeasurer } from "./dialogueMeasurement.js";
 import type { DialogueImageRequest, DialogueMeasurementRequest } from "@ve/schema";
 
-/** Dedicated IPC child only. The live engine does not open this channel. */
-export function openDialogueChannel() {
+/** A desktop engine retains its IPC transport between deliveries. */
+export function openDialogueChannel(reusable = false) {
   if (!process.connected || !process.send) throw new Error("No Dialogue channel.");
   const loss = new AbortController();
   let pending: { resolve(value: unknown): void; token: string } | undefined;
@@ -11,7 +11,8 @@ export function openDialogueChannel() {
     process.off("disconnect", close);
     process.off("message", receive);
     loss.abort(new Error("Dialogue worker disconnected."));
-    if (process.connected) process.disconnect?.();
+    if (process.connected && reusable) process.send?.({ type: "release-dialogue" }, () => {});
+    else if (process.connected) process.disconnect?.();
   }
   function receive(message: unknown) {
     if (!pending || !message || typeof message !== "object" ||

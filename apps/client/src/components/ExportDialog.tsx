@@ -1,23 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_EXPORT_SETTINGS, EXPORT_FRAME_RATES, ExportSettingsSchema, exportFrameRateLabel, resolveExportSettings,
   type ErrorContext, type ExportState, type ExportSettings, type ExportProjectSettings } from "@ve/schema";
 import { getBridge } from "../desktop.js";
 import type { EngineConfig } from "../engine.js";
 import { cancelExport, getExport, startExport, startReviewedExport } from "../projectApi.js";
-import type { Project } from "@ve/schema";
-import { formatTimecode } from "@ve/timeline-core";
+import type { Delivery, Project } from "@ve/schema";
+import { formatTimecode, textOutputPreference, timedTextTracks } from "@ve/timeline-core";
 import { useExportReview } from "./useExportReview.js";
 import { Modal } from "./Modal.js";
 import { RecoveryErrorNotice } from "./RecoveryErrorNotice.js";
 import { exportProblem } from "../exportErrors.js";
 
-type Props = { config: EngineConfig; projectSettings: ExportProjectSettings; captionCount?: number; onClose: () => void } &
+type Props = { videoReason?: string | null; config: EngineConfig; projectSettings: ExportProjectSettings; captionCount?: number; onClose: () => void } &
   ({ project: Project; folder: string } | { project?: undefined; folder?: undefined });
 type ExportProblem = { context: ErrorContext; detail: string };
 const rejectedStartCodes = new Set(["EMPTY_TIMELINE", "OFFLINE_MEDIA", "TOO_MANY_CUTS", "MISSING_ASSET",
   "EXPORT_BUSY", "EXPORT_CANCELLED", "NO_PROJECT", "PROJECT_CHANGED", "INVALID_REQUEST", "INVALID_EXPORT_SETTINGS", "REVIEW_REQUIRED"]);
 
-export function ExportDialog({ config, projectSettings, captionCount = 0, project, folder, onClose }: Props) {
+export function ExportDialog({ config, videoReason, projectSettings, captionCount = 0, project, folder, onClose }: Props) {
+  const attemptedVideo = useRef(true);
+  const [delivery, setDelivery] = useState<Delivery | undefined>(videoReason ? { video: false, srt: "combined" } : undefined);
+  const output = delivery ?? { video: true, srt: "off" };
+  const rows = useMemo(() => project ? timedTextTracks(project) : [], [project]);
   const [settings, setSettings] = useState<ExportSettings>({ ...DEFAULT_EXPORT_SETTINGS });
   const [state, setState] = useState<ExportState>({ state: "idle", percent: 0 });
   const [error, setError] = useState<ExportProblem | null>(null);
@@ -39,9 +43,10 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
   const bridge = getBridge();
   const running = state.state === "running";
   const settingsLocked = running || starting || unknownStart || checkingStart || cancelling;
-  const review = useExportReview(config, project, folder, settings, settingsLocked);
+  const review = useExportReview(config, project, folder, settings, settingsLocked, delivery);
   const ready = review.state.status === "ready" ? review.state.review : undefined;
   const missed = ready?.missed ?? [];
+  const warned = !!(missed.length || ready?.warnings?.length);
   const needsReview = Boolean(project && (!ready || ready.blocked));
 
   useEffect(() => {
@@ -51,6 +56,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
 
   const start = async () => {
     if (pendingStart.current || settingsLocked || pendingCheck.current || needsReview) return;
+    attemptedVideo.current = output.video;
     pendingStart.current = true;
     const request = ++revision.current;
     setStarting(true);
@@ -63,7 +69,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
     attempt.current = crypto.randomUUID();
     if (project) review.consume();
     const result = project
-      ? await startReviewedExport(config, attempt.current, settings, ready!.token, ready!.missed.length > 0)
+      ? await startReviewedExport(config, attempt.current, settings, ready!.token, warned, ...(delivery ? [delivery] : []))
       : await startExport(config, attempt.current, undefined, settings);
     if (!mounted.current || request !== revision.current) return;
     if (result.ok && result.data.state !== "idle" && result.data.attemptId === attempt.current) setState(result.data);
@@ -169,18 +175,44 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
   return (
     <Modal label="Export video" dismissible={!running && !starting && !unknownStart && !checkingStart} onClose={close}>
         <h2>Export video</h2>
-        <p className="muted">Renders the whole timeline from original media. Output settings do not change your project or clip speed.</p>
-        {captionCount > 0 && <p role="status">{(settingsLocked ? summary : resolved)?.burnCaptions
+        <p className="muted">Export uses saved edits. Output settings leave the project unchanged.</p>
+        {output.video && captionCount > 0 && <p role="status">{(settingsLocked ? summary : resolved)?.burnCaptions
           ? "Saved captions will be burned into the video. Later cues extend the video over black, with silence after media ends."
-          : "Captions are not included unless Burn in captions is enabled. Export SRT separately from the caption workspace."}</p>}
-        {summary
+          : "Captions are not included in the video unless Burn in captions is enabled."}</p>}
+        {!(state.state === "idle" ? output.video : attemptedVideo.current) ? <p>Subtitles only. No video will be rendered.</p> : summary
           ? <p aria-label="Export settings summary">{state.state === "idle" ? "Selected output" : "This attempt"}: MP4 / H.264, {summary.width} x {summary.height}, {exportFrameRateLabel(summary.fps)} fps, {summary.quality} quality (CRF {summary.crf}).</p>
           : <p>Output settings for this attempt are unavailable. Do not infer them from the form.</p>}
-        <details open={!settingsLocked}>
+        <details open={!settingsLocked && state.state !== "done"}>
           <summary>Export options{settingsLocked ? " (locked while export is active or unconfirmed)" : ""}</summary>
           <fieldset disabled={settingsLocked}>
             <legend>{state.state === "idle" ? "Output settings" : "Next export settings"}</legend>
-            <p>Format: MP4 / H.264 video + AAC audio (192 kbps stereo)</p>
+            {project && <>
+              <label className="check"><input type="checkbox" disabled={!!videoReason} checked={output.video}
+                onChange={e => setDelivery({ ...output, video: e.target.checked })} />Include MP4</label>
+              {videoReason && <p>{videoReason}</p>}
+              <label>Subtitle files
+                <select value={output.srt} onChange={e => setDelivery({ ...output, srt: e.target.value as Delivery["srt"] })}>
+                  <option value="off">None</option><option value="combined">Combined SRT</option>
+                  <option value="per-track">One SRT per track</option>
+                </select>
+              </label>
+              {rows.map(row => {
+                const others = (output.overrides ?? []).filter(o => o.trackId !== row.id || o.kind !== row.kind);
+                const choice = output.overrides?.find(o => o.trackId === row.id && o.kind === row.kind);
+                const { srt, burn } = textOutputPreference(row, choice);
+                const change = (include: boolean, render: boolean) => setDelivery({ ...output, overrides: [...others,
+                  row.kind === "title" ? { kind: "title", trackId: row.id, srt: include }
+                    : { kind: "dialogue", trackId: row.id, srt: include, burn: render }] });
+                const allowBurn = row.video === "optional" && output.video && settings.burnCaptions;
+                return (allowBurn || output.srt !== "off") && <fieldset className="output-track" key={row.kind + row.id}>
+                  <legend>{row.name} ({row.kind === "title" ? "Text" : "Subtitles"})</legend>
+                  {allowBurn && <label className="check"><input type="checkbox" checked={burn} onChange={e => change(srt, e.target.checked)} />Burn into MP4</label>}
+                  {output.srt !== "off" && <label className="check"><input type="checkbox" checked={srt} onChange={e => change(e.target.checked, burn)} />Include in SRT</label>}
+                </fieldset>;
+              })}
+            </>}
+            {output.video && <>
+            <div className="output-video"><p>Format: MP4 / H.264 video + AAC audio (192 kbps stereo)</p>
             <label>Frame rate
               <select data-modal-initial-focus value={settings.frameRate} onChange={(event) => updateSetting("frameRate", event.target.value)}>
                 <option value="project">Project rate ({exportFrameRateLabel(projectSettings.fps)} fps)</option>
@@ -207,17 +239,17 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
               </select>
             </label>
             <p className="muted">Higher quality usually produces larger files. File size is not guaranteed.</p>
-            <label><input type="checkbox" checked={settings.burnCaptions}
+            </div><label className="check"><input type="checkbox" checked={settings.burnCaptions}
               onChange={(event) => setSettings({ ...settings, burnCaptions: event.target.checked })} />Burn in captions</label>
             <p className="muted">Off by default. Uses saved plain captions, not text drafts. Rendering is permanent;
-              turn this off for a clean video. Font layout may differ slightly from Preview.</p>
+              turn this off for a clean video. Font layout may differ slightly from Preview.</p></>}
           </fieldset>
         </details>
         {state.state !== "idle" && !settingsLocked && <p>The form above applies only to your next explicit export.</p>}
 
         {starting && <p role="status">Starting export... Please wait.</p>}
         {unknownStart && <p role="status">Export start is unconfirmed. Check this attempt's status before retrying or closing.</p>}
-        {state.state === "idle" && !error && !starting && !needsReview && !missed.length && <p>Ready to export into the project's exports folder.</p>}
+        {state.state === "idle" && !error && !starting && !needsReview && !warned && <p>Ready to export into the project's exports folder.</p>}
         {running && (
           <>
             <progress value={state.percent} max={100} aria-label="Export progress" />
@@ -227,6 +259,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
         {state.state === "done" && (
           <p role="status">
             Export finished: <code>{state.outputPath}</code>
+            {state.outputPaths?.slice(1).map(file => <code key={file}> · {file}</code>)}
           </p>
         )}
         {state.state === "cancelled" && <p role="status">Export cancelled. The engine finished cleanup; no completed file was produced by this attempt. Project edits and original media were not changed.</p>}
@@ -236,7 +269,18 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
         )}
         {error && <RecoveryErrorNotice config={config} problem={error} />}
         {project && !settingsLocked && <div id="export-review">
-          {ready && !ready.blocked && <p>Next MP4 · {formatTimecode(ready.totalFrames, projectSettings.fps)} (project time)
+          {ready?.files?.map((file, i) => <p key={i}>SRT {i + 1} · {file.name} · {file.count} cues</p>)}
+          {ready?.warnings?.map(code => <p key={code}>{code === "SRT_OVERLAP"
+            ? "Overlapping SRT cues may display differently in some players. Timestamps will be preserved."
+            : "Some cues are shorter than one video frame and will be omitted from the video."}</p>)}
+          {ready?.errors?.map(code => <p key={code}>{({
+            NO_OUTPUT: "Choose MP4 or a subtitle file.", EMPTY_VIDEO: "Add media or disable MP4.",
+            EMPTY_SRT: "Select a track with text for SRT.", DESKTOP_REQUIRED: "Open the desktop app for Dialogue burn-in.",
+            CUSTOM_STYLE: "Custom Dialogue styles cannot be burned in. Choose SRT or disable burn-in.",
+            INVALID_SRT_INTERVAL: "Check subtitle start and end times.", INVALID_SRT_TEXT: "Check for blank lines in subtitle text.",
+            INVALID_VIDEO_TEXT: "Check for unsupported characters in Dialogue.",
+          } as Record<string, string>)[code] ?? code}</p>)}
+          {output.video && ready && !ready.blocked && <p>Next MP4 · {formatTimecode(ready.totalFrames, projectSettings.fps)} (project time)
             {settings.burnCaptions && ` · ${ready.captionCount} caption${ready.captionCount === 1 ? "" : "s"} selected`}</p>}
           <div role="status">
             {review.state.status === "pending" && "Checking export settings…"}
@@ -278,7 +322,7 @@ export function ExportDialog({ config, projectSettings, captionCount = 0, projec
               )}
               {activeExportAvailable && <button disabled={checkingStart} onClick={() => void checkStart(true)}>Check active export</button>}
               <button disabled={starting || checkingStart || needsReview} aria-describedby={project && !settingsLocked ? "export-review" : undefined}
-                onClick={() => void start()}>{missed.length ? "Export with warnings" : state.state === "idle" && !error ? "Start export" : "Export again"}</button>
+                onClick={() => void start()}>{warned ? "Export with warnings" : state.state === "idle" && !error ? "Start export" : "Export again"}</button>
               <button disabled={starting || checkingStart} onClick={close}>Close</button>
             </>
           )}

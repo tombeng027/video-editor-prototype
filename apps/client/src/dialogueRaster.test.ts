@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { withDialogueSurface } from "./dialogueRaster.js";
 
 const drawing = {
-  width: 100, height: 25, font: "600 20px Arial",
+  width: 100, height: 25, font: "600 20px Arial", color: "rgb(255, 255, 255)",
   lines: [{ text: "Test", left: 10, baseline: 18 }],
 };
 function canvas(right = 80) {
@@ -20,6 +20,13 @@ function canvas(right = 80) {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("isolated Dialogue surface", () => {
+  it("draws the measured foreground color instead of assuming white", async () => {
+    const context = canvas();
+    const color = "rgb(32, 80, 192)";
+    await withDialogueSurface({ ...drawing, color }, 16576, new AbortController().signal, async () => {
+      expect(context).toHaveProperty("fillStyle", color);
+    });
+  });
   it("rejects over-budget surfaces before allocation", async () => {
     const create = vi.spyOn(document, "createElement");
     await expect(withDialogueSurface(drawing, 16575, new AbortController().signal, vi.fn())).rejects.toThrow(/budget/);

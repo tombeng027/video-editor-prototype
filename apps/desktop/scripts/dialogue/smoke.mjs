@@ -12,7 +12,7 @@ const root = await mkdtemp(path.join(os.tmpdir(), "ve-dialogue-smoke-"));
 try {
   for (const name of ["host", "engine", "preload"]) {
     await build({
-      entryPoints: [path.join(here, name + ".mjs")], bundle: true,
+      entryPoints: [path.join(here, (process.argv.includes("--delivery") ? ({ engine: "delivery", preload: "live" }[name] ?? name) : name) + ".mjs")], bundle: true,
       platform: name === "preload" ? "browser" : "node", format: "cjs",
       external: ["electron"], outfile: path.join(root, name + ".cjs"),
     });
@@ -23,7 +23,7 @@ try {
     <link rel="stylesheet" href="preview.css"><body></body>`);
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const extra = process.argv.filter(arg => arg === "--stream" || arg === "--conversion");
+  const extra = process.argv.filter(arg => arg === "--delivery" || arg === "--stream" || arg === "--conversion");
   execFileSync(electron, [path.join(root, "host.cjs"), "--user-data-dir=" + path.join(root, "profile"), ...extra], {
     cwd: root, env, windowsHide: true, stdio: "inherit", timeout: 95000,
   });

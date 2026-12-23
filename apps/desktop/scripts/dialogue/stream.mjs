@@ -7,44 +7,12 @@ import { createEmptyProject, planSubtitleOutput } from "../../../../packages/tim
 import { writeFile } from "node:fs/promises";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
-import { dialogueSurfaceSize } from "../../../../packages/timeline-core/src/subtitleStack.ts";
+import { bounds, paint } from "../../../engine/src/dialogueStream.ts";
 import { transferDialogueImages } from "../../../engine/src/dialogueImages.ts";
 import { measureDialogueDelivery } from "../../../engine/src/dialogueMeasurement.ts";
 import { dialogueBoundaryTiming, selectDialogueComposition } from "../../../engine/src/dialogueComposition.ts";
 import { checkComposition, checkEncodedFrames } from "./composition.mjs";
 
-function bounds(plan) {
-  let x = Infinity, y = Infinity, right = 0, bottom = 0;
-  for (const event of plan.events) {
-    for (const box of event.add) {
-      const size = dialogueSurfaceSize(box);
-      const left = plan.area.x + box.left - size.padding;
-      const top = plan.area.y + box.top - size.padding;
-      x = Math.min(x, left);
-      y = Math.min(y, top);
-      right = Math.max(right, left + size.width);
-      bottom = Math.max(bottom, top + size.height);
-    }
-  }
-  return { x, y, width: right - x, height: bottom - y };
-}
-
-// Straight-alpha source over. Adjacent padded shadows can share pixels.
-function paint(strip, rect, image) {
-  for (let row = 0; row < image.height; row++) {
-    let dst = ((row + image.y - rect.y) * rect.width + image.x - rect.x) * 4;
-    for (let col = 0; col < image.width; col++, dst += 4) {
-      const src = (row * image.width + col) * 4;
-      const alpha = image.rgba[src + 3];
-      if (!alpha) continue;
-      const behind = strip[dst + 3] * (1 - alpha / 255);
-      for (let c = 0; c < 3; c++) {
-        strip[dst + c] = Math.round((image.rgba[src + c] * alpha + strip[dst + c] * behind) / (alpha + behind));
-      }
-      strip[dst + 3] = Math.round(alpha + behind);
-    }
-  }
-}
 
 async function stream(video, plan, worker, signal, strategy, cancel, conversion) {
   const rect = bounds(plan);

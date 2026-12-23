@@ -26,9 +26,9 @@ describe("export status helpers", () => {
     expect(saveLabel("recovered")).toBe("Backup loaded");
   });
 
-  it("requires a clip even when there are caption cues", () => {
+  it("allows subtitle delivery when only caption cues exist", () => {
     expect(timelineHasClips(project())).toBe(false);
-    expect(exportDisabledReason({ ...project(), captionCues: [{ id: "c", start: 0, end: 10, text: "Cue" }] }, new Set())).toMatch(/Add a clip/);
+    expect(exportDisabledReason({ ...project(), captionCues: [{ id: "c", start: 0, end: 10, text: "Cue" }] }, new Set())).toBeNull();
     expect(timelineHasClips(project(track("video", "video", 0, "v")))).toBe(true);
     expect(exportDisabledReason(project(), new Set())).toMatch(/Add a clip/);
   });

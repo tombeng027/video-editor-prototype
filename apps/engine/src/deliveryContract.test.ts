@@ -158,7 +158,11 @@ it("rejects unsupported choices and keeps the legacy request separate", async ()
   const request = { dialogId, settings: burn, revision: 1 };
   expect((await post("/project/export/review", { ...request, srt: "combined" })).statusCode).toBe(400);
   current.project = toStoredProject(fixture());
-  expect((await post("/project/export/review", request)).statusCode).toBe(409);
+  const result = await post("/project/export/review", { ...request, delivery: { video: false, srt: "combined" } });
+  expect(result.statusCode).toBe(200);
+  expect(result.json().files).toEqual([{ name: "Combined", count: 2 }]);
+  expect((await post("/project/export/reviewed-start", { token: result.json().token, settings: burn,
+    attemptId: randomUUID(), action: "start" })).statusCode).toBe(409);
   current.project = fixture();
   expect((await post("/project/export", { token: randomUUID() })).statusCode).toBe(400);
   expect(run).not.toHaveBeenCalled();

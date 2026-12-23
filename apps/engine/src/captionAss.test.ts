@@ -9,6 +9,36 @@ import { captionAss } from "./captionAss.js";
 import { buildExportArgs } from "./exportArgs.js";
 
 describe("caption burn-in rendering", () => {
+  it("composites simultaneous titles in authored order on one track without moving their positions", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "ve-overlap-"));
+    try {
+      const project = createEmptyProject({ id: "test", name: "Overlap", width: 640, height: 360, fps: { num: 30, den: 1 } });
+      const title = (id: string, x: number, color: string): TextClip => ({
+        id, timelineStart: 0, durationFrames: 30, text: "BOX", width: 0.4,
+        style: { fontFamily: "Arial", fontSize: 48, color, bold: true, italic: false, align: "center" },
+        transform: { x, y: 0.5, scale: 1, opacity: 1 },
+      });
+      project.textTracks = [{ id: "t", name: "Titles", order: 0, locked: false, visible: true,
+        clips: [title("below", 0.25, "#ff0000"), title("right", 0.75, "#0000ff"), title("above", 0.25, "#00ff00")] }];
+      const plan = buildRenderPlan(project);
+      expect(plan.textClips?.map(item => item.clip.id)).toEqual(["below", "right", "above"]);
+      await writeFile(path.join(directory, "overlap.ass"), captionAss([], 640, 360, plan.textClips));
+      const pixels = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=100",
+        "-vf", "ass=overlap.ass", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { cwd: directory });
+      let green = 0, blue = 0, red = 0;
+      for (let i = 0; i < pixels.length; i += 3) {
+        const left = (i / 3) % 640 < 320;
+        if (left && pixels[i + 1]! > 180) green++;
+        if (!left && pixels[i + 2]! > 180) blue++;
+        if (pixels[i]! > 180) red++;
+      }
+      expect(green).toBeGreaterThan(100);
+      expect(blue).toBeGreaterThan(100);
+      expect(red).toBeLessThan(green / 10);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
   it("renders a content-fitted colored background box beneath text with project opacity and scale", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "ve-text-background-"));
     try {

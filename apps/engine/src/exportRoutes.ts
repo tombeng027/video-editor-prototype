@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { ExportReviewDialogSchema, ExportReviewOpenSchema, ExportReviewRequestSchema, ReviewedStartSchema,
+import { dialogueRows, type Delivery, ExportReviewDialogSchema, ExportReviewOpenSchema, ExportReviewRequestSchema, ReviewedStartSchema,
   StartExportRequestSchema, type ApiError, type ExportReview, type ExportSettings } from "@ve/schema";
 import { OutputReviewError } from "@ve/timeline-core";
 import { DeliveryReview, ReviewExpired } from "./deliveryReview.js";
@@ -47,7 +47,7 @@ export function registerExportRoutes(
   app.get("/project/export", async () => exporter.state);
 
   const guard = new DeliveryReview(session);
-  const draft = (settings: ExportSettings) => ({ video: true, srt: "off" as const, settings });
+  const draft = (settings: ExportSettings, delivery?: Delivery) => ({ video: true, srt: "off" as const, ...delivery, settings });
   let issued = 0, opened = 0, generation = -1;
   const expired = () => apiError("REVIEW_REQUIRED", "Review the current project and settings again.");
   const invalid = () => apiError("INVALID_REQUEST", "Invalid export review request.");
@@ -61,7 +61,7 @@ export function registerExportRoutes(
     try {
       return await session.withConfirmedExport((project, folder) => {
         if (input.generation !== session.version || input.sequence <= opened || input.sequence > issued ||
-            project.id !== input.projectId || folder !== input.folder || "dialogueTracks" in project) throw new ReviewExpired();
+            project.id !== input.projectId || folder !== input.folder) throw new ReviewExpired();
         opened = input.sequence;
         generation = input.generation;
         return { dialogId: guard.reopen() };
@@ -83,15 +83,24 @@ export function registerExportRoutes(
     const { dialogId, revision, settings } = parsed.data;
     try {
       return await session.withConfirmedExport((project): ExportReview => {
-        if (generation !== session.version || "dialogueTracks" in project) throw new ReviewExpired();
-        const { plan, token } = guard.review(dialogId, revision, draft(settings));
-        const video = plan.video!;
+        if (generation !== session.version) throw new ReviewExpired();
+        const { plan, token } = guard.review(dialogId, revision, draft(settings, parsed.data.delivery));
+        const video = plan.video;
+        const errors = new Set(plan.issues.filter(i => i.severity === "error").map(i => String(i.code)));
+        if (video?.burned.some(entry => entry.styled)) errors.add("CUSTOM_STYLE");
+        if ("dialogueTracks" in project && video?.burned.length && !process.connected) errors.add("DESKTOP_REQUIRED");
+        const warnings = [...new Set(plan.issues.filter(i => i.severity === "warning" && i.code !== "FRAME_RATE_LOSS").map(i => i.code))];
+        const files = plan.subtitles.map(({ track, entries }) => ({
+          name: track ? (track.kind === "title" ? project.textTracks : dialogueRows(project))
+            .find(row => row.id === track.trackId)?.name ?? track.trackId : "Combined",
+          count: entries.length,
+        }));
         const loss = plan.issues.find(issue => issue.code === "FRAME_RATE_LOSS");
         const ids = new Set(loss?.entries.map(entry => entry.id));
-        return { dialogId, revision, token, totalFrames: video.totalFrames, outputFps: video.outputFps,
-          captionCount: video.burned.length,
-          missed: video.burned.filter(cue => ids.has(cue.id)).map(({ id, start }) => ({ id, start })),
-          blocked: plan.issues.some(issue => issue.severity === "error" || (issue.severity === "warning" && issue !== loss)) };
+        return { dialogId, revision, token, totalFrames: video?.totalFrames ?? 0, outputFps: video?.outputFps ?? project.settings.fps,
+          captionCount: video?.burned.length ?? 0,
+          missed: (video?.burned ?? []).filter(cue => ids.has(cue.id)).map(({ id, start }) => ({ id, start })),
+          blocked: errors.size > 0, files, warnings, errors: [...errors] };
       });
     } catch (error) {
       if (error instanceof SessionError || error instanceof ReviewExpired) return reply.code(409).send(expired());
@@ -104,9 +113,9 @@ export function registerExportRoutes(
     const { token, action, settings, attemptId } = parsed.data;
     try {
       const { started } = await session.withConfirmedExport(() => {
-        const accepted = guard.consume(token, draft(settings), action);
+        const accepted = guard.consume(token, draft(settings, parsed.data.delivery), action);
         // Reserve synchronously, release the session queue before media I/O.
-        return { started: exporter.start(attemptId, accepted.draft.settings) };
+        return { started: exporter.start(attemptId, accepted.draft.settings, accepted) };
       });
       return reply.code(202).send(await started);
     } catch (error) {

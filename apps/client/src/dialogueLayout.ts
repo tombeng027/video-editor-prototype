@@ -1,7 +1,16 @@
-import { dialogueShadow } from "@ve/timeline-core";
+import { dialogueShadow, resolveTimedTextStyle } from "@ve/timeline-core";
 
 export const captionShadow = dialogueShadow.offsets.map(([x, y]) =>
   `${x}px ${y}px ${dialogueShadow.blur}px ${dialogueShadow.color}`).join(", ");
+
+// Keep custom layers gated until measurement and export carry the same overrides.
+const defaults = resolveTimedTextStyle({ color: "#ffffff", fontFamily: "Arial", align: "center" });
+export const captionAppearance = {
+  color: defaults.color,
+  fontFamily: defaults.fontFamily + ", sans-serif",
+  textAlign: defaults.align,
+  textShadow: captionShadow,
+};
 
 /** Shared DOM representation for Preview and the isolated measurement page. */
 export function dialogueLine(text: string) {
@@ -9,7 +18,7 @@ export function dialogueLine(text: string) {
   node.className = "preview-caption-text";
   node.style.position = "absolute";
   node.style.width = "100%";
-  node.style.textShadow = captionShadow;
+  Object.assign(node.style, captionAppearance);
   node.textContent = text;
   return node;
 }
