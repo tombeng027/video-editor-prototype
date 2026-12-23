@@ -4,15 +4,45 @@
 
 Each milestone should leave the app in a working state.
 
-## Current handoff - M3 editor usability - 2026-12-23
+## Current handoff
 
-**Resume here.** The goal is a usable editing workflow from import through
-export. Unified Text is one part of M3. The dated entries below preserve
-evidence and prior decisions. Their previous next steps are historical.
+**2026-12-24 · M3 manual editor stabilization.** M1 and M2 are complete.
+The next proposed work is a deterministic test of fractional time lost
+at guarded cuts. Phase 4 timing changes await approval. Keep paired
+preparation opt-in. See the [December review](16-review-plan-and-system-status.md#project-health-snapshot--2026-12-24)
+for the historical comparison, checkpoint groups and focused baseline.
 
-Local branch `feat/dialogue-render-delivery` now contains the checkpoint
-following `52745a1`. Keep the commits together in dependency order.
-Publication and CI are pending. A remote clone alone lacks this checkpoint.
+### M3 completion checklist
+
+Use these checks to judge the manual editor. Record evidence or an explicit
+deferral for remaining polish. Keep unresolved timing or data loss visible.
+
+- [ ] **M3A · Core editing, substantially delivered.** Reconfirm import,
+  multitrack trim and split, Undo/Redo, save, reopen and verified MP4
+  output together on the stabilization build.
+- [ ] **M3B · Editing workflow.** Record owner acceptance of crop and
+  subtitle color. Verify compact controls and Preview space in a small
+  window. Decide collision behavior and populated media deletion scope
+  against the [polish backlog](24-product-polish.md#editor-priorities).
+- [ ] **M3C · Playback correctness, highest priority.** Preserve exact
+  boundaries without accumulating drift. Repeat the dense three-minute
+  fixture and check audio continuity, pause, seek, resume and real stalls.
+- [ ] **M3D · Performance scaling.** Compare sustained timing, memory and
+  player counts on capable and constrained configurations. Check three-way
+  endings and fallback behavior before choosing defaults.
+- [ ] **M3E · Stabilization.** Review the grouped diffs, record regression
+  and manual acceptance results against an identifiable build, reconcile
+  documentation and classify outstanding defects before closing M3.
+
+M4–M6 remain planned. Release readiness is assessed separately. The dated
+entries below preserve evidence and earlier priorities.
+
+### Local checkpoint and acceptance evidence
+
+The M3 checkpoint is on `feat/dialogue-render-delivery`. Keep the commits
+together in dependency order. Use this branch for the latest review until
+merged. The table covers the initial integration following `52745a1`.
+See the December review for the subsequent stabilization work and checks.
 
 | Commit | Scope |
 | --- | --- |
@@ -30,8 +60,7 @@ other checks. No full-suite or release approval is implied.
 | Work | Decision |
 | --- | --- |
 | Import and timed editing | Working baseline. Reuse existing SRT review, managed copies, speaker grouping, overlap lanes, Undo and export choices. Reopen only for a reproduced issue or a dependency of the active step. |
-| Current approved work | Milestone A of Unified Text. Keep Preview and MP4 consistent. Establish shared styling rules and prove defaults before adding controls. See [bounded plan](15-captions-concept.md#visual-consistency-scope). |
-| After the visual checkpoint | Return to [editor polish](24-product-polish.md#editor-priorities). Owner acceptance remains separate from automated verification. |
+| Text appearance | A1 and A2 implemented locally. Further styling paused for owner review. See [bounded plan](15-captions-concept.md#visual-consistency-scope). |
 | Later decisions | Manual placement, a single import path, per-track video options, storage consolidation and removal of old write paths remain proposals. No AI, release work or legacy migration project. |
 
 **Visual checkpoint A1.** Default text appearance is shared by Preview
@@ -39,9 +68,42 @@ and measurement. Drawing uses the measured foreground color. Inheritance
 rules are tested, with custom styling still gated. 72 focused checks,
 isolated Electron delivery including failure and cancellation, type checks,
 targeted lint and both builds passed. The client bundle size warning remains.
-Next test one foreground override end to end through review, measurement
-and MP4 before adding more styling controls. Check an unchanged adjacent
-cue and identical SRT bytes. Keep other effects blocked until verified.
+
+**Visual checkpoint A2 — owner review pending.** On top of local checkpoint
+`bebf03e`, Properties → Typography edits the selected saved subtitle’s color.
+Reset restores inheritance. Isolated Electron verified white to green, reset,
+Undo and Redo. Delivery verified green and white in the same decoded MP4
+frame and byte-identical combined SRT. Existing project format unchanged.
+No track-wide color UI, placement changes or other custom burn-in effects.
+Pause further styling for owner review.
+
+**CROP-02 — implemented locally, owner acceptance pending.** The selected
+crop rectangle and handles now receive pointer input over titles and other
+pictures. Normal selection outside the rectangle and after exit remains
+available. Isolated Electron reproduced the original selection jump, then
+verified title overlap, handle drag, Escape, Undo and timeline selection.
+See [manual checks](13-run-and-manual-testing.md#crop-selection).
+[Transition audio](24-product-polish.md#transition-audio) initial comparison
+complete. Five exports matched. Preview paused across assets at 1×.
+Continuous independent audio also paused at visual cuts and sought backward
+about 250 ms in both overlapping runs. [Playback assessment](24-product-polish.md#playback-coordination-assessment)
+and frame 105 test trace complete. A ready visual boundary paused and
+restarted independent audio without any decoder wait. Phase 1 now passes
+the ready silent handoff test. Electron still shows audio interruptions
+during outgoing final-frame seeks. Phase 2 comparison complete. Both
+preparation modes reduced six pauses to one at simultaneous clip ends.
+The standalone conservative experiment now prepares two tied endings.
+Two Electron runs had zero audio pauses or seeks on the two-layer fixture.
+A third simultaneous ending still paused audio for 24 ms. Defaults unchanged.
+**2026-12-24 Phase 3.** Three minutes with 168 visual clips had no unintended
+audio stops or seeks. Pause, backward seek and resume worked. Median audio
+lead grew from 37 to 208 ms and renderer working set rose. Keep opt-in.
+See the playback assessment for clock simulation and memory limitations.
+The [standing performance principle](ARCHITECTURE.md#performance-principle)
+applies across M3. Performance remains the proposed default and Balanced
+the optional lower-resource profile. Neither is a shipped setting.
+Next proposed step is a deterministic regression test for discarded
+fractional time at guarded cuts before any approved timing changes.
 
 Before broadening scope, record what the editor can do now, the remaining
 failure or limitation and the smallest next check. Avoid another full SRT

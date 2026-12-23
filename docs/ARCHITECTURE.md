@@ -88,6 +88,36 @@ bounded RGBA updates through stdin, after titles and before rate conversion.
 Legacy burn-in retains ASS. The exporter validates video before publishing
 sidecars and rolls back owned files on ordinary failure or cancellation.
 
+## Performance principle
+
+Design for the best sustainable editing experience on capable hardware.
+Prioritize responsive input, continuous synchronized playback and the highest
+preview fidelity the workload allows. Use additional CPU, GPU, memory and
+storage when they improve those outcomes. Leave headroom for interaction,
+other applications and recovery from resource pressure.
+
+Offer explicit lower-resource choices for constrained machines. Users may
+trade preview detail or preparation speed for lower resource use. Keep the
+same project semantics, frame accuracy when paused or stepping, audio sync,
+undo and redo, save compatibility and final output at the same export settings.
+Keep performance preferences separate from creative edits.
+
+When reviewing a limit, identify what it protects.
+
+- **Correctness and safety.** Preserve time conversions, cut boundaries,
+  explicit transport commands, real buffering recovery, stale work cancellation
+  and resource cleanup. More capacity cannot correct accumulated clock error.
+- **Tunable policy.** Lookahead, prepared player counts, cache size and
+  background concurrency can vary with workload and resources. The experimental
+  two-ending cap is a tested configuration. It sets no permanent hardware ceiling.
+  Keep bounded fallbacks while testing changes.
+
+Before promoting an optimization, compare the same representative edit on
+capable and constrained configurations. Record the visible benefit, resource
+cost, correctness checks and missing evidence. A short synthetic run alone
+cannot establish hardware requirements. See the [profile proposal](05-preview-and-export.md#proposed-preview-performance-profiles)
+and [playback evidence](24-product-polish.md#transition-audio).
+
 ## Strict rules
 
 - Keep reducers I/O-free. Treat projects and render inputs as immutable;

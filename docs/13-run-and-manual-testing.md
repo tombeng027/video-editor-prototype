@@ -1,5 +1,27 @@
 # 13. Running and Manual Testing
 
+### Crop selection
+
+Place a centered title across a smaller picture and overlap a second
+picture. Select the smaller picture on the timeline and enter Crop.
+Click inside the picture over the title. Selection must stay put without
+creating an Undo step. Right-click inside to check the crop constraint.
+Drag a handle under the title, then press Escape. Repeat and release to
+commit, then Undo once. Check that clicking the title outside the crop,
+selecting a timeline clip and returning to normal canvas selection after
+exiting Crop all work. Repeat with the overlapping track locked.
+
+### Subtitle foreground color
+
+Import Harbor as Subtitles in a disposable project. Seek to 5 seconds
+where two speakers overlap. Select one saved line and open Typography in
+Properties. Choose green. The other line should stay white. Reset color,
+Undo and Redo should affect only the selected cue. Lock the track and
+check that the color control is disabled. Reopen after saving a color.
+For automated output verification run
+`node apps/desktop/scripts/dialogue/smoke.mjs --delivery` from the editor
+root. It checks decoded MP4 colors and compares SRT bytes before and after.
+
 ### Timed text gestures and removal
 
 With two unlocked subtitle rows, select a cue in the second row and open
@@ -922,8 +944,11 @@ do not relaunch the owner's app without permission.
   with the candidate off and on. Listen for audio pauses or sync changes and
   watch for picture pauses; also check a gap, pause/seek and a contiguous split.
   Also pause just before the cut and allow preparation before Play; the candidate
-  now prepares at most one upcoming and one final-frame player while paused,
-  without playing audio or showing the prepared frame. Seek away and confirm
+  prepares one upcoming player at most. With segments off, expect one
+  final-frame player for the nearest ending or two when active clips share
+  that ending. Check both pictures at the last frame over continuous audio.
+  Add a third simultaneous ending and verify normal seek fallback for it.
+  While paused, prepared players stay hidden and muted. Seek away and confirm
   it stays paused. Preparation may be incomplete, in which case normal buffering
   still applies. Compare resource samples only under similar
   conditions and do not infer a device budget from one run. The candidate is

@@ -12,9 +12,14 @@ Milestone 1 (foundation) and M2 (manual vertical slice) are complete. M3 (timeli
 - Timeline: multiple video/overlay/audio tracks, split, trim, move, delete, undo/redo, track mute/lock, split audio onto an audio track.
 - Clip properties: speed (0.25x-4x), per-clip volume (0-100%), position/scale/opacity with on-canvas resize, crop (free-form or aspect-locked), entrance/exit presets, regional animation designs and multiple zoom ranges.
 - Text: separate editable text tracks with rich formatting, positioning, resizing and backgrounds; visible text exports by default.
-- Captions: an editable cue lane with SRT import/export and optional burned-in MP4 output (off by default); subtitle styling and auto-generation are not available.
+- Subtitles: review SRT imports from Assets, edit timed entries in the timeline and Properties, and choose MP4 burn-in or separate SRT delivery. Selected subtitle color is under local review. Automatic captions remain planned.
 - Export: MP4 with frame-rate, resolution and quality settings, progress, cancel and verified output.
 - Recovery: error catalog, in-app Help and diagnostic IDs for failed operations.
+
+See the [current M3 checklist](docs/09-milestones.md#current-handoff) for
+open acceptance items and the [December 24 review](docs/16-review-plan-and-system-status.md#project-health-snapshot--2026-12-24)
+for the baseline. Paired frame preparation remains experimental. Sustained
+playback can still drift relative to the playhead.
 
 Package layout:
 

@@ -6,7 +6,10 @@
 
 Subtitle Preview and isolated measurement use the shared default appearance
 in `dialogueLayout.ts`. The canvas uses the measured text color. The
-default still renders white. Custom subtitle burn-in remains blocked.
+default still renders white. Saved subtitle foreground colors apply in
+Preview and MP4. Cue color takes precedence over track color. Reset color
+removes the cue override. SRT remains plain text. Other custom subtitle
+effects still block burn-in.
 See the [visual scope](15-captions-concept.md#visual-consistency-scope)
 before changing output or adding controls.
 
@@ -214,6 +217,9 @@ cannot show it. This diagnostic adds rendering overhead, so disable it outside
 the bounded investigation.
 
 ### Proposed preview performance profiles
+
+Apply the [editor performance principle](ARCHITECTURE.md#performance-principle)
+to both profiles. Experimental player limits remain subject to measurement.
 
 These are a design direction, not implemented settings or established device
 limits. Offer a simple choice independently of export settings:

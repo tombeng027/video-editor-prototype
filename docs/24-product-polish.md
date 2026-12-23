@@ -4,14 +4,14 @@
 
 ## Editor priorities
 
-Use [the M3 handoff](09-milestones.md#current-handoff---m3-editor-usability---2026-12-23)
+Use [the M3 handoff](09-milestones.md#current-handoff)
 for current scope. These are queued reports, not authorizations to change
-playback, clip movement or layout. Recommended order after the visual checkpoint:
+playback, clip movement or layout. Playback is the active engineering priority.
 
-1. **CROP-02.** Reproduce text intercepting a crop on overlapping content.
-   Keep normal canvas selection outside Crop. See the December 19 reports below.
-2. **Transition audio.** Compare Preview and exported audio on the same
-   cut and transition. Escalate if the exported file is affected.
+1. **Transition audio.** See the [playback assessment](#playback-coordination-assessment).
+   Paired preparation remains opt-in. Sustained
+   clock drift, renderer memory growth and three-way waits remain open.
+2. **CROP-02.** Fixed locally. Owner acceptance pending. See the December 19 report below.
 3. **Small windows.** Verify compact controls and Preview space before
    revisiting default sizes or constraints. See deferred resolution review.
 4. **MOVE-01.** Compare crossing a clip with landing on it. Decide collision
@@ -42,13 +42,184 @@ projects containing managed SRT assets.
 See [manual checks](13-run-and-manual-testing.md#reusable-srt-assets)
 and [storage rules](03-data-model.md).
 
-## Deferred audio speed changes at transitions
+## Transition audio
 
 Owner report, 2026-12-23. Audio sounds slower and then faster near clip
-transitions. Reproduction and cause are unconfirmed. Leave playback unchanged
-during SRT asset work. Later compare the same short section at 1× in Preview
-and an export. Check a plain cut and a transition with the same source, and
-note whether pitch, duration or sync changes before deciding what to measure.
+transitions over one continuous audio clip. Preview interruptions reproduced.
+
+**Independent audio reproduction, 2026-12-23.** In isolated Electron at
+30 fps and 1×, play a two-minute 48 kHz WAV under silent video clips each
+starting at source frame zero. Base cuts at frames 30, 45 and 105, ending
+at 255. Overlay ranges [15,60), [75,105), [135,150), [180,225).
+Count audio element events in the first 8.1 seconds before manual pause.
+
+- Audio alone had zero pauses or seeks. Base only had eight pause events
+  and no seeks. Overlapping runs had 15 and 14 pause events respectively.
+- Both overlapping runs sought backward near frame 106 after the simultaneous
+  cut and overlay end. Media time went from 3806 to 3555 ms and 3799 to
+  3540 ms. Rate stayed 1×. These traces measure player state, not speaker
+  output. This configuration was tested in Preview only.
+- Preview.tsx holds the shared clock at boundaries. AudioPreviewLayer pauses
+  during buffering and playback.ts corrects drift above 250 ms during play.
+  Trace hold ownership and readiness at frame 105 before changing coordination.
+  Target uninterrupted audio at ready visual cuts without losing sync, final
+  frames, genuine buffering, intentional pause or seek. Approval required.
+
+Isolated Electron, 2026-12-23, one pass per case. At 30 fps and 1×, use
+four seconds of linked video with a 440 Hz tone pulsing every 250 ms.
+Compare uncut against a split at frame 60, then repeat the split using a
+second asset remuxed from the same streams for frames 60–119. Test both
+splits plain and with 25% exit and entrance fades.
+
+- All five engine exports decoded to identical four-second mono PCM at
+  48 kHz. Pulse spacing held across the cut.
+- Preview media rates stayed at 1×. Neither contiguous same-asset split
+  paused near the cut. Across assets, the outgoing player paused at
+  source time 1.967 s. The next player unmuted 76 ms later for the plain
+  cut and 75 ms later with fades. These are DOM event intervals. Actual
+  audio output, pitch and perceived sync were not measured in Preview.
+
+### Playback coordination assessment
+
+M3 priority. Keep PlayheadClock as the single timeline
+position for the playhead, layers, animations and Text. Export builds a
+separate render plan. No project format or export changes proposed.
+
+Preview.tsx guards discontinuous media starts and holds again on entry
+to new media groups. The boundary guard can request a hold even when
+the incoming picture is ready. Decoder waits also hold the clock.
+AudioPreviewLayer pauses on shared buffering and mutes during shared
+starts. Both holds and pending starts suspend clock advancement in
+clock.ts. Letting audio run against a suspended timeline can itself cause
+a corrective seek. Trace which owners participate before attributing
+the observed jump to any one path.
+
+| Approach | Benefit | Main cost or failure mode |
+| --- | --- | --- |
+| B. Separate visual and audio waits | Smallest experiment for prepared silent cuts | Local exceptions can miss pending starts or allow drift during genuine stalls |
+| C. Use audio as the master | Continuous audio can anchor playback under visual load | Needs reference selection, handoff and fallback for mixes, gaps, loops, speed changes and silent projects |
+| D. Centralize playback decisions | One policy can distinguish prepared visual handoffs from transport-wide waits | Larger change if it replaces scheduling, readiness and cancellation at once |
+
+**Prepared visual handoff, phase 1.** The guard still lands on the boundary.
+When the same dedicated audio clips span it and neither side carries
+audible linked video, Preview lets the picture start locally. Decoder
+waits still hold playback. Linked sound and new audio retain coordinated
+starts. Frame 105 now passes with no expected failures. Client typecheck
+and 168 timeline and Preview tests passed.
+
+Two isolated Electron repeats over 8.1 seconds recorded 6 and 7 audio
+pauses (previously 15 and 14). One repeat still sought backward near
+7.6 seconds. A separate trace showed both outgoing videos seeking at
+frame 104, with audio paused for about 66 ms until they were ready.
+Frame 105 then started the incoming picture without pausing audio.
+Overall continuity remains open.
+Long-run sync, perceived sound and export parity remain unverified here.
+
+**Phase 2 investigation, 2026-12-23.** Isolated Electron, two runs per
+condition using the independent audio fixture above. Count audio pause
+events over 8.1 seconds. Frame 104 intervals run from pause to playing.
+Other experiments stayed off. No audio seeks occurred in these eight
+runs. The earlier intermittent drift remains open.
+
+| Final-frame preparation | Pauses per run | Frame 104 interval |
+| --- | --- | --- |
+| Off (default) | 6, 6 | 63, 82 ms |
+| Conservative | 1, 1 | 12, 15 ms |
+| Expanded | 1, 1 | 15, 17 ms |
+| Conservative, overlay ends at 90 instead of 105 | 0, 0 | No pause |
+
+Preview.tsx selects one active endCandidate, breaking ties by track order.
+Expanded preparation adds upcoming targets but still selects one active
+target. At frame 104 both modes prepared the base while the overlay
+sought to 967 ms. Moving only the overlay end in a disposable copy
+eliminated the simultaneous deadline. These are player events, not
+measurements of audible silence or visual fidelity.
+
+**Phase 2 paired endings experiment.** The standalone conservative option
+now prepares at most two active groups sharing the earliest end, in the
+existing track order. Defaults, combined short-segment mode, expanded
+preparation and fallback seeks are unchanged. See [manual checks](13-run-and-manual-testing.md).
+
+Same fixture, first 8.1 seconds, two fresh Electron runs per case. The
+single-slot baseline paused 17 and 16 ms. Both paired runs recorded zero
+audio pauses or seeks. At frame 104 the visible prepared elements reported
+1967 and 967 ms, matching source frames 59 and 29. Adding a third layer
+[60,105) kept two prepared endings. The third sought to 1467 ms and audio
+paused 24 ms in one run. These are DOM observations, not a listening test
+or verification of displayed pixels.
+
+Peak video element count rose from five to six on the original fixture.
+Renderer working set sampled every 100 ms peaked at 228/248 MiB before
+and 235/231 MiB after. These short runs cannot establish decoder, GPU or
+long-run memory cost. Timeline and Preview passed 169 tests including
+pair teardown and third-player fallback. Client typecheck and affected
+file lint passed. Check sustained sync and resources before any default change.
+
+**Phase 3 sustained check, 2026-12-24.** One isolated Electron run at
+30 fps and 1× with the standalone conservative experiment. Repeat the
+two-row fixture every 255 frames 21 times (168 visual clips, 178.5 s)
+over one 200 s WAV. Observe 180 seconds from Play. No unsolicited audio
+pause, wait or seek events. The audio position still moved ahead of the
+displayed playhead. Pause held, a ruler seek landed at 3.000 s while
+paused, and playback resumed through the next tied ending to 7.204 s.
+
+| Elapsed minute | Median audio lead | 95th percentile lead | Median renderer working set |
+| --- | ---: | ---: | ---: |
+| 1 | 37 ms | 79 ms | 306 MiB |
+| 2 | 122 ms | 160 ms | 322 MiB |
+| 3 | 208 ms | 240 ms | 387 MiB |
+
+Sampled media currentTime against displayed whole-frame time every 50 ms.
+Frame rounding and UI updates affect these values. No acoustic or pixel
+sync measurement. At most six video elements. Renderer working set peaked
+at 398 MiB sampled about once per second. The harness retained sample
+arrays. Growth warrants a control run without retained telemetry before
+attributing it to playback or diagnosing a leak.
+
+Separate synthetic clock check using PlayheadClock and the same 167 clip
+start boundaries, no decoder holds. For 180 s of exact scheduler ticks
+at 60/120/144 Hz the unguarded clock tracked elapsed time. Clamping each
+crossing to the boundary lost 1417/683/965 ms respectively, matching the
+sum of discarded fractional advances. These are simulation results only.
+The mechanism can accumulate drift. Its exact contribution in Electron
+is unmeasured. Next test preserving fractional time across ready cuts
+while landing on each boundary and clearing residual time on genuine
+waits, pauses and seeks. Timing changes require approval.
+
+**Frame 105 baseline before phase 1.** In components/preview.test.tsx, the "continuous
+audio across frame 105" fixture advances from frame 104 over the silent
+cut and overlay end with an aligned audio player. The ready case requests
+a preview boundary hold, pauses audio, requests the boundary again, then
+registers two pending starts. Video and audio restart. The audio player
+also receives a mute request. No decoder readiness hold or audio seek was
+needed. This isolates an interruption before any accumulated drift.
+The simulated single cut does not reproduce the longer Electron drift.
+
+Timeline and Preview tests yielded 165 passes and one expected failure.
+The expected failure marker was removed in phase 1. Separate
+checks cover ready completion, recovery from an actual wait and respecting
+user pause during that wait. Client typecheck passed.
+
+Recommend a narrow D policy tested on B's smallest case. Keep existing
+players, preparation and clock. Layers report readiness and audible
+dependencies. One decision governs whether a visual handoff may suspend
+time, pause or mute other players. Preserve coordinated waits for real
+stalls initially. Revisit C if measured drift persists during uninterrupted
+play. No automatic frame dropping or relaxed seek tolerance proposed.
+
+1. Add a regression case for frame 105 above with prepared silent video
+   and ongoing audio. Trace guard, entry, readiness and pending start
+   owners alongside audio pause, mute, seek and time. Include an unready
+   variant and pause during the wait. Baseline before changes was 162
+   passing tests across timeline.test.ts and components/preview.test.tsx.
+2. For prepared cuts require continuous time, no audio pause, mute or
+   corrective seek and correct outgoing and incoming frames. Check the
+   independent audio remains aligned to the playhead using timed pulses
+   across the cut and over two minutes. Compare against audio alone.
+3. Preserve user pause, seek, linked sound, multiple audio tracks, mute,
+   rate changes, gaps, failed preparation and timeout recovery. Compare
+   the overlapping fixture with exported audio before claiming parity.
+   Obtain approval before playback implementation.
 
 ## Deferred audio organization
 
@@ -376,6 +547,14 @@ the title overlaps the picture. The owner saw selection jump to the title.
 pointer selection. [CanvasEditLayer](../apps/client/src/components/CanvasEditLayer.tsx)
 can also select a hit picture during Crop. Check both paths and overlapping
 handles before assigning a cause.
+
+**2026-12-23 implementation.** Reproduced the selection jump in Electron.
+Only the editable crop rectangle and handles rise above title hit targets.
+Canvas picture hit testing also gives the active rectangle priority for
+left and right clicks. The menu stays on the selected picture. Outside
+the rectangle, titles and pictures remain selectable. A 16 px handle
+drag under a title committed once in the desktop check. Escape and Undo
+both restored the original edge. No project data or render order changed.
 
 - Owner suggestion: prefer the selected clip over the top layer. Limit
   this priority to Crop so normal selection still reaches overlays.

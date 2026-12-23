@@ -50,13 +50,17 @@ Shared overlap policy and remaining integration sequence
 
 The subtitle Preview and desktop measurement page use the same
 DOM layout and default appearance. Measurement assumes Arial at weight 600.
-The rasterizer reads the computed foreground color, currently white, and
-retains a fixed shadow. Both export review and delivery reject
-custom burn-in styling. Exposing style controls alone would block export.
+The rasterizer reads the computed foreground color and retains a fixed
+shadow. Both export review and delivery reject unsupported effects.
 
 `resolveTimedTextStyle` merges defaults, track settings and clip overrides.
-Undefined inherits and explicit null clears an effect. A1 uses defaults
-only. The override path still needs to reach measurement and image requests.
+Undefined inherits and explicit null clears an effect. For A2 the
+`SetDialogueColor` command writes only the cue color. A null command value
+removes the override. The transcript resolves track and cue colors for
+Preview and export. Each measurement batch carries matching color slots
+when needed, and the image request carries the same resolved foreground.
+The desktop schema rejects invalid colors or mismatched batch lengths.
+SRT serialization remains independent of appearance.
 
 Keep automatic stacking as the default. A shared style implementation needs
 the same resolved typography in Preview, measurement and rasterization.

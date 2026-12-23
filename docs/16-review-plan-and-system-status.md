@@ -2,11 +2,82 @@
 
 [Back to index](./README.md)
 
-## Current development status - 2026-12-23
+## Current development status
 
-M3 editor usability remains in progress. See [current handoff](09-milestones.md)
-for the local working tree, verified Text workflows and deferred polish.
-This update does not replace release checks or certify a release.
+Use the [milestone handoff and M3 checklist](09-milestones.md#current-handoff)
+for current priorities. Keep dated snapshots intact. At the next review,
+add a dated entry with the comparison commit, workload, measurements,
+acceptance changes, unresolved risks and decisions that changed direction.
+
+## Project health snapshot — 2026-12-24
+
+**Assessment.** The Windows prototype can take a manual edit from import
+through export. M1 and M2 are complete. M3 has grown from timeline usability
+into a full manual editing workflow. Reliability across systems is now the
+main constraint. Define a dependable baseline before expanding the scope.
+This review covers development progress. Public testing remains a separate
+[release decision](21-public-test-release-plan.md).
+
+### Comparison point
+
+The December 15 baseline is `8196b17`. At review time the working tree on
+`feat/dialogue-render-delivery` included 61 non-merge commits since then,
+plus local edits. The combined tracked diff covered 145 files, 13,456
+insertions and 980 deletions, including documentation and tests. HEAD
+`bebf03e` was 14 commits ahead of local main `af21690`. Another 34 tracked
+files were modified before recording this snapshot. The commit alone cannot
+reproduce that state. Remote status and CI were not checked. These counts
+describe change volume. They do not measure completion.
+
+### What changed and what remains
+
+| Area | Progress since the baseline | Remaining evidence or decision |
+| --- | --- | --- |
+| Projects and media | Existing save, recovery, import and proxies now support managed subtitle sources | Recheck save, reopen, relink and export together on a representative project |
+| Timeline and Properties | Compact controls, short-clip movement, compatible paste, direct edits and protected crop interaction | Owner crop acceptance, small-window usability, movement collision rules and linked media deletion |
+| Text and subtitles | Shared editing rules, reviewed SRT imports, overlap allocation, optional speaker grouping and MP4/SRT choices | Owner color review and visual parity. Storage consolidation and additional styling remain separate decisions |
+| Preview and export | Split zoom parity improved. Color reset, Undo and mixed-color delivery verified in focused checks | Extended playback drift and broader real-project validation |
+| Architecture | Shared ownership rules and a performance-first principle now guide the editor and reusable template | Keep tunable limits separate from correctness safeguards |
+| Development workflow | Focused regressions and isolated Electron projects caught issues missed by earlier tests | Reconcile local checkpoints, current full regression evidence and human acceptance |
+
+**Original planning judgment.** The review estimated 75–80% maturity for a
+dependable manual editor. Its rough area estimates were 90% for projects
+and media, 80% for timeline, transformations, timed text and export,
+70% for UI consistency, 60% for playback and 40% for performance scaling.
+Planned AI editing was at 0%. These subjective estimates have no weighted
+denominator or schedule implication. Compare future results using the M3
+checks and the same playback workload.
+
+### Playback evidence and decision
+
+On the overlapping 8.1-second fixture, observed audio pauses fell from
+14–15 to 6–7 after coordination changes, then to one with single-ending
+preparation and zero with the opt-in pair. A third simultaneous ending
+still paused audio for 24 ms. On the three-minute, 168-clip run, zero
+unintended pauses or seeks coexisted with a median audio lead that grew
+from 37 to 208 ms. Median renderer working set rose from 306 to 387 MiB.
+The trace retained samples. Neither a memory leak nor audible sync was
+established. Keep the experiment opt-in. See the [fixture and clock
+simulation](24-product-polish.md#playback-coordination-assessment).
+
+### Stabilization plan
+
+1. Prioritize clock accuracy, then sustained resource use, editing reliability
+   and consistent feedback. Preserve higher-end performance and explicit
+   lower-resource choices without sacrificing accurate edits or export.
+2. Review uncommitted changes in groups before staging. Keep subtitle
+   measurement, schema, rendering and delivery together. Review crop input
+   separately, then playback and its tests, then workflow documentation.
+   Inspect shared file hunks and verify each proposed checkpoint independently.
+3. The subsequent focused baseline passed 227 tests across six files
+   (CanvasEditLayer, PreviewCaptions, preview, timeline, dialogueMeasurement
+   and dialogueStorage). This includes overlapping coverage with prior runs.
+   The December 15 full-suite result predates this work. Current full-suite,
+   publication and owner acceptance remain separate.
+4. Keep M4 conversational guidance, M5 confirmed action proposals and M6
+   reviewable jump cuts on the roadmap. Defer AI captions, further speaker
+   inference, additional animation libraries, speculative GPU rewrites and
+   distribution work until individually prioritized.
 
 ## Historical readiness snapshot - 2026-12-01
 

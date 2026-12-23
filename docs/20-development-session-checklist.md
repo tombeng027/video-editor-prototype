@@ -50,6 +50,11 @@ when an invariant changes.
 
 ## 2. Implement and maintain the related surfaces
 
+- [ ] For performance-sensitive work, apply the [performance principle](ARCHITECTURE.md#performance-principle).
+  Identify the benefit on capable hardware, the user-controlled fallback,
+  and which limits protect correctness. At handoff record measured gains,
+  costs and untested configurations alongside the affected checks.
+
 | Review every session | Update when affected | Source of truth |
 |---|---|---|
 | Plan and status | Record delivered work, remaining limitations and acceptance state; do not mark a whole milestone complete based on one slice | [Milestones](./09-milestones.md); [system status](./16-review-plan-and-system-status.md) for affected findings |
