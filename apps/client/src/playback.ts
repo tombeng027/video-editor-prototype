@@ -29,6 +29,17 @@ export function activeAudioClipsAt(project: Project, frame: number): ActiveClip[
     });
 }
 
+/** Only a visual-only cut over the same running audio mix can start locally. */
+export function silentVisualCut(project: Project, frame: number, offline?: ReadonlySet<string>): boolean {
+  const audible = ({ track, asset }: ActiveClip) => !track.muted && !offline?.has(asset.id);
+  const before = activeAudioClipsAt(project, frame - 1).filter(audible);
+  const after = activeAudioClipsAt(project, frame).filter(audible);
+  if (!before.length || before.length !== after.length ||
+    before.some(({ clip }, i) => clip !== after[i]?.clip)) return false;
+  return [frame - 1, frame].every(at => !activeVisualClipsAt(project, at).some(layer =>
+    audible(layer) && layer.asset.hasAudio && layer.clip.audioLinked));
+}
+
 /** Playback includes all saved media, text clips and SRT cues, including hidden text. */
 export function timelineDuration(project: Project): number {
   let end = 0;
