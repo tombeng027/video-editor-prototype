@@ -1278,9 +1278,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       {refreshingStatus ? "Refreshing preview status..." : "Refresh preview status"}
     </button>
   );
-  const hasGuidance = Boolean((audioError && !mediaUnavailable) || offlineLayers.length ||
-    (!mediaUnavailable && (visibleOverlay === "error" || layers.some(({ asset }) =>
-      asset.kind === "video" && proxyStates?.get(asset.id)?.state === "failed"))));
+  const hasGuidance = mediaUnavailable || Boolean(audioError) || visibleOverlay === "error";
 
   return (
     <DiagnosticTarget.Provider value={diagnosticsTarget ?? null}>
@@ -1309,16 +1307,21 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           {refreshControl}
         </div>
       )}
-      {!mediaUnavailable && layers.filter(({ asset }) => asset.kind === "video").map(({ track, asset }) => {
-        const state = proxyStates?.get(asset.id);
-        return state?.state === "failed" && <RecoveryErrorNotice key={track.id} config={config} recordUnknown={false}
-          problem={previewProblem("PREVIEW_JOB_FAILED", state.message ?? "Optimization failed without details.",
-            "preview-prepare", "job", state.diagnosticId)} />;
-      })}
       {!mediaUnavailable && visibleOverlay === "error" && (
         <div className="preview-error">
           {previewError && <RecoveryErrorNotice config={config} problem={previewError} />}
           <button onClick={retry}>Retry preview</button>
+          {onPreviewJob && layers.map(({ track, asset }) => {
+            if (asset.kind !== "video" || asset.proxyPath) return null;
+            const state = proxyStates?.get(asset.id)?.state;
+            const pending = state === "queued" || state === "running";
+            return <div key={track.id}>
+              {asset.name}{" "}
+              <button disabled={previewJobBusy} onClick={() => onPreviewJob(asset.id, pending ? "cancel" : "prepare")}>
+                {pending ? "Cancel preparation" : state === "failed" ? "Retry optimized preview" : "Prepare optimized preview"}
+              </button>
+            </div>;
+          })}
           {refreshControl}
         </div>
       )}
@@ -1408,27 +1411,6 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           </button>
           </>}
         </div>
-      {!mediaUnavailable && layers.some(({ asset }) => asset.kind === "video") && (
-        <div className="preview-source-status">
-          {layers.filter(({ asset }) => asset.kind === "video").map(({ track, asset }) => {
-            const state = proxyStates?.get(asset.id);
-            const pending = state?.state === "queued" || state?.state === "running";
-            return <div key={track.id}>
-              <span>{asset.name}: {asset.proxyPath ? `Optimized preview${experimentalSegments ? " available" : ""}` : experimentalSegments ? "Original available" : "Editing original"}
-                {pending ? ` · Optimizing preview: ${state.state === "queued" ? "queued" : `${state.percent}%`}` : ""}
-                {state?.state === "cancelled" ? " · Optimization cancelled" : ""}
-                {state?.state === "failed" ? " · Optimization failed; see preview guidance" : ""}
-                {!asset.proxyPath && currentProject.assets.find((candidate) => candidate.id === asset.id)?.proxyPath ? " · Optimized preview ready; pause to switch" : ""}
-              </span>
-              {onPreviewJob && (!asset.proxyPath || pending) && (
-                <button disabled={previewJobBusy} onClick={() => onPreviewJob(asset.id, pending ? "cancel" : "prepare")}>
-                  {pending ? "Cancel preparation" : state?.state === "failed" ? "Retry optimized preview" : "Prepare optimized preview"}
-                </button>
-              )}
-            </div>;
-          })}
-        </div>
-      )}
     </div>
     </DiagnosticTarget.Provider>
   );

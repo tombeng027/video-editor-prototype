@@ -39,11 +39,23 @@ export function fitPaneWidths(sizes: PaneSizes, availableWidth: number): Pick<Pa
     : ["assetsWidth", "propertiesWidth"] as const;
   const preferred = keys.reduce((total, key) => total + sizes[key], 0);
   const minimum = keys.reduce((total, key) => total + LIMITS[key].min, 0);
-  const budget = Math.max(minimum, availableWidth - 200 - keys.length * 6);
+  const preview = Math.max(200, Math.round(availableWidth * (sizes.assistantOpen ? 0.4 : 0.38)));
+  const budget = Math.max(minimum, availableWidth - preview - keys.length * 6);
   const ratio = preferred > minimum ? Math.min(1, (budget - minimum) / (preferred - minimum)) : 1;
   const fitted = { assetsWidth: sizes.assetsWidth, propertiesWidth: sizes.propertiesWidth, assistantWidth: sizes.assistantWidth };
   for (const key of keys) fitted[key] = Math.floor(LIMITS[key].min + (sizes[key] - LIMITS[key].min) * ratio);
   return fitted;
+}
+
+/** Fit the current view without persisting a window-dependent preference. */
+export function fitTimelineHeight(preferred: number, available: number, expandText: boolean) {
+  const requested = expandText ? Math.max(preferred, 440) : preferred;
+  if (available <= 0) return requested;
+  // At minimum window size, reserve 210px for the upper panes and splitter.
+  // Taller workspaces keep at least half their height above the timeline.
+  const compactRows = 280;
+  const ceiling = Math.min(available - 210, Math.max(compactRows, Math.floor(available * 0.49)));
+  return Math.max(LIMITS.timelineHeight.min, Math.min(ceiling, Math.max(requested, compactRows)));
 }
 
 export function loadSizes(storage: Pick<Storage, "getItem">): PaneSizes {

@@ -1822,7 +1822,7 @@ describe("preview clip boundary contract", () => {
     expect(viewport.contains(frame)).toBe(true);
     expect(viewport.contains(zoomIn)).toBe(false);
     expect(zoomIn.closest("[data-preview-view-control]")).not.toBeNull();
-    expect(viewport.contains(screen.getByText(/Editing original|Optimized preview/))).toBe(false);
+    expect(screen.queryByText(/Editing original|Optimized preview/)).toBeNull();
     Object.defineProperties(viewport, { clientWidth: { value: 200 }, clientHeight: { value: 100 } });
     viewport.scrollLeft = 80;
     viewport.scrollTop = 30;
@@ -1949,24 +1949,20 @@ describe("preview clip boundary contract", () => {
     const props = { project: p, clock, config: { url: "http://engine", token: "synthetic" }, onRefreshStatus, onPreviewJob };
     const queued: ProxyState = { assetId: "a", state: "queued", percent: 0 };
     const view = render(<Preview {...props} proxyStates={new Map([["a", queued]])} />);
-    expect(screen.getByText(/Editing original.*queued/)).toBeDefined();
+    expect(screen.queryByText(/Editing original/)).toBeNull();
     expect(view.container.querySelector("video")?.getAttribute("src")).toContain("/media/a/source");
     expect(view.container.querySelector("video")?.className).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel preparation" }));
-    expect(onPreviewJob).toHaveBeenCalledExactlyOnceWith("a", "cancel");
+    expect(screen.queryByRole("button", { name: "Cancel preparation" })).toBeNull();
     view.rerender(<Preview {...props} proxyStates={new Map([["a", { ...queued, state: "running", percent: 42 }]])} />);
-    expect(screen.getByText(/Editing original.*42%/)).toBeDefined();
+    expect(screen.queryByText(/42%/)).toBeNull();
     const diagnosticId = "00000000-0000-4000-8000-000000000075";
     view.rerender(<Preview {...props} proxyStates={new Map([["a", {
       ...queued, state: "failed", message: "Encoder failed.", diagnosticId,
     }]])} />);
-    expect(screen.getByRole("alert").querySelector("details")?.textContent).toContain("Encoder failed.");
-    expect(screen.getByRole("alert").querySelector("details")?.textContent).toContain(diagnosticId);
-    expect(screen.getByRole("alert").querySelector("details")?.open).toBe(false);
-    expect(screen.queryByText("Preparing preview…")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry preview" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Retry optimized preview" }));
-    expect(onPreviewJob).toHaveBeenLastCalledWith("a", "prepare");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View preview problem" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry optimized preview" })).toBeNull();
+    expect(onPreviewJob).not.toHaveBeenCalled();
     view.rerender(<Preview {...props} project={{ ...p, assets: [{ ...p.assets[0]!, proxyPath: "proxies/a.mp4" }] }}
       proxyStates={new Map([["a", { ...queued, state: "done", percent: 100 }]])} />);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -2334,7 +2330,7 @@ describe("preview clip boundary contract", () => {
     const optimized = { ...original, assets: [{ ...original.assets[0]!, proxyPath: "proxies/a.mp4" }] };
     view.rerender(<Preview {...props} project={optimized} />);
     expect(video.getAttribute("src")).toContain("/source");
-    expect(screen.getByText(/pause to switch/)).toBeDefined();
+    expect(screen.queryByText(/pause to switch/)).toBeNull();
     expect(clock.playing).toBe(true);
     act(() => clock.pause());
     expect(video.getAttribute("src")).toContain("/proxy");
