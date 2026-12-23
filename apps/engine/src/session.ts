@@ -17,6 +17,7 @@ import type {
 import { createProjectFolder, readProject, writeDialogueTransaction, writeProject } from "./projectStore.js";
 import { DialogueImports, type ImportChoices } from "./dialogueImport.js";
 import { STORAGE_VERSION } from "@ve/schema";
+import { readSubtitle } from "./subtitleSources.js";
 import type { RecentProjects } from "./recent.js";
 
 export class SessionError extends Error {
@@ -129,14 +130,38 @@ export class ProjectSession {
     });
   }
 
-  /** Internal until the output and UI gates are complete. No preview route yet. */
-  reviewDialogueImport(text: string, options: ImportChoices) {
+  prepareSubtitleSource(input: { name: string; text: string } | { remove: string }, expected: { projectId: string; updatedAt: string }) {
+    const version = this.version;
+    return this.run(async () => {
+      this.assertVersion(version);
+      const { project } = this.require();
+      if (project.id !== expected.projectId || project.updatedAt !== expected.updatedAt) {
+        throw new Error("The project changed. Try the asset action again.");
+      }
+      return this.imports.prepareSource(project, input);
+    });
+  }
+
+  reviewDialogueImport(text: string, options: ImportChoices, expected?: { projectId: string; updatedAt: string }, sourceId?: string) {
     const version = this.version;
     const choices = structuredClone(options);
     return this.run(async () => {
       this.assertVersion(version);
-      return this.imports.review(this.require().project, text, choices);
+      const project = this.require().project;
+      if (expected && (project.id !== expected.projectId || project.updatedAt !== expected.updatedAt)) {
+        throw new Error("Project changed. Review the SRT file again.");
+      }
+      if (!sourceId) return this.imports.review(project, text, choices);
+      this.imports.cancel();
+      const source = project.subtitleSources?.find(item => item.id === sourceId);
+      if (!source) throw new Error("The subtitle source is no longer in Assets.");
+      const content = await readSubtitle(this.require().folder, source);
+      return this.imports.review(project, content, { ...choices, fileName: source.name }, source);
     });
+  }
+
+  forgetDialogueHistory(tokens: readonly string[]) {
+    this.imports.forget(tokens);
   }
 
   cancelDialogueImport(token: string) {
@@ -149,18 +174,28 @@ export class ProjectSession {
       if (version !== undefined) this.assertVersion(version);
       const { folder, project } = this.require();
       const batch = typeof commands === "function" ? commands(project) : commands;
-      const transaction = batch.find(command => command.type === "ApplyDialogueImport");
+      const transaction = batch.find(command => command.type === "ApplyDialogueImport" ||
+        command.type === "ChangeDialogueTrack" || command.type === "DeleteTimedTextTrack");
       if (transaction) {
-        if (batch.length !== 1) return { ok: false, error: { code: "INVALID_CAPTION", message: "Submit the import by itself." } };
+        if (batch.length !== 1) return { ok: false, error: { code: "INVALID_CAPTION", message: "Submit the Dialogue transaction by itself." } };
         if (this.require().recoveredFromBackup) {
-          return { ok: false, error: { code: "INVALID_CAPTION", message: "Save the recovered project before importing." } };
+          return { ok: false, error: { code: "INVALID_CAPTION", message: "Save the recovered project before changing tracks or importing." } };
         }
-        const plan = this.imports.plan(project, transaction.token);
+        const plan = transaction.type === "ChangeDialogueTrack" ? this.imports.planTrack(project, transaction)
+          : transaction.type === "DeleteTimedTextTrack" ? this.imports.planDelete(project, transaction)
+          : this.imports.plan(project, transaction.token);
         if (!plan) return { ok: false, error: { code: "INVALID_CAPTION", message: "Import review expired. Review the current project again." } };
         if (plan.error !== undefined) return { ok: false, error: { code: "INVALID_CAPTION", message: plan.error } };
         const problem = validateProject(plan.next);
         if (problem) return { ok: false, error: problem };
         const next = plan.next;
+        if (transaction.type === "ApplyDialogueImport") {
+          try { await this.imports.verifySource(folder, transaction.token); }
+          catch (error) {
+            return { ok: false, error: { code: "INVALID_CAPTION",
+              message: error instanceof Error ? error.message : "Could not verify the subtitle source." } };
+          }
+        }
         await writeDialogueTransaction(folder, next, project);
         plan.confirmed();
         this.current = { ...this.require(), project: next, recoveredFromBackup: false };

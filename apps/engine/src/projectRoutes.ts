@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import {
+  DialogueReviewRequestSchema, type DialogueReviewResponse,
   CommandsRequestSchema,
   CloseProjectRequestSchema,
   CreateProjectRequestSchema,
@@ -154,7 +155,56 @@ export function registerProjectRoutes(
     return complete(attemptId, () => session.openFolder(parsed.data.folder), reply);
   });
 
+  app.post("/project/subtitle-source", { bodyLimit: COMMAND_BODY_LIMIT }, async (req, reply) => {
+    const parsed = z.strictObject({
+      projectId: z.string(), updatedAt: z.string(),
+      action: z.union([z.strictObject({ name: z.string(), text: z.string() }), z.strictObject({ remove: z.uuid() })]),
+    }).safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send(apiError("INVALID_REQUEST", "Invalid SRT source request."));
+    try {
+      return await session.prepareSubtitleSource(parsed.data.action, parsed.data);
+    } catch (error) {
+      if (error instanceof SessionError) return sendFailure(reply, error);
+      return reply.code(422).send(apiError("INVALID_REQUEST", error instanceof Error ? error.message : "Check the SRT file."));
+    }
+  });
+
   // SRT replacement is one atomic batch; allow JSON overhead above the 2 MiB file limit.
+  app.post("/project/dialogue/review", { bodyLimit: COMMAND_BODY_LIMIT }, async (req, reply) => {
+    const input = DialogueReviewRequestSchema.safeParse(req.body);
+    if (!input.success) return reply.code(400).send(apiError("INVALID_REQUEST", "Check the subtitle file and options."));
+    const { text, projectId, updatedAt, sourceId, ...choices } = input.data;
+    try {
+      const result = await session.reviewDialogueImport(text, choices, { projectId, updatedAt }, sourceId);
+      const { preview, speakers, approval } = result;
+      return {
+        titleSummary: result.titleSummary, approval, ...preview.sourceSpan, count: preview.count, preservedTitles: preview.impact.preservedTitles,
+        preservedDialogue: preview.impact.preservedDialogue, overlaps: preview.overlappingCueIds.length,
+        concurrentTitles: preview.concurrentWithTitles.length, concurrentDialogue: preview.concurrentWithDialogue.length,
+        maxShiftMs: preview.timing.reduce((max, t) => Math.max(max, Math.abs(t.startMs - t.proposedStartMs),
+          Math.abs(t.endMs - t.proposedEndMs)), 0),
+        timingChanges: preview.timingChanges, srtOnly: preview.srtOnlyCount, speakers: speakers.map(s => s.name),
+        rows: preview.rows.map(row => ({ name: row.name, count: row.cues.length, locked: row.locked,
+          fresh: row.destination.kind === "new", conflicts: row.conflicts.length })),
+      } satisfies DialogueReviewResponse;
+    } catch (error) {
+      if (error instanceof SessionError) return sendFailure(reply, error);
+      return reply.code(422).send(apiError("INVALID_REQUEST", error instanceof Error ? error.message : "Check the SRT file."));
+    }
+  });
+  app.post("/project/dialogue/forget", async (req, reply) => {
+    const input = z.strictObject({ tokens: z.array(z.uuid()) }).safeParse(req.body);
+    if (!input.success) return reply.code(400).send(apiError("INVALID_REQUEST", "Invalid history handles."));
+    session.forgetDialogueHistory(input.data.tokens);
+    return { forgotten: true };
+  });
+  app.post("/project/dialogue/cancel", async (req, reply) => {
+    const input = z.strictObject({ token: z.uuid() }).safeParse(req.body);
+    if (!input.success) return reply.code(400).send(apiError("INVALID_REQUEST", "Missing review token."));
+    session.cancelDialogueImport(input.data.token);
+    return { cancelled: true };
+  });
+
   app.post("/project/commands", { bodyLimit: COMMAND_BODY_LIMIT }, async (req, reply) => {
     const reject = (status: number, code: string, message: string) =>
       reply.code(status).send({ ...apiError(code, message), outcome: "not-applied" } satisfies ApiError);
