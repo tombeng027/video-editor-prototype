@@ -2,12 +2,177 @@
 
 [Back to index](./README.md)
 
+## Visual consistency scope
+
+Current decision, 2026-12-23. The editor already imports, reviews, edits
+and delivers subtitles. Keep those workflows stable. Milestone A covers
+styling and matching Preview to burned-in video.
+
+1. Centralize existing defaults and resolve clip overrides over track values.
+   An omitted value inherits. Explicit null clears an inherited effect.
+   Preserve default typography, contrast, dimensions and timing.
+2. Carry resolved appearance through layout measurement and drawing.
+   Compare a short line, a wrapped pair, simultaneous speakers and overflow
+   at the same project size. Preserve the export memory budget and SRT bytes.
+3. Enable only styles verified in both outputs. An unsupported effect must
+   remain blocked in review rather than disappear in the MP4.
+
+Stop at a working visual checkpoint for owner review. Further changes to
+placement, import defaults, output policy and disk layout are separate.
+Keep the automatic stack. Do not start a migration or AI work here.
+See [technical constraints](25-system-ownership.md#subtitle-styling-assessment).
+
+## Unified Text import plan
+
+**Historical proposal, 2026-12-22.** The working implementation now supports
+managed SRT assets, explicit placement on occupied Text tracks and shared
+track controls. Use [Milestones](09-milestones.md) for current behavior.
+
+### Reuse and gaps
+
+- [SRT preview](../packages/timeline-core/src/srtPreview.ts) already sorts,
+  analyzes overlaps and suggests speaker groups. Speaker grouping alone does
+  not prevent simultaneous cues sharing a row.
+- [Engine import](../apps/engine/src/dialogueImport.ts) allocates fresh
+  Title tracks for overlapping whole-frame entries. A chosen existing row
+  never spills onto other tracks. Subtitle-only cues and residual offsets
+  still require Dialogue. Approval tokens, validation and history are unchanged.
+- [Import review](../apps/client/src/components/DialogueImport.tsx) already
+  previews impact and confirms changes. Text is the default. Choose
+  Subtitles (optional burn-in) for the existing precision and delivery path.
+
+### Compatibility assessment (2026-12-22)
+
+Temporary isolated engine probes used synthetic projects, actual disk writes,
+readProject and the combined SRT serializer. They did not change application
+code or test a new UI. Times below are milliseconds.
+
+| Input and path | 30 fps | 30000/1001 fps |
+| --- | --- | --- |
+| Title 111–1000 | 100–1000 | 100–1001 |
+| Dialogue 1001–1002 after wording edit | 1001–1002 | 1001–1002 |
+| Dialogue 0–2000 overlapping 1000–3000, alongside the tiny cue | 0–2000 and 1000–3000 | 0–2002 and 1000–3003 |
+
+Before integration the Title importer rejected both overlap and the tiny cue independently.
+Combined SRT warned about overlap. Dialogue retains residuals selectively,
+so neither path promises exact original milliseconds for all inputs. The
+parser keeps the source times for review. Ordinary Title clips require a
+positive whole-frame duration and do not store source offsets or speaker IDs.
+
+**Feasibility proof.** At 30 fps, a temporary fixture parsed the four
+out-of-order intervals below and distributed them across two preallocated
+ordinary Text rows. The engine requires AddTextTrack with an empty row,
+then AddTextClip per entry when using manual commands. A single batch
+survived disk read, combined SRT export with all four original intervals,
+inverse and redo. A pre-existing locked manual row was identical throughout.
+This proves the storage path for those intervals, not automatic allocation.
+Use the reviewed import transaction in production, not a second client
+command loop. Its state already carries an array of Text tracks. Remove
+the single-row assumption in preview and application together.
+
+**Delivery risk.** Visible Titles render with the picture. Enabling their
+SRT output does not turn them off in video. Dialogue has independent burn
+and SRT choices. A silent default switch could bake subtitles into a video
+intended to have a separate SRT only. Verify this before changing defaults.
+
+**Recommendation.** Keep existing Dialogue data readable in place. First
+test the pure allocator and preview for fresh positive whole-frame Text
+rows. Preserve existing destinations and defaults until delivery is settled.
+For sub-frame or speaker-bearing data, compare a shared Text-facing adapter
+over existing cue storage with extending Text storage. The adapter avoids a
+rewrite but needs explicit mapping of row IDs, edits, locks and Undo. New
+metadata would need schema, copy, split, trim and export rules and still
+would not make a zero-frame Title valid. Do not silently stretch short cues.
+
+83 existing checks passed across dialogueImport, dialogueStorage, srt,
+srtPreview and subtitleOutput. No new video render or packaged-app run.
+
+### Title import integration
+
+[allocateTimedTextRows](../packages/timeline-core/src/timedTextAllocation.ts)
+is implemented and tested in isolation. It returns references to the supplied
+entries grouped by fresh row, without editing them. Only pass valid positive
+whole-frame spans with no residuals. Keep original millisecond review data
+separately. Sorting starts and ends plus a heap of free row numbers gives
+O(n log n) time and O(n) space. The first available row policy gives 3+1
+in the example below. Earliest finish would give 2+2 with the same total.
+The engine allocates once during Title review. The same named rows feed
+the impact list and the approved snapshot, with higher track orders first.
+One row uses the file stem. Multiple rows append a number in display order.
+Cancel or stale approval cannot write. One Undo reverses the whole insertion.
+
+### Intended experience
+
+1. Parse and validate without editing the project. Sort by start time and
+   break ties by original input order. Keep words and source timing intact.
+2. Allocate only new Text tracks. Release rows whose exclusive end is at
+   or before the next start. Reuse the lowest numbered free row to keep
+   text on the main row when possible. Otherwise create a row. For positive
+   intervals the default row count must match maximum simultaneous demand
+   in the accepted editing timebase. Never use gaps on pre-existing tracks.
+3. Before confirmation show the file, number of clips, overlaps, new row
+   names and counts, unchanged existing content, timing adjustments and
+   output implications. Disclose any unrepresentable cues. Never silently
+   drop, retime or merge them. Speaker grouping is optional and may require
+   extra rows. Recompute impact on option changes.
+4. Confirm exactly the reviewed change in one undoable operation. Cancel
+   leaves the project untouched. A stale review requires fresh confirmation.
+5. Select, edit, move, trim and delete imported text like manual text.
+   Keep the timeline full width. A transcript may navigate selections but
+   must not take over editing. Users resolve visual collisions in Preview.
+   Screen position is independent of simultaneous time intervals.
+
+### Acceptance and migration gates
+
+- In seconds, [1,4), [3,6), [5,8), [9,12) require two new rows with
+  counts 3 and 1. Reversed input yields the same allocation. Touching
+  entries share a row. Three simultaneous entries require three rows.
+- Existing manual, locked and previously imported rows remain unchanged.
+  Repeat import is additive. Verify Cancel, stale review, failed confirmation,
+  Undo, Redo and reopen with no partial changes.
+- Compare original milliseconds and frame spans at integer and fractional
+  frame rates. Test an interval shorter than one frame and a rounding
+  boundary. Do not claim exact delivery until verified by SRT round-trip.
+- Decide how imported Text preserves speaker metadata, original timing after
+  edits, visibility and independent video/SRT choices. Verify old Dialogue
+  projects, legacy single-lane captions, manual titles and mixed projects
+  before retiring any editor, command or strip.
+
+## Integrated workspace
+
+**2026-12-22.** This status supersedes older availability notes. Text list
+in Properties shows text clips and subtitles in time order. Selecting a text clip keeps its
+editor in Properties with independent collapsible formatting, timing and
+placement sections. Subtitle row menus open track management. The list
+never changes timeline dimensions. Subtitle wording and frame fields
+share one cue draft. Editing words preserves both timing residuals.
+An explicit frame edit clears the corresponding residual. Positive SRT-only
+intervals remain editable as text. New Dialogue tracks permit overlap.
+Original single-lane drag, split, merge, replacement and download remain.
+
+Add track offers Visual, Audio and Text. Import SRT in Properties defaults
+to fresh Text tracks, rendered when visible. The review shows
+how many titles and cues survive, proposed tracks, conflicts, concurrency,
+source span, frame rounding and subtitle-only cues. Optional grouping and
+speaker records use repeated labels. They never rewrite words or add a
+question mark to output. Title import uses the manual Title default style
+and shows video visibility. New tracks as needed distributes concurrent
+whole-frame entries without changing their frame times. Check positions in
+Preview because simultaneous titles may cover each other. A single existing
+destination must have room for every entry without overlap.
+
+Existing output choices are per attempt. See [delivery](05-preview-and-export.md#text-delivery-2026-12-22)
+and [desktop checks](13-run-and-manual-testing.md#unified-text-and-dialogue).
+Selecting the same file again is an additive import and can duplicate cues.
+Automatic reconciliation, individual group remapping, transcript filters,
+native timeline gestures, custom Dialogue styles and AI remain separate.
+No automatic speaker verification or changes to schema 9.
+
 ## Owner direction — 2026-12-17
 
 Organize manually typed and imported content in one Text workspace. The
 source of the words should not determine which editing tools are available.
-This is the agreed direction. The current editor still has separate Text
-tracks and one subtitle lane. [Schema 9](#schema-9-storage) is active on disk.
+The earlier editor used separate Text tracks and one subtitle lane. [Schema 9](#schema-9-storage) is active on disk.
 The live API keeps v9 snapshots when a single lane would lose information.
 
 ### Target workflow
@@ -1076,7 +1241,7 @@ titles and other supported fields. Empty lanes create no rows.
 
 Only the lossless subset uses single-lane controls. Other valid snapshots keep
 native rows through live wording commands and history. Preview uses the
-default style. Expand Dialogue lists cues by start frame and row.
+default style. Expand Text lists cues and titles by start time and row.
 Select to seek and edit wording. Locked rows are read only. Switching cues or
 leaving the workspace saves valid edits. Timing, SRT and export stay disabled.
 [Compatibility fixtures](../apps/engine/src/dialogueStorage.test.ts) cover
@@ -1129,8 +1294,9 @@ Cancel the pending review on dismissal. Never log tokens or subtitle contents.
 - The engine retains the before/after Dialogue rows and speakers in session
   memory. Undo and Redo require matching Dialogue state and FPS and each
   return a fresh inverse handle. Opening or closing clears these handles.
-  Before C5, measure memory across repeated imports and coordinate disposal
-  of abandoned history with the client.
+  Client history releases abandoned redo handles on confirmed new edits.
+  If that request fails the engine retains the handles until session close.
+  See the repeated-import check in the manual testing guide.
 - The 2 MiB source limit and 8 MiB review, command and receipt checks apply
   before approval. Recheck both directions on execution. ProjectStore verifies
   the expected main before replacement, including when Undo returns to v8 in
@@ -1165,6 +1331,66 @@ Transaction requirements for integration testing
 
 ### Delivery order and acceptance
 
+**Workspace sequencing review, 2026-12-19.** Bring forward navigation and
+selection within the existing Text area. Keep multi-row creation, SRT
+confirmation and advanced rendering behind their existing checks. This
+lets the owner assess organization on ordinary projects without converting
+an exportable project into one that cannot export.
+
+1. **Implemented locally, 2026-12-19.** [Editor](../apps/client/src/components/Editor.tsx)
+   selects clips and waits for direct edits. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx)
+   selects cues locally. Reuse [cue draft tests](../apps/client/src/components/CaptionWorkspace.test.tsx),
+   [Text selection tests](../apps/client/src/components/modal.test.tsx)
+   and [transcript identity tests](../packages/timeline-core/src/transcript.test.ts).
+   Switching between a Title and a cue waits for confirmation and clears
+   the former selection. A failed or invalid change keeps its original
+   editor. New cues require Add or Cancel. Locked Dialogue is readable.
+   The transcript can distinguish IDs shared across kinds. The legacy
+   command validator rejects duplicate IDs, so keep that projection test
+   separate from editable project fixtures. Media selection is independent.
+2. **Implemented locally, 2026-12-19.** Expand Text uses the existing
+   transcript for a single chronological Title and Dialogue list.
+   Title selection resolves the row and clip against confirmed data,
+   seeks and opens Properties. Dialogue keeps its existing editor.
+   Locks, hidden titles, speaker marks and overlap hints remain visible.
+   The Dialogue strip still edits cue timing only. Import SRT retains
+   its existing caption replacement confirmation.
+   A synthetic 1340 × 800 Electron run showed all three sample entries,
+   including a title and cue starting together. Changing title font size,
+   editing a cue, undoing and redoing the cue edit, then reopening the
+   project preserved both edits. Owner UX review remains open.
+
+   **Development desktop check, 2026-12-19.** An isolated Vite and
+   Electron run repeated the mixed-project edit, Undo/Redo and reopen
+   at 1340 × 800 and 1152 × 720. All three sample entries fit without
+   horizontal page overflow. The test used the development client and
+   engine with a temporary profile and a scripted folder picker. It did
+   not exercise the PowerShell launcher itself.
+
+   At 1152 × 720 on a fresh profile the timeline grew from 280 to 440 px
+   on Expand Text and remained at 440 after collapse and reopen. The
+   selected Title panel shows guidance while editing requires the smaller
+   Properties pane.
+
+   **Fixed locally, 2026-12-19.** Automatic expansion now uses a temporary
+   display height of at least 440 px. The splitter starts at the displayed
+   height. A manual resize or layout reset takes precedence. Previously
+   saved heights remain unchanged because an intentional 440 px preference
+   cannot be distinguished from an older automatic resize. The 1152 × 720
+   desktop retest measured 280 → 440 → 280 twice including project reopen.
+   A manual change to 430 px persisted after collapse. Component checks
+   also covered a 520 px starting height, dragging and Reset layout.
+
+   For shared controls, keep a single editable draft per entry. Evaluate
+   reusing the Title editor in the workspace with advanced formatting in
+   Properties. Avoid a second independently editable copy of the wording.
+3. On a single-lane project, verify editing both kinds, switching back,
+   Undo/Redo, reopening, MP4 and standalone SRT. Do not change saved
+   records simply by opening the workspace. Verify the advanced project
+   restrictions separately before exposing additional controls.
+
+#### Existing delivery sequence
+
 1. **Complete internally**. The [speaker analyzer](../packages/timeline-core/src/speakerLabels.ts)
    suggests labels recurring in at least two parsed cues, retaining spelling
    variants. Single occurrences, mixed dialogue and possible inline replies
@@ -1184,7 +1410,7 @@ Transaction requirements for integration testing
    confirmed Text clips and captions without changing either collection.
    Ties follow Text row order, then Dialogue row order and stable IDs
    within each row. Hidden and locked titles remain searchable by callers.
-   No transcript panel is wired yet. The projection accepts simultaneous
+   The Text workspace uses this projection. It accepts simultaneous
    entries independently of the current SRT parser's restrictions.
    Confirm scope before schema, time math or export architecture changes.
 4. **C1 and C2 complete internally.** The Dialogue parser and

@@ -2,6 +2,75 @@
 
 [Milestones](09-milestones.md) · [Session checklist](20-development-session-checklist.md) · [Architecture](ARCHITECTURE.md)
 
+## Editor priorities
+
+Use [the M3 handoff](09-milestones.md#current-handoff---m3-editor-usability---2026-12-23)
+for current scope. These are queued reports, not authorizations to change
+playback, clip movement or layout. Recommended order after the visual checkpoint:
+
+1. **CROP-02.** Reproduce text intercepting a crop on overlapping content.
+   Keep normal canvas selection outside Crop. See the December 19 reports below.
+2. **Transition audio.** Compare Preview and exported audio on the same
+   cut and transition. Escalate if the exported file is affected.
+3. **Small windows.** Verify compact controls and Preview space before
+   revisiting default sizes or constraints. See deferred resolution review.
+4. **MOVE-01.** Compare crossing a clip with landing on it. Decide collision
+   semantics before changing existing edits or ripple behavior.
+5. **Populated media deletion.** Resolve cross-track clip links before
+   extending confirmed deletion beyond Text and Subtitle tracks.
+
+Keep the dated assessments below as evidence. The main remaining Text
+limitation is visual consistency. Adding SRT options does not resolve it.
+
+## SRT files in Assets
+
+Implemented 2026-12-23. Assets → Add SRT stores a reusable project copy.
+Properties → Import SRT remains a one-time import. Both use the same
+review and approval flow. Identical content is rejected within a project.
+Move the subtitles directory with the project. Older builds cannot open
+projects containing managed SRT assets.
+
+- Click the card, choose Add to timeline from its menu or drop on the
+  ruler to propose fresh rows. Source timestamps govern placement.
+- Drop on an unlocked Text row to keep all entries on that track. Concurrent
+  clips occupy separate display lanes. Locked and media rows reject drops.
+- Cancel leaves the timeline untouched. Undo placement independently of
+  adding the source. Removal keeps existing edits and files for recovery.
+- Missing or changed copies block new placement. Restore the original copy
+  to reuse the asset. Existing text remains editable.
+
+See [manual checks](13-run-and-manual-testing.md#reusable-srt-assets)
+and [storage rules](03-data-model.md).
+
+## Deferred audio speed changes at transitions
+
+Owner report, 2026-12-23. Audio sounds slower and then faster near clip
+transitions. Reproduction and cause are unconfirmed. Leave playback unchanged
+during SRT asset work. Later compare the same short section at 1× in Preview
+and an export. Check a plain cut and a transition with the same source, and
+note whether pitch, duration or sync changes before deciding what to measure.
+
+## Deferred audio organization
+
+Consider drag-and-drop grouping when revisiting track management. Audio row
+order should affect workspace organization only. Preserve mix, timing, locks,
+Undo and saved projects. Evaluate separately from visual compositing and
+title stacking. Current audio menus only offer removal of empty unlocked rows.
+
+## Deferred resolution review
+
+Finish compact timeline controls first. Then compare available desktop window
+space at 1280 × 720, 1366 × 768, 1536 × 864 (including 1080p at 125% scaling)
+and 1920 × 1080, plus a large or ultrawide display. Check portrait and
+landscape projects separately from the size of the editor window. Prioritize
+a usable Preview, one-column Assets, usable Properties and two to four visible
+tracks with scrolling for the rest. Record actual panel sizes before changing
+defaults. The Preview toolbar had 123 px of horizontal overflow at 960 × 560
+and 108 px at 960 × 620 with Text expanded. Check control reachability there.
+Decide separately whether mobile means portrait video output or
+a touch editor on a phone. Neither requires changing existing project files
+during this review.
+
 ## Dialogue integration
 
 See [Milestones](09-milestones.md) for active work and the [ownership
@@ -293,6 +362,53 @@ IDs. Preview samples at 0, 5, 6, 12, 20, 22–26, 29–31, 36, 41–43 and 59 af
 No continuous playback, audio, proxy, mixed-rate or general export guarantee.
 See the [zoom range checklist](13-run-and-manual-testing.md#zoom-range-acceptance)
 for remaining manual acceptance. Confirm scope before changes to export or timing.
+
+### Deferred manual reports — 2026-12-19
+
+After the current unified Text and Dialogue work. Owner observations with
+source review only. Reproduce on disposable projects before deciding on a
+behavior change. Neither report authorizes a change to editing semantics.
+
+**CROP-02 — Text takes selection during a crop.** Higher priority of the
+two. Select a video under a title, enter Crop and click the center where
+the title overlaps the picture. The owner saw selection jump to the title.
+[PreviewText](../apps/client/src/components/PreviewText.tsx) handles its own
+pointer selection. [CanvasEditLayer](../apps/client/src/components/CanvasEditLayer.tsx)
+can also select a hit picture during Crop. Check both paths and overlapping
+handles before assigning a cause.
+
+- Owner suggestion: prefer the selected clip over the top layer. Limit
+  this priority to Crop so normal selection still reaches overlays.
+- While cropping, protect the selected picture and its handles. Clicking
+  its interior should keep the crop active without moving the title or
+  creating an edit. Preserve explicit timeline selection and draft checks.
+  Verify behavior outside the crop separately.
+- Check title and picture overlaps, locked layers, crop commit and cancel.
+  Exiting Crop must restore normal topmost selection. Preserve visual
+  stacking, export order and Undo history.
+
+**MOVE-01 — Dragging left unexpectedly rearranges a row.** Owner priority
+lower. With adjacent clips 1, 2, 3, dragging 3 across both can yield
+3, 1, 2. Record original starts, durations, source ranges, snapping and
+the final drop frame. The [MoveClip reducer](../packages/timeline-core/src/reducer.ts)
+can trim a following clip's head, push it right and propagate displacement,
+or reject an overlap. This makes an invisible source trim a regression
+risk even if the resulting order looks reasonable.
+
+- Separate crossing from landing. A free gap before 1 that fits 3 should
+  leave 1 and 2 at their exact frames. If 1 starts at zero, the same
+  placement is impossible without moving content. Do not infer intent
+  from a drag path clamped to frame zero.
+- Compare placing a colliding 2 to the left of 3 with the owner's nearest
+  edge idea. Prefer a preview of the nearest legal gap for **3** that
+  preserves other clips. If none fits, show why and cancel the drop.
+  Evaluate explicit insertion separately. Moving 2 automatically can
+  displace 1 or break alignment with audio. Preserve intentional existing
+  trim and ripple workflows until their replacement is agreed.
+- Test free space, touching edges, partial and full overlap, unequal lengths,
+  exact ties, frame zero, locks and both drag directions. Preview must match
+  the committed result. Cancellation leaves all ranges intact. Undo restores
+  every affected source range and timeline position in one step.
 
 ### Subsequent review order
 

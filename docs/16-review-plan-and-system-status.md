@@ -2,12 +2,17 @@
 
 [Back to index](./README.md)
 
-## Latest readiness snapshot - 2026-12-01
+## Current development status - 2026-12-23
+
+M3 editor usability remains in progress. See [current handoff](09-milestones.md)
+for the local working tree, verified Text workflows and deferred polish.
+This update does not replace release checks or certify a release.
+
+## Historical readiness snapshot - 2026-12-01
 
 **Decision: continue bounded polishing toward a public test release; do not
 declare release readiness or begin AI expansion from this review alone.**
-This snapshot supersedes older priority/feature-status statements below where
-they conflict. Historical evidence remains dated, not a current certification.
+These findings describe the December 1 baseline.
 
 Baseline: Windows, `main` at `22d388d`. The contribution/versioning workflow,
 session checklist, documentation entry points and public test release plan are
@@ -898,7 +903,7 @@ For issue diagnosis and before implementing an approved fix, use [QA and Fix Rea
 
 **Visual demo slice (2026-11-03):** added edge-drag trimming, visual-track creation and adjacent reordering, back-to-front multi-layer preview, and layered video/image FFmpeg export. Focused validation passed **6 files / 96 tests**, including a real FFmpeg pixel check, plus affected-package typechecks and changed-file lint. Manual acceptance for visual trim/order/compositing is still unchecked in the run guide; simultaneous-video sync remains approximate. Audio placement, track controls, synchronized audio and loop-on-extension export remain deferred.
 
-**Audio timeline slice (current):** audio assets can be added at the playhead on dedicated audio rows, with new rows created when existing rows are occupied. Audio clips can be dragged and trimmed; forward moves and extensions apply the same next-clip head trim / consume-and-ripple behavior as visual tracks. Audio rows can be added, reordered and muted. Browser preview synchronizes independent audio elements to the shared playhead and loops extended clips; FFmpeg export includes audio-only tails, loops sources and mixes unmuted audio rows with the visual audio bed. Focused validation passed **9 files / 154 tests**, plus schema/timeline-core/client/engine typechecks and the client production build; manual audio acceptance remains pending. Audio/video sync is approximate, not sample-accurate.
+**Audio timeline slice (current):** audio assets can be added at the playhead on dedicated audio rows, with new rows created when existing rows are occupied. Audio clips can be dragged and trimmed; forward moves and extensions apply the same next-clip head trim / consume-and-ripple behavior as visual tracks. Audio rows can be added and muted. Audio reordering is deferred. Browser preview synchronizes independent audio elements to the shared playhead and loops extended clips; FFmpeg export includes audio-only tails, loops sources and mixes unmuted audio rows with the visual audio bed. Focused validation passed **9 files / 154 tests**, plus schema/timeline-core/client/engine typechecks and the client production build; manual audio acceptance remains pending. Audio/video sync is approximate, not sample-accurate.
 
 **Visual clip movement/snapping slice (current):** dragging a visual clip moves it along its existing track without changing its source range. Clicks without a drag still scrub. Either edge snaps within 8 screen pixels to time zero, the playhead or another visual clip edge, with a guide shown during the draft; same-track overlap behavior remains governed by the timeline reducer. Manual acceptance remains pending.
 

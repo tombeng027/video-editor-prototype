@@ -1,5 +1,16 @@
 # Runtime architecture
 
+The [unified Text model](25-system-ownership.md#unified-text-model) provides
+one view of timed clips for the transcript, subtitle timeline and export
+selection. Existing project schemas still own persisted data. Shared edit
+bounds are independent of per-track overlap and locking policies.
+
+Managed SRT files use the [v10 project envelope](03-data-model.md).
+The engine owns the source directory and verifies contents during placement
+review and confirmation. Assets and Properties share the same SRT review.
+Timeline clips are self-contained after placement. Media probing, proxies,
+playback and export have no dependency on the managed source file.
+
 See the [ownership map](25-system-ownership.md#ownership-map) for the current
 callers, boundaries and proposed maintenance work.
 
@@ -22,13 +33,18 @@ The client receives confirmed state and inverses. Undo/Redo is session-local.
 The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
 and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
 It projects v9 to v8 only when lossless. Native snapshots preserve rows through
-session edits and recovery. CaptionWorkspace supports selection and wording for native
-rows. Native Dialogue timing edits, SRT actions and export remain gated.
+session edits and recovery. CaptionWorkspace owns cue drafts and uses the transcript for navigation.
+TextProperties owns the rich text editor in Properties. Editor provides the
+Properties host and Timeline supplies the shared scroll area. CaptionWorkspace
+renders subtitle controls and selectable rows into these hosts. Display lanes
+never change stored cue timing. Edge edits clear only the changed residual.
 
-The internal [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
+The [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
 uses one session-bound command for a reviewed change. ProjectSession resolves
 the handle before the stateless reducer, verifies the saved base and adopts
-the new state only after a successful write. Desktop Import stays single-lane.
+the new state only after a successful write. The same transaction owner
+handles reversible Dialogue track changes and reviewed Title imports.
+Abandoning redo releases unused handles. Closing the session drops all handles.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
@@ -44,17 +60,17 @@ Text and optional captions, then converts output size/rate. The engine probes
 the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
 
-The editor reviews single-lane MP4 settings through the
+The editor reviews MP4, combined SRT and per-track SRT choices through the
 [export routes](../apps/engine/src/exportRoutes.ts). ProjectSession queues
 review and job reservation behind pending edits. Consume the single-use
 review against the same confirmed project and settings before the exporter
 reserves work. Media I/O runs outside the edit queue. Older direct API
-starts remain supported. Advanced projects still cannot start an export.
+starts remain limited to single-lane projects.
 
 The [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
 derives video and subtitle selections from one snapshot. Its internal SRT
 writer produces combined or per-track text in memory. File publication and
-the live media render plan remain separate. Internal static Dialogue delivery
+the live media render plan remain separate. Static Dialogue delivery
 uses project dimensions and selected cues from that snapshot. Preview and
 delivery share default geometry, stacking and exclusive frame boundaries.
 Only Preview reads the playback clock. The delivery preflight requires
@@ -65,9 +81,12 @@ Engine tests use simulated workers. A [separate smoke launcher](13-run-and-manua
 connects a dedicated engine child to an isolated Electron page for one
 delivery. Its disposable preload measures captions and transfers one
 padded RGBA image at a time to the child for synthetic FFmpeg checks.
-Shadow padding affects the
-pixel budget and composition origin only. The live launcher and exporter
-do not use this channel.
+Shadow padding affects the pixel budget and composition origin only.
+For native burn-in, the desktop engine uses the same worker contract over
+private IPC. Each delivery releases its hidden page. FFmpeg receives
+bounded RGBA updates through stdin, after titles and before rate conversion.
+Legacy burn-in retains ASS. The exporter validates video before publishing
+sidecars and rolls back owned files on ordinary failure or cancellation.
 
 ## Strict rules
 

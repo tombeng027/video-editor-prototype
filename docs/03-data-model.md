@@ -1,5 +1,12 @@
 # 3. Data Model and Time Rules
 
+Disk v10 extends v9 with a nonempty `subtitleSources` list. Each entry
+has a unique UUID, display name and unique SHA-256 of the UTF-8 source.
+The file lives at `subtitles/<hash>.srt` relative to the project.
+The engine normalizes the envelope before existing dialogue conversion.
+Projects without sources continue to save as v9. Older builds cannot read
+v10. Keep the subtitles directory with the main file and backups.
+
 [Back to index](./README.md)
 
 **Status** — The shapes below describe the version 8 single-lane snapshot. Disk saves use [version 9 dialogue storage](15-captions-concept.md#schema-9-storage). Editable Text tracks remain separate from the SRT caption lane in the editor. SRT interchange and optional burn-in are implemented locally. Speech generation remains planned.
@@ -175,7 +182,7 @@ type EditList = {
 - **Current:** audio assets can be placed at the playhead on dedicated audio rows, moved and trimmed, and track rows can be added, reordered and muted. Forward moves and edge extensions trim the next clip's head while preserving its end, or move fully consumed clips and ripple following clips. Audio preview seeks from the shared clock and loops extended source ranges; export mixes unmuted audio rows with the visual audio bed. The visual bed sums the own sound of every stacked visual clip, matching preview, except clips whose audio was split and clips on a muted visual track (owner decision 2026-11-05: the timeline is the source of truth; use track Mute to filter sound).
 - **Current limit:** audio preview is browser-clock synchronized with drift correction, not sample-accurate. Manual acceptance of placement, editing, muting, looping and export remains pending.
 - **Current (desktop acceptance pending):** `SplitAudio` creates a separate audio clip on an audio track (first free unlocked one, or a new track added in the same batch) covering the same timeline position, source range and speed, and sets `audioLinked: false` on the video clip, as a single undo step. The clips are independent afterwards; `linkedClipId` is not set. Preview mutes and export silences a video clip whose `audioLinked` is false.
-- **Approved demo behavior:** audio clips keep their natural duration when placed. Extending a clip's timeline edge loops its source to fill the added duration. Audio tracks can be added, reordered and muted independently.
+- **Approved demo behavior:** audio clips keep their natural duration when placed. Extending a clip's timeline edge loops its source to fill the added duration. Audio tracks can be added and muted independently. Audio row reordering is deferred.
 
 ## Overlay behavior
 

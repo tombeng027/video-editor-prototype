@@ -4,7 +4,197 @@
 
 Each milestone should leave the app in a working state.
 
-## Current focus - M3 architecture, systems and maintainability - 2026-12-17
+## Current handoff - M3 editor usability - 2026-12-23
+
+**Resume here.** The goal is a usable editing workflow from import through
+export. Unified Text is one part of M3. The dated entries below preserve
+evidence and prior decisions. Their previous next steps are historical.
+
+Local branch `feat/dialogue-render-delivery` now contains the checkpoint
+following `52745a1`. Keep the commits together in dependency order.
+Publication and CI are pending. A remote clone alone lacks this checkpoint.
+
+| Commit | Scope |
+| --- | --- |
+| `f016117` | Preview stability and pane sizing |
+| `18b01f5` | Timed Text model, overlap and editing rules |
+| `687fcd0` | Managed SRT sources, reviewed imports and Undo |
+| `2ca2616` | Desktop rendering and MP4/SRT delivery |
+| `0974d6b` | Assets, track controls and timeline integration |
+
+The following documentation commit includes the Harbor sample. At checkpoint,
+147 focused checks passed across preview, layout, command history, delivery
+contracts and timed text allocation. See the dated evidence below for the
+other checks. No full-suite or release approval is implied.
+
+| Work | Decision |
+| --- | --- |
+| Import and timed editing | Working baseline. Reuse existing SRT review, managed copies, speaker grouping, overlap lanes, Undo and export choices. Reopen only for a reproduced issue or a dependency of the active step. |
+| Current approved work | Milestone A of Unified Text. Keep Preview and MP4 consistent. Establish shared styling rules and prove defaults before adding controls. See [bounded plan](15-captions-concept.md#visual-consistency-scope). |
+| After the visual checkpoint | Return to [editor polish](24-product-polish.md#editor-priorities). Owner acceptance remains separate from automated verification. |
+| Later decisions | Manual placement, a single import path, per-track video options, storage consolidation and removal of old write paths remain proposals. No AI, release work or legacy migration project. |
+
+**Visual checkpoint A1.** Default text appearance is shared by Preview
+and measurement. Drawing uses the measured foreground color. Inheritance
+rules are tested, with custom styling still gated. 72 focused checks,
+isolated Electron delivery including failure and cancellation, type checks,
+targeted lint and both builds passed. The client bundle size warning remains.
+Next test one foreground override end to end through review, measurement
+and MP4 before adding more styling controls. Check an unchanged adjacent
+cue and identical SRT bytes. Keep other effects blocked until verified.
+
+Before broadening scope, record what the editor can do now, the remaining
+failure or limitation and the smallest next check. Avoid another full SRT
+assessment. Keep the full suite, commits and publication subject to the
+[session checklist](20-development-session-checklist.md).
+
+## Unified Text model - 2026-12-23
+
+Shared model and move/trim bounds implemented. The Text list, subtitle
+timeline, export settings and output planner now use the same track
+projection. Saved formats, import choices and output defaults are unchanged.
+See [ownership and sequencing](25-system-ownership.md#unified-text-model).
+
+Same-track Text overlap implemented. Timeline slots keep simultaneous clips
+selectable. Preview and export retain authored positions and clip order.
+Explicit SRT destinations keep all entries together. Automatic placement
+still creates fresh tracks. Harbor plus a manual clip passed isolated
+desktop review, Undo, Redo and reopen. No v11 or older-build support
+for overlaps during pre-release. Use this build for affected projects.
+
+Shared row controls implemented for Text and native Subtitle tracks.
+Rename, lock, add and delete now act on the chosen row. Subtitle selection
+sets the list destination. Properties shows words before collapsible Timing.
+In isolated Electron, Harbor passed rename, lock, unlock, add, timing
+disclosure and cancellation of populated deletion at 1152 × 720.
+
+The export dialog and planner now share per-track SRT and burn-in defaults
+and overrides. 39 focused export checks passed. The
+[styling assessment](25-system-ownership.md#subtitle-styling-assessment)
+found that Preview, measurement and rasterization rely on fixed styling.
+The owner subsequently approved the visual consistency step above.
+The current burn-in safeguards remain active.
+Keep the existing import choice until one path can retain styling, timing,
+speaker records and per-track video/SRT choices. Populated media track
+deletion and transition audio remain separate work.
+
+## Timed text editing and removal - 2026-12-23
+
+Subtitle moves preserve timing offsets. Trim changes one edge. Overlaps
+reflow in display lanes. Populated Text and Subtitle tracks require explicit
+confirmation, with lock checks and one-step Undo. Owner UX acceptance pending.
+Visual and audio removal remains empty-only pending linked-clip policy.
+See [checks](13-run-and-manual-testing.md#timed-text-gestures-and-removal).
+
+## Preview stability and SRT assets - 2026-12-23
+
+Routine optimization status lives in Assets. Playback errors still offer
+recovery in Preview. Isolated Electron at 1152 × 720 measured a constant
+279 px viewport and 251 px canvas through video, gap and video. Verified
+[Harbor.srt](samples/Harbor.srt) impact, 6+1+1 placement and one-step Undo.
+Managed [SRT assets](24-product-polish.md#srt-files-in-assets) implemented.
+Isolated desktop checks passed for review, cancellation, ruler placement,
+removal, Undo, reopen and explicit Text row targeting. Next is owner UX
+acceptance. Import SRT remains available in Properties for one-time use.
+Use a test project because saving an SRT asset requires disk format v10.
+
+## Unified Text and Dialogue - 2026-12-22
+
+**Earlier interface checkpoint.**
+Add track offers Visual, Audio and Text. Properties houses Import SRT,
+the optional Text list and the selected editor. Subtitle rows share the
+timeline scroll area. No transcript split, extra strip or automatic height
+change. The stored Title and Dialogue types remain compatible.
+
+Text import defaults to fresh rows. Visible Text is rendered in video.
+Choose Subtitles (optional burn-in) for independent video inclusion,
+sub-frame timing or speaker grouping. Overlapping subtitle lines use display
+lanes only. Edit their timing in Properties or on the timeline. Original single-lane projects
+retain drag and trim. See [acceptance checks](13-run-and-manual-testing.md#unified-text-and-dialogue)
+and [ownership](25-system-ownership.md#timed-text-ownership-proposed).
+
+Isolated Electron verified the default two-row import, unchanged timeline
+dimensions when toggling the list, selection and Delete/Undo on both old
+captions and overlapping subtitle rows. Reopen, lock protection, unlock and
+switching back to editable Text passed. 227 focused checks, client typecheck,
+focused lint and client and desktop builds passed (bundle warning).
+The later gesture and storage work is recorded above.
+
+[Compatibility assessment](15-captions-concept.md#compatibility-assessment-2026-12-22)
+completed for synthetic disk reloads and SRT delivery. Two ordinary rows
+preserved four overlapping inputs, a locked manual row, Undo and Redo.
+83 focused checks passed.
+
+[Track allocator](../packages/timeline-core/src/timedTextAllocation.ts)
+uses the lowest available new row so the four-entry example gives 3+1.
+Text > New tracks as needed now uses the same rows for impact review
+and the approved snapshot. Isolated Electron verified Cancel, creation,
+timeline order, Undo, Redo and reopen with all four lines and a pre-existing
+manual title. Single existing destinations reject incoming overlaps.
+103 focused tests passed across seven files. Client, engine and core type
+checks, focused lint and client and desktop builds passed with the existing
+client bundle warning. No export changes or full test gate.
+Keep the existing formats and rendering rules. Responsive layout changes,
+speaker automation and AI remain deferred. Text content stays in Properties
+with six independently collapsible groups.
+
+**Compact track headers.** Standard Title rows now use 56 px instead of 78.
+Ordering and removal share the three-dot menu. Mute, title visibility, lock
+and + Text remain direct. Isolated Electron checks covered seven window sizes,
+menu boundaries, Escape focus and visual reordering with Undo. 95 focused
+checks passed on rerun. See [polish](24-product-polish.md) for deferred sizing.
+
+**Audio row decision.** Removed Move up/down from audio menus. The engine
+rejects audio swaps, so these controls produced an error without an edit.
+Keep mute and empty-row removal. Defer organization to the
+[polish backlog](24-product-polish.md). No engine or saved format changes.
+
+**Add track sizing.** The label overlapped Split audio and Speed because
+the icon-only rule sized the trigger to 32 px. Isolated Electron checks now
+measure 80 px with no overflow at 960, 1123 and 1366 px wide. Verified
+Visual, Audio and Title (text) creation and Undo for each.
+
+**Compact toolbar.** Text replaces the previous Title and Dialogue choices.
+The reviewed SRT importer and text navigation are now in Properties.
+
+**Responsive layout follow-up.** At 1152 × 720 with Assistant and Text open,
+Preview had zero height. The desktop now starts within the current display
+work area. Client layout reserves canvas space, bounds the timeline against
+the measured workspace and puts expanded text beside the tracks when space
+is limited. Saved layout preferences keep their existing format. No changes
+to project files, playback or output. Check the [manual guide](13-run-and-manual-testing.md)
+when testing custom splitter sizes and smaller displays.
+
+20 focused checks, both affected typechecks, targeted lint and client and
+desktop builds passed. Vite still warns about the main chunk size. Isolated
+Electron checks at seven content sizes from 960 × 560 to 1920 × 1080
+kept Preview visible. At 1152 × 720 the viewport measured 206 px high.
+Title drag and Undo worked. Eight tracks scrolled independently and
+resizing preserved the stored 280 px timeline preference. Narrow toolbars
+can scroll horizontally. Owner visual acceptance remains open.
+
+Local implementation on `feat/dialogue-render-delivery` supersedes the
+earlier single-lane restrictions below. Expand Text selects Titles for editing
+in Properties. Text tracks adds Title or Dialogue rows. Reviewed SRT import
+supports both kinds, optional speaker organization, timing and conflict
+feedback, explicit confirmation and one-step Undo. Export combines optional
+MP4, burn-in and SRT choices. Existing single-lane projects retain the
+original replacement and download shortcuts. No new storage version.
+
+See the [acceptance checks](13-run-and-manual-testing.md#unified-text-and-dialogue)
+and [remaining limits](15-captions-concept.md#integrated-workspace).
+Focused checks passed (172 import, output, Help and related checks, 48
+editor interaction checks and 13 export regression checks). Desktop testing
+covered the integrated editing flow and synthetic FFmpeg delivery, including
+a forced worker loss followed by retry. Client and desktop builds and
+isolated production staging passed with the Vite chunk-size warning.
+The existing error catalog covers these command and export failures.
+The full JavaScript gate and packaged-app acceptance have not run.
+
+Owner acceptance is pending. Reimport reconciliation, custom Dialogue styles,
+AI, release work and unrelated selection and movement polish stay separate.
+
+## Earlier M3 architecture, systems and maintainability work - 2026-12-17
 
 The [ownership audit and roadmap](25-system-ownership.md) cover source at
 `58a846f`. [Clipboard characterization](25-system-ownership.md#step-1-results)
@@ -212,6 +402,29 @@ and produced the expected decoded frames for both choices. Owner UX
 feedback remains open. Advanced delivery and combined publication remain
 gated pending separate review.
 
+**Workspace selection, 2026-12-19.** [Selection and draft handoff](15-captions-concept.md#delivery-order-and-acceptance)
+implemented locally. 65 focused tests, client typecheck, lint and build
+passed with the existing bundle-size warning. Keep advanced
+output and import gates intact. [CROP-02 and MOVE-01](24-product-polish.md#deferred-manual-reports--2026-12-19)
+are deferred until after the current focus.
+
+**Unified Text list, 2026-12-19.** Expand Text shows Titles and Dialogue
+in one chronological list. 105 focused checks, client typecheck, lint
+and build passed with the existing chunk-size warning. Isolated Electron
+acceptance verified selection, editing, Undo/Redo and reopening. Next
+review shared Properties and creation controls with the owner. The
+standalone SRT flow and advanced project restrictions remain unchanged.
+
+**Development desktop follow-up, 2026-12-19.** Mixed editing and
+reopening passed at both window sizes. [Layout measurements](15-captions-concept.md#delivery-order-and-acceptance)
+showed automatic expansion persisted after collapse.
+
+**Temporary Text expansion, 2026-12-19.** The editor now keeps automatic
+height changes out of saved layout preferences. 117 focused tests, client
+typecheck, lint and build passed with the existing chunk-size warning.
+Electron verified restoration after collapse and reopen, and persistence
+of a manual resize. Next review shared editing and creation controls.
+
 ## Paused - M3 product polish - 2026-12-17
 
 The owner chose to start with [Phase 1A: timeline copy/paste and clip interaction](./24-product-polish.md)
@@ -293,7 +506,7 @@ launched with `scripts\start-app.ps1`: adding audio without video, exporting
 and listening to the MP4, hovering over disabled Export for Unmute guidance
 after muting, and re-enabling Export by unmuting. This was not a packaged ZIP test.
 
-## Current focus - 2026-12-01
+## Earlier focus - 2026-12-01
 
 Owner chose to pause release/compliance work and return to feature development.
 Keep the [release evidence and open gates](./22-third-party-inventory.md#development-priority-update---2026-12-01)
