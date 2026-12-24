@@ -324,6 +324,7 @@ means no verified finished output is available; leftovers are not proof of succe
 | `EXPORT_BUSY` | New request rejected while another render settles; explicitly Check active export. |
 | `EXPORT_CANCELLED` | Cancellation interrupted initial checks; confirm the intended project before a new request. |
 | `INVALID_REQUEST` | Invalid start attempt; reopen Export, relaunch after updates if repeated. |
+| `REVIEW_REQUIRED` | Export review expired. No export started. Review the refreshed project settings, export choices and warnings before starting again. |
 | `INVALID_EXPORT_SETTINGS` | Unsupported format/rate/resolution/quality rejected before rendering; choose listed presets, reopen Export or relaunch after an update if repeated. |
 | `NO_PROJECT`, `PROJECT_CHANGED` | Project absent/changed during preflight; verify intended project. |
 | `REQUEST_TIMEOUT`, `UNREACHABLE`, `BAD_RESPONSE` | Export may still run; check status rather than duplicate start/cancel. |

@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runFfmpeg } from "./ffmpegRun.js";
 
@@ -7,9 +8,18 @@ vi.mock("node:child_process", () => ({ spawn: process.spawn }));
 
 beforeEach(() => { process.spawn.mockReset(); });
 
-it("waits for close after an abort error before settling the writer", async () => {
-  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+function mockFfmpegChild() {
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+  });
   process.spawn.mockReturnValue(child);
+  return child;
+}
+
+it("waits for close after an abort error before settling the writer", async () => {
+  const child = mockFfmpegChild();
   let settled = false;
   const error = new Error("aborted");
   const result = runFfmpeg({
@@ -27,8 +37,7 @@ it("waits for close after an abort error before settling the writer", async () =
 });
 
 it("retains progress and stderr failures while waiting for close", async () => {
-  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
-  process.spawn.mockReturnValue(child);
+  const child = mockFfmpegChild();
   const progress = vi.fn();
   const result = runFfmpeg({
     ffmpegPath: "ffmpeg", args: [], durationSeconds: 2,
@@ -43,8 +52,7 @@ it("retains progress and stderr failures while waiting for close", async () => {
 });
 
 it("settles a failed spawn when its streams close", async () => {
-  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
-  process.spawn.mockReturnValue(child);
+  const child = mockFfmpegChild();
   const error = new Error("ENOENT");
   const result = runFfmpeg({
     ffmpegPath: "missing", args: [], durationSeconds: 1,
