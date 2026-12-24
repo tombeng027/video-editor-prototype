@@ -221,6 +221,15 @@ describe("unknown edit error inbox", () => {
 
   it("documents every executable catalog code in the definition index", async () => {
     const document = await readFile(new URL("../../../docs/18-error-catalog-and-recovery.md", import.meta.url), "utf8");
-    for (const definition of EDIT_ERROR_DEFINITIONS) expect(document).toContain(`\`${definition.code}\``);
+    const index = document.split(/^## Definition index\s*$/m)[1]?.split(/^## /m)[0] ?? "";
+    const documented = new Set<string>();
+    for (const row of index.split(/\r?\n/)) {
+      const [, codes, guidance] = row.split("|");
+      if (!row.startsWith("|") || !codes || !guidance?.trim()) continue;
+      for (const match of codes.matchAll(/`([A-Z0-9_]+)`/g)) documented.add(match[1]!);
+    }
+    expect(EDIT_ERROR_DEFINITIONS.length).toBeGreaterThan(0);
+    const missing = EDIT_ERROR_DEFINITIONS.map(item => item.code).filter(code => !documented.has(code));
+    expect([...new Set(missing)]).toEqual([]);
   });
 });

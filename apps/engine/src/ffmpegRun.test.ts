@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { beforeEach, expect, it, vi } from "vitest";
 import { runFfmpeg } from "./ffmpegRun.js";
 
@@ -8,9 +9,10 @@ vi.mock("node:child_process", () => ({ spawn: process.spawn }));
 
 beforeEach(() => { process.spawn.mockReset(); });
 
-function mockFfmpegChild() {
+function mockFfmpegChild(stdin: Writable = new PassThrough()) {
   const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
+    stdin,
+    kill: vi.fn(),
     stdout: new EventEmitter(),
     stderr: new EventEmitter(),
   });
@@ -26,13 +28,12 @@ it("waits for close after an abort error before settling the writer", async () =
     ffmpegPath: "ffmpeg", args: [], durationSeconds: 1,
     signal: new AbortController().signal, onProgress: () => {},
   });
-  const rejected = expect(result).rejects.toBe(error);
   void result.then(() => { settled = true; }, () => { settled = true; });
   child.emit("error", error);
-  await Promise.resolve();
+  await nextTurn();
   expect(settled).toBe(false);
   child.emit("close", null);
-  await rejected;
+  await expect(result).rejects.toBe(error);
   expect(settled).toBe(true);
 });
 
@@ -43,12 +44,13 @@ it("retains progress and stderr failures while waiting for close", async () => {
     ffmpegPath: "ffmpeg", args: [], durationSeconds: 2,
     signal: new AbortController().signal, onProgress: progress,
   });
-  const rejected = expect(result).rejects.toThrow("last error");
-  child.stdout.emit("data", Buffer.from("out_time_us=1000000\n"));
+  child.stdout.emit("data", Buffer.from("out_time_us=100"));
+  expect(progress).not.toHaveBeenCalled();
+  child.stdout.emit("data", Buffer.from("0000\n"));
   child.stderr.emit("data", Buffer.from("context\nlast error\n"));
-  expect(progress).toHaveBeenCalledWith(0.5);
+  expect(progress).toHaveBeenCalledExactlyOnceWith(0.5);
   child.emit("close", 1);
-  await rejected;
+  await expect(result).rejects.toThrow(/^last error$/);
 });
 
 it("settles a failed spawn when its streams close", async () => {
@@ -58,8 +60,29 @@ it("settles a failed spawn when its streams close", async () => {
     ffmpegPath: "missing", args: [], durationSeconds: 1,
     signal: new AbortController().signal, onProgress: () => {},
   });
-  const rejected = expect(result).rejects.toBe(error);
   child.emit("error", error);
   child.emit("close", -1);
-  await rejected;
+  await expect(result).rejects.toBe(error);
+});
+
+it("waits for a pending frame write after close and reports its failure even on exit zero", async () => {
+  let finish!: (error?: Error | null) => void;
+  const child = mockFfmpegChild(new Writable({
+    write(_chunk, _encoding, done) { finish = done; },
+  }));
+  const result = runFfmpeg({
+    ffmpegPath: "ffmpeg", args: [], durationSeconds: 1,
+    signal: new AbortController().signal, onProgress: () => {},
+    frames: (async function* () { yield Buffer.from([1]); })(),
+  });
+  const settled = vi.fn();
+  void result.then(settled, settled);
+  await nextTurn();
+  expect(finish).toBeTypeOf("function");
+  child.emit("close", 0);
+  await nextTurn();
+  expect(settled).not.toHaveBeenCalled();
+  const error = new Error("frame write failed");
+  finish(error);
+  await expect(result).rejects.toBe(error);
 });

@@ -690,18 +690,27 @@ describe("continuous audio across frame 105", () => {
       pending(owner);
     });
     const mute = vi.spyOn(audio, "muted", "set");
-    now = 34;
-    await act(async () => tick!());
+    async function advance() {
+      const scheduled = tick;
+      tick = undefined;
+      if (!scheduled) throw new Error("Playback did not schedule the next frame");
+      now += 34;
+      await act(async () => scheduled());
+    }
+    await advance();
     expect(clock.frame).toBe(105);
     if (mute.mock.calls.some(([value]) => value)) trace.push("audio mute");
-    return { audio, trace, ready() {
+    return { audio, trace, advance, ready() {
       stall = false;
       view.container.querySelectorAll("video").forEach(video => fireEvent.canPlay(video));
     } };
   }
 
   it("crosses a prepared cut without decoder waits, audio drift correction or a stuck clock", async () => {
-    const { audio, trace } = await crossCut(false);
+    const { audio, trace, advance } = await crossCut(false);
+    expect(trace).toContain("VIDEO start");
+    await advance();
+    expect(clock.frame).toBe(106);
     expect(trace).not.toContain("media readiness");
     expect(trace).not.toContain("audio seek");
     expect(clock.buffering || clock.starting || audio.paused || audio.muted).toBe(false);
@@ -720,10 +729,12 @@ describe("continuous audio across frame 105", () => {
   });
 
   it("resumes after an unready picture catches up if playback is still requested", async () => {
-    const { audio, ready } = await crossCut(true);
+    const { audio, ready, advance } = await crossCut(true);
     expect(clock.buffering).toBe(true);
     expect(audio.paused).toBe(true);
     await act(async () => ready());
+    await advance();
+    expect(clock.frame).toBe(106);
     expect(clock.playing).toBe(true);
     expect(clock.buffering || clock.starting || audio.paused || audio.muted).toBe(false);
   });
