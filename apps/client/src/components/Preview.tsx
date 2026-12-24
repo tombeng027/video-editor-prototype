@@ -5,7 +5,7 @@ import { clipDuration, clipEnd } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import type { EngineConfig } from "../engine.js";
 import {
-  activeAudioClipsAt, activeVisualClipsAt, audioSourceSeconds, audioUrl, clampToProxy, imageUrl,
+  activeAudioClipsAt, activeVisualClipsAt, audioSourceSeconds, audioUrl, clampToProxy, imageUrl, silentVisualCut,
   needsSeek, proxyUrl, sourceSeconds, timelineDuration, type ActiveClip,
 } from "../playback.js";
 import { useClockState, useClockTick } from "../useClock.js";
@@ -100,6 +100,8 @@ export function PreviewExperiments({ clock, folder, experiments, regionalActive 
     </label>}
     {folder && <p>Prepares one additional muted player while paused; this uses more resources and may still buffer.</p>}
     <p>The conservative candidate cannot be combined with experimental final-frame preparation.</p>
+    {experiments.conservativeEndFrame && !experiments.segments &&
+      <p>When clips end together, up to two muted players prepare their final frames.</p>}
     <label>
       <input type="checkbox" checked={experiments.timings ?? false}
         onChange={(event) => onTimingsChange(event.target.checked)} />
@@ -229,14 +231,14 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     setLoading(false);
     clock.release(owner);
   }, [clearTimer, clock, finish, owner]);
-  const start = useCallback((el: HTMLMediaElement) => {
+  const start = useCallback((el: HTMLMediaElement, local = false) => {
     if (failed.current || waiting.current || pending.current || !clock.playing || clock.buffering || !el.paused) return;
     pending.current = true;
     begin("start");
     const current = ++request.current;
     setLoading(true);
     el.muted = true;
-    clock.startPending(starter);
+    if (!local) clock.startPending(starter);
     if (!pending.current || current !== request.current || !clock.playing || clock.buffering) {
       cancelStart();
       return;
@@ -276,12 +278,14 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
 }
 
 function PreviewLayer({
+  localCut,
   config, project, clock, active, visible, preloading, retained, endTarget, retryToken, onError, segment, segmentIdentity, timingEnabled, timingRow, recordTrace, preparePlaybackEnd, warmPlayback, regionalPreview,
 }: {
   config: EngineConfig;
   project: Project;
   clock: PlayheadClock;
   active: ActiveClip;
+  localCut: { readonly current: number | null };
   visible: boolean;
   preloading: boolean;
   retained: boolean;
@@ -658,7 +662,7 @@ function PreviewLayer({
       if (el.readyState < 2 || el.seeking) wait(el);
       else {
         ready(el);
-        if (!holdBoundary) start(el);
+        if (!holdBoundary) start(el, localCut.current === frame);
       }
     } finally {
       try { prepareEnd(); prepareWarm(); }
@@ -667,7 +671,7 @@ function PreviewLayer({
         syncing.current = false;
       }
     }
-  }, [active, cancelStart, clock, endTarget, fallbackSegment, preloading, prepareEnd, prepareWarm, project, ready, reset, retained, selectSource, start, visible, wait]);
+  }, [active, cancelStart, clock, endTarget, fallbackSegment, localCut, preloading, prepareEnd, prepareWarm, project, ready, reset, retained, selectSource, start, visible, wait]);
   useLayoutEffect(() => { syncRef.current = sync; }, [sync]);
 
   useEffect(() => {
@@ -980,6 +984,8 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const [traceEvents, setTraceEvents] = useState<TraceEvent[]>([]);
   const traceId = useRef(0);
   const boundaryOwner = useRef(Symbol("preview boundary")).current;
+  // Only a guarded playback advance grants a local start. Decoder waits still hold.
+  const localCut = useRef<number | null>(null);
   const boundaryTiming = useRef<{ time: number; frame: number } | null>(null);
   const timingEnabledRef = useRef(timingEnabled);
   const recordTrace = useCallback((text: string) => {
@@ -1033,7 +1039,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const [layers, setLayers] = useState<ActiveClip[]>([]);
   const [nextLayers, setNextLayers] = useState<ActiveClip[]>([]);
   const [nextEndLayers, setNextEndLayers] = useState<ActiveClip[]>([]);
-  const [endLayer, setEndLayer] = useState<ActiveClip | null>(null);
+  const [endLayers, setEndLayers] = useState<ActiveClip[]>([]);
   const [, setRetentionVersion] = useState(0);
   const retentionWindow = useRef<{ start: number; end: number } | null>(null);
   const [audioLayers, setAudioLayers] = useState<ActiveClip[]>([]);
@@ -1102,7 +1108,8 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     ]);
     const entering = [...nextTracks].some((id) => !mediaTracks.current.has(id));
     mediaTracks.current = nextTracks;
-    if (entering && clock.playing) holdBoundary(frame);
+    if (!clock.playing || localCut.current !== frame) localCut.current = null;
+    if (entering && clock.playing && localCut.current !== frame) holdBoundary(frame);
     const nextKey = activeKey(active);
     if (nextKey !== layersKey.current) {
       layersKey.current = nextKey;
@@ -1134,15 +1141,19 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       nextEndLayerKey.current = candidateEndsKey;
       setNextEndLayers(candidateEnds);
     }
-    const endCandidate = experimentalEndFrame || conservativeEndFrame ? active.flatMap(({ clip }) => {
+    const endings = experimentalEndFrame || conservativeEndFrame ? active.flatMap(({ clip }) => {
       const target = groupEnds.get(groups.get(clip.id) ?? "");
       return target && clipEnd(target.clip) <= horizon ? [target] : [];
     }).sort((a, b) => clipEnd(a.clip) - clipEnd(b.clip) ||
-      a.track.order - b.track.order || a.track.id.localeCompare(b.track.id) || a.clip.id.localeCompare(b.clip.id))[0] ?? null : null;
-    const endKey = endCandidate ? `${activeKey([endCandidate])}:${endCandidate.asset.id}` : "";
+      a.track.order - b.track.order || a.track.id.localeCompare(b.track.id) || a.clip.id.localeCompare(b.clip.id)) : [];
+    // Only the standalone conservative experiment may spend a second slot on a tie.
+    const paired = conservativeEndFrame && !experimentalSegments && endings[0] && endings[1] &&
+      clipEnd(endings[0].clip) === clipEnd(endings[1].clip);
+    const targets = endings.slice(0, paired ? 2 : 1);
+    const endKey = activeKey(targets);
     if (endKey !== endLayerKey.current) {
       endLayerKey.current = endKey;
-      setEndLayer(endCandidate);
+      setEndLayers(targets);
     }
     const nextAudioKey = activeKey(activeAudio);
     if (nextAudioKey !== audioLayersKey.current) {
@@ -1174,9 +1185,13 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     const boundary = mediaBoundaries[low];
     if (boundary === undefined || boundary > to) return to;
     if (timingEnabledRef.current) recordTrace(`boundary guard: frame ${boundary}`);
-    holdBoundary(boundary);
+    if (silentVisualCut(project, boundary, offline)) {
+      localCut.current = boundary;
+    } else {
+      holdBoundary(boundary);
+    }
     return boundary;
-  }), [clock, holdBoundary, mediaBoundaries, recordTrace]);
+  }), [clock, holdBoundary, mediaBoundaries, offline, project, recordTrace]);
   useEffect(() => {
     finishBoundaryTiming(clock.playing ? "complete" : "interrupted");
     clock.release(boundaryOwner);
@@ -1231,8 +1246,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       while (previousSlots.current.some((slot) => slot.key === key) || usedKeys.has(key)) key += ":new";
     }
     usedKeys.add(key);
-    const target = preloading ? nextEndLayers.find((item) => groups.get(item.clip.id) === group) ?? null
-      : endLayer && groups.get(endLayer.clip.id) === group ? endLayer : null;
+    const target = (preloading ? nextEndLayers : endLayers).find((item) => groups.get(item.clip.id) === group) ?? null;
     const previousTarget = matching?.endTarget;
     const endTarget = target && previousTarget && matching.fpsKey === fpsKey && matching.projectId === project.id &&
       activeKey([target]) === activeKey([previousTarget]) ? previousTarget : target;
@@ -1278,9 +1292,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       {refreshingStatus ? "Refreshing preview status..." : "Refresh preview status"}
     </button>
   );
-  const hasGuidance = Boolean((audioError && !mediaUnavailable) || offlineLayers.length ||
-    (!mediaUnavailable && (visibleOverlay === "error" || layers.some(({ asset }) =>
-      asset.kind === "video" && proxyStates?.get(asset.id)?.state === "failed"))));
+  const hasGuidance = mediaUnavailable || Boolean(audioError) || visibleOverlay === "error";
 
   return (
     <DiagnosticTarget.Provider value={diagnosticsTarget ?? null}>
@@ -1309,16 +1321,21 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           {refreshControl}
         </div>
       )}
-      {!mediaUnavailable && layers.filter(({ asset }) => asset.kind === "video").map(({ track, asset }) => {
-        const state = proxyStates?.get(asset.id);
-        return state?.state === "failed" && <RecoveryErrorNotice key={track.id} config={config} recordUnknown={false}
-          problem={previewProblem("PREVIEW_JOB_FAILED", state.message ?? "Optimization failed without details.",
-            "preview-prepare", "job", state.diagnosticId)} />;
-      })}
       {!mediaUnavailable && visibleOverlay === "error" && (
         <div className="preview-error">
           {previewError && <RecoveryErrorNotice config={config} problem={previewError} />}
           <button onClick={retry}>Retry preview</button>
+          {onPreviewJob && layers.map(({ track, asset }) => {
+            if (asset.kind !== "video" || asset.proxyPath) return null;
+            const state = proxyStates?.get(asset.id)?.state;
+            const pending = state === "queued" || state === "running";
+            return <div key={track.id}>
+              {asset.name}{" "}
+              <button disabled={previewJobBusy} onClick={() => onPreviewJob(asset.id, pending ? "cancel" : "prepare")}>
+                {pending ? "Cancel preparation" : state === "failed" ? "Retry optimized preview" : "Prepare optimized preview"}
+              </button>
+            </div>;
+          })}
           {refreshControl}
         </div>
       )}
@@ -1333,6 +1350,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       </output></Diagnostic>}
       {slots.sort((a, b) => a.active.track.order - b.active.track.order).map(({ active, preloading, retained, endTarget, key, group }) => (
         <PreviewLayer
+          localCut={localCut}
           key={experimentalSegments ? `${key}:${group}` : key}
           config={config}
           project={project}
@@ -1408,27 +1426,6 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           </button>
           </>}
         </div>
-      {!mediaUnavailable && layers.some(({ asset }) => asset.kind === "video") && (
-        <div className="preview-source-status">
-          {layers.filter(({ asset }) => asset.kind === "video").map(({ track, asset }) => {
-            const state = proxyStates?.get(asset.id);
-            const pending = state?.state === "queued" || state?.state === "running";
-            return <div key={track.id}>
-              <span>{asset.name}: {asset.proxyPath ? `Optimized preview${experimentalSegments ? " available" : ""}` : experimentalSegments ? "Original available" : "Editing original"}
-                {pending ? ` · Optimizing preview: ${state.state === "queued" ? "queued" : `${state.percent}%`}` : ""}
-                {state?.state === "cancelled" ? " · Optimization cancelled" : ""}
-                {state?.state === "failed" ? " · Optimization failed; see preview guidance" : ""}
-                {!asset.proxyPath && currentProject.assets.find((candidate) => candidate.id === asset.id)?.proxyPath ? " · Optimized preview ready; pause to switch" : ""}
-              </span>
-              {onPreviewJob && (!asset.proxyPath || pending) && (
-                <button disabled={previewJobBusy} onClick={() => onPreviewJob(asset.id, pending ? "cancel" : "prepare")}>
-                  {pending ? "Cancel preparation" : state?.state === "failed" ? "Retry optimized preview" : "Prepare optimized preview"}
-                </button>
-              )}
-            </div>;
-          })}
-        </div>
-      )}
     </div>
     </DiagnosticTarget.Provider>
   );

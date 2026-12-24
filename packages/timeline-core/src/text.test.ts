@@ -32,11 +32,15 @@ describe("text tracks", () => {
     const reordered = apply(withSecond, [{ type: "SwapTextTrackOrder", firstTrackId: track.id, secondTrackId: second.id }]);
     expect(apply(reordered.project, reordered.inverse).project).toEqual(withSecond);
   });
-  it("rejects overlap, locked edits, invalid text and global ID collisions without partial changes", () => {
+  it("allows simultaneous clips while rejecting locked edits, invalid text and global ID collisions", () => {
     const project = fixture(); project.textTracks = [{ ...track, clips: [{ ...clip }] }];
     const before = JSON.stringify(project);
+    const added = apply(project, [{ type: "AddTextClip", trackId: track.id, clip: { ...clip, id: "overlap" } }]);
+    expect(added.project.textTracks[0]!.clips.map(c => c.id)).toEqual(["text", "overlap"]);
+    expect(apply(added.project, added.inverse).project).toEqual(project);
     expect(applyCommands(project, [{ type: "UpdateTextTrack", trackId: track.id, name: "Changed" },
-      { type: "AddTextClip", trackId: track.id, clip: { ...clip, id: "overlap" } }])).toMatchObject({ ok: false, error: { code: "OVERLAP" } });
+      { type: "AddTextClip", trackId: track.id, clip: { ...clip, id: "overflow", timelineStart: Number.MAX_SAFE_INTEGER } }]))
+      .toMatchObject({ ok: false, error: { code: "INVALID_RANGE" } });
     expect(JSON.stringify(project)).toBe(before);
     expect(applyCommand(project, { type: "AddCaptionCue", cue: { id: clip.id, start: 0, end: 1, text: "Collision" } })).toMatchObject({ ok: false, error: { code: "DUPLICATE_ID" } });
     expect(applyCommand(project, { type: "SetTextClip", trackId: track.id, clip: { ...clip, text: " " } })).toMatchObject({ ok: false, error: { code: "INVALID_TEXT" } });

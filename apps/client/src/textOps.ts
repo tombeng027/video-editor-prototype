@@ -1,4 +1,5 @@
 import type { Command, Project, TextClip, TextTrack } from "@ve/schema";
+import { defaultTitle } from "@ve/timeline-core";
 import { resolvePasteDestination } from "./pasteDestination.js";
 import { randomId, type IdFactory, type Plan } from "./timelineOps.js";
 
@@ -11,18 +12,14 @@ export const newTextTrack = (project: Project, newId: IdFactory = randomId): Tex
   id: newId("textTrack"), name: "Text", order: Math.max(-1, ...project.textTracks.map((track) => track.order)) + 1,
   visible: true, locked: false, clips: [],
 });
-export const newTextClip = (project: Project, frame: number, newId: IdFactory = randomId): TextClip => ({
-  id: newId("text"), timelineStart: frame, durationFrames: Math.max(1, Math.round(project.settings.fps.num / project.settings.fps.den * 3)),
-  text: "Your text", width: 0.8, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 1 },
-  style: { fontFamily: "Arial", fontSize: Math.min(400, Math.max(8, Math.round(project.settings.height * 0.08))), color: "#ffffff", bold: false, italic: false, align: "center" },
-});
+export const newTextClip = (project: Project, frame: number, newId: IdFactory = randomId): TextClip => defaultTitle(project, frame, newId("text"));
 export type CopiedTextClip = { kind: "text"; projectId: string; trackId: string; fps: Project["settings"]["fps"]; clip: TextClip };
 export function copyTextClip(project: Project, clipId: string | null): CopiedTextClip | null {
   const item = findTextClip(project, clipId);
   return item ? { kind: "text", projectId: project.id, trackId: item.track.id, fps: { ...project.settings.fps }, clip: structuredClone(item.clip) } : null;
 }
 export function planPasteText(project: Project, copied: CopiedTextClip, frame: number, newTrack = false, newId: IdFactory = randomId,
-  selectedTrackId: string | null = null):
+  selectedTrackId: string | null = null, allowOverlap = false):
   Plan | { ok: false; message: string; conflict: true } {
   if (project.id !== copied.projectId || project.settings.fps.num !== copied.fps.num || project.settings.fps.den !== copied.fps.den) {
     return { ok: false, message: "Copy text from this project and frame rate before pasting." };
@@ -34,7 +31,7 @@ export function planPasteText(project: Project, copied: CopiedTextClip, frame: n
   if (destination.status === "locked") return { ok: false, message: "Unlock the destination Text track or select another Text track." };
   const track = destination.track;
   if (!Number.isSafeInteger(frame) || frame < 0 || !Number.isSafeInteger(frame + copied.clip.durationFrames)) return { ok: false, message: "The text extends beyond the supported timeline." };
-  if (!newTrack && track.clips.some((clip) => clip.timelineStart < frame + copied.clip.durationFrames && clip.timelineStart + clip.durationFrames > frame)) {
+  if (!newTrack && !allowOverlap && track.clips.some((clip) => clip.timelineStart < frame + copied.clip.durationFrames && clip.timelineStart + clip.durationFrames > frame)) {
     return { ok: false, conflict: true, message: "The pasted text would overlap another text clip." };
   }
   const target = newTrack ? { ...newTextTrack(project, newId), visible: track.visible } : track;

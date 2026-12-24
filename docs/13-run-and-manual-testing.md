@@ -1,8 +1,140 @@
 # 13. Running and Manual Testing
 
+### Crop selection
+
+Place a centered title across a smaller picture and overlap a second
+picture. Select the smaller picture on the timeline and enter Crop.
+Click inside the picture over the title. Selection must stay put without
+creating an Undo step. Right-click inside to check the crop constraint.
+Drag a handle under the title, then press Escape. Repeat and release to
+commit, then Undo once. Check that clicking the title outside the crop,
+selecting a timeline clip and returning to normal canvas selection after
+exiting Crop all work. Repeat with the overlapping track locked.
+
+### Subtitle foreground color
+
+Import Harbor as Subtitles in a disposable project. Seek to 5 seconds
+where two speakers overlap. Select one saved line and open Typography in
+Properties. Choose green. The other line should stay white. Reset color,
+Undo and Redo should affect only the selected cue. Lock the track and
+check that the color control is disabled. Reopen after saving a color.
+For automated output verification run
+`node apps/desktop/scripts/dialogue/smoke.mjs --delivery` from the editor
+root. It checks decoded MP4 colors and compares SRT bytes before and after.
+
+### Timed text gestures and removal
+
+With two unlocked subtitle rows, select a cue in the second row and open
+Text list. Verify the destination follows selection. Click + Subtitle on
+the first row. Confirm the new line appears there and the existing cue
+stays intact. Rename and lock the second row from its header. Check that
+only its editing actions are blocked. Expand Timing in Properties to edit
+frames. Verify the three-dot menu targets just that row.
+
+1. Import Harbor as Subtitles. Drag a cue across another, then trim each
+   edge. Expect only the selected cue to change. Zoom in for handles on
+   clips narrower than 24 px. Escape or lost capture must cancel the edit.
+2. Open a populated Text or Subtitle track menu. Check name, count and
+   initial Cancel focus. Cancel and verify all items remain. Locked rows
+   must reject removal. Confirm and Undo once to restore the complete row.
+3. Check a second row and the SRT asset remain unchanged. Visual and audio
+   tracks with clips still require individual clip removal.
+
+### Reusable SRT assets
+
+1. In a disposable 30 fps project choose Assets → Add SRT and select
+   [Harbor.srt](samples/Harbor.srt). Expect one card and no new clips.
+2. Right-click → Add to timeline and cancel. Drag to the ruler near the
+   end. Review should still use original times. Confirm eight clips across
+   three new Text tracks (6, 1, 1). Undo should leave the asset available.
+3. Drop on an unlocked Text row containing one manual clip at frame zero.
+   Check the proposed existing row and overlap notice. Confirm nine clips
+   on one track. Undo keeps the manual clip. Redo and reopen preserve all
+   nine. Locked and media rows must reject placement.
+4. Remove the asset after placement. Check clips remain editable. Undo,
+   close and reopen the project. The card and clips should return together.
+   Keep the subtitles directory when moving the project.
+
+Try [Harbor.srt](samples/Harbor.srt) with a 30 fps project and a video of
+at least 19 seconds. The lines are synthetic, independent of the audio.
+Use Properties > Import SRT > Text > New tracks as needed. Review eight
+clips in Harbor 1, 2 and 3 (6, 1 and 1). At 5.5 seconds three cues are
+active. At 6 seconds only Leo remains. Check the two-line cue at 10 seconds.
+Text may coincide in Preview until repositioned. Undo once to remove all
+three rows. Cancel a second review to check that nothing is added.
+
 [Back to index](./README.md)
 
 How to launch the prototype on a Windows PC and walk through the manual test checklist. Update the checklist as each slice lands.
+
+## Unified Text and Dialogue
+
+Use disposable data. Local checks on 2026-12-22 used Electron at 1152 × 720
+with synthetic media. Owner acceptance and packaged desktop testing are open.
+
+1. Verify only Visual, Audio and Text appear in Add track. In Properties
+   open Text list, select a text clip, edit it, then select a subtitle on the
+   timeline. Verify a single save and one active editor. Delete the subtitle
+   from the toolbar and Undo. Verify a locked subtitle cannot be deleted.
+2. Import a UTF-8 SRT with overlapping lines and existing edits. Check timing,
+   track names and preserved counts. Cancel leaves the list intact. Repeat with
+   grouping, confirm, Undo, Redo and reopen. Verify the original entries remain.
+3. Try importing into a locked track or an occupied interval. Choose a fresh
+   track to preserve both. For Text choose New tracks as needed with
+   [1,4), [3,6), [5,8), [9,12) seconds in any order. Check two numbered
+   rows with 3 and 1 clips. Cancel, then confirm a fresh review. Match
+   timeline order to review, Undo once, Redo and reopen. Existing text
+   stays intact. A single explicit target must reject overlapping cues.
+4. Choose MP4, Burn in captions and Combined SRT. Review overlap warnings
+   and inspect both files. Disable MP4 for subtitles alone. Choose per-track
+   files and compare numbered suffixes with the review order.
+5. Run `node apps/desktop/scripts/dialogue/smoke.mjs --delivery` for a
+   disposable desktop/FFmpeg check of cancellation, forced window loss,
+   cleanup, successful retry, decoded caption boundaries and SRT delivery.
+   One failure diagnostic is expected from the forced loss.
+
+The development UI run passed Title input, switching, track and cue creation,
+Undo, import cancellation, speaker grouping, Undo/Redo, reopen and combined
+delivery. Separate live engine requests on the disposable media project took
+3/6/8 ms for review/save/Undo with 100 cues and 13/12/14 ms with 1,000.
+These are single local observations excluding list rendering. Two in-memory
+cycles of eight 500-cue imports each used 15,380 KiB of Node heap after GC
+with history present and 14,674 then 14,720 KiB after Undo and disposal.
+These small synthetic samples do not establish a maximum project size.
+
+### Isolated Dialogue measurement
+
+From the repository root run `node apps/desktop/scripts/dialogue/smoke.mjs`
+with the workspace dependencies, Electron and FFmpeg with libx264 on PATH.
+It builds disposable bundles and a temporary profile. It needs no project
+or running editor.
+Expect success, cancellation, worker loss, stale reply, image transfer loss
+and successful composition. Each case must settle in the engine child and
+leave no open worker window.
+
+Run `node apps/desktop/scripts/dialogue/smoke.mjs --conversion` for the
+isolated advanced frame-rate checks. Expect eight decoded sequences
+(`1` means visible, `0` absent) and “Dialogue conversion passed”.
+Each case checks the output frame count, cue visibility and warning
+against the selected rate. Add `--stream` to also run stream comparisons.
+The fixture expects the Windows default Arial Bold metrics. The disposable
+preload also checks six portrait layouts, actual text and shadow pixels,
+transparent guard edges, an empty row, stale dimensions and canvas release.
+The dedicated child writes two raw images, encodes a synthetic MP4 and
+checks all seven decoded frames. The launcher removes its temporary folder
+on exit. It never opens a real project or enables live export.
+
+For the separate [bounded composition experiment](15-captions-concept.md#c45h-bounded-composition-experiment),
+run `node apps/desktop/scripts/dialogue/smoke.mjs --stream`. It builds the
+two-input reference and compares the per-frame and [boundary-only streams](15-captions-concept.md#c45i-boundary-only-streaming).
+Use FFmpeg with `-/filter_complex` support. Expect eight metric records,
+two cancellation checks and “Dialogue stream passed”. The `selected` field
+should be `per-frame` for the two dense cases and `boundary` for the other six.
+`bytes` is the reusable strip size, `peak` counts retained active RGBA
+payloads and `pipeBytes` counts all image bytes written. Compare with the
+nested `sparse` values. `graphBytes` counts the filter description.
+These exclude process overhead. Both streams must match timestamps and
+frame hashes. Only the portrait case also compares decoded MP4 luma.
 
 ### Animation creator prototype
 
@@ -91,7 +223,20 @@ applied the edit. After navigating to Projects and reopening the temporary test
 project, the clip retained all three values and the enabled background. The
 production app remains open on this isolated project; the ZIP was not rebuilt.
 
-- [ ] Add text track, move the playhead and choose + Text. A three-second text
+- [ ] Check the three-dot menus on visual, audio and title rows. Verify visual and
+  title move boundaries, disabled removal on locked or occupied rows,
+  Escape returning focus, and no playhead jump. Reorder a visual row and undo. Check that
+  + Text, visibility, lock and mute fit without clipping and that a blank
+  title track name shows validation without covering the next row.
+- [ ] At 960 and 1123 px wide, verify the entire Add track label and arrow
+  fit between Split audio and Speed. Create Visual, Audio and Text tracks
+  in turn and undo each creation.
+- [ ] On a project with saved subtitle rows, open the three dots on a row,
+  lock it, unlock it and remove an empty row. Confirm no timeline resizing.
+  Open Text list, select a text clip and verify its content stays in
+  Properties while toggling all six groups and closing the list.
+- [ ] Open Add track. Check arrow navigation, Escape and focus return.
+- [ ] Choose Add track > Text, move the playhead and choose + Text. A three-second text
   object appears there; select it and edit multiline text, font, size, color,
   bold/italic and alignment. Verify typing and formatting preview together.
   Leave the editor and its toolbar or press Ctrl+Enter to save one Undo step.
@@ -799,8 +944,11 @@ do not relaunch the owner's app without permission.
   with the candidate off and on. Listen for audio pauses or sync changes and
   watch for picture pauses; also check a gap, pause/seek and a contiguous split.
   Also pause just before the cut and allow preparation before Play; the candidate
-  now prepares at most one upcoming and one final-frame player while paused,
-  without playing audio or showing the prepared frame. Seek away and confirm
+  prepares one upcoming player at most. With segments off, expect one
+  final-frame player for the nearest ending or two when active clips share
+  that ending. Check both pictures at the last frame over continuous audio.
+  Add a third simultaneous ending and verify normal seek fallback for it.
+  While paused, prepared players stay hidden and muted. Seek away and confirm
   it stays paused. Preparation may be incomplete, in which case normal buffering
   still applies. Compare resource samples only under similar
   conditions and do not infer a device budget from one run. The candidate is
@@ -1264,9 +1412,13 @@ Mark each as Pass, Fail or N/A with the date and build (`git rev-parse --short H
 
 Use a project copy, keeping the pre-upgrade original out of older app builds.
 
-- [ ] Captions start collapsed below the timeline with a cue count/density strip.
-  Expand captions; room is made in the resizable timeline area. Collapse again;
-  saved cues remain visible in Preview.
+- [ ] Open and close Text list in Properties. Timeline height and width
+  should stay fixed. Verify the ruler, subtitle rows and text clips scroll
+  together. Resize the timeline manually and verify the height survives.
+- [ ] Mix a text clip with two subtitle cues. Check chronological order
+  in the list, with text first at matching starts. Select each and check
+  Properties. Hidden and locked clips remain listed. Navigation alone
+  leaves history unchanged. Save both edits and check Undo, Redo and reopen.
 - [ ] Change a saved cue's text and end frame. Reselect it from the list and
   timeline by click and Enter. Verify the playhead seeks to its saved start
   and both fields survive. Switch to another cue with one click. Undo and
@@ -1311,8 +1463,21 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Export SRT, check the actual downloaded file and import it into a disposable
   project with the same frame rate. Verify wording, multiline text and times.
   Literal markup stays plain text. Blank lines within one cue show export guidance.
+- [ ] Select a Title, change its font size and click a saved caption.
+  Confirm the title saves once before the cue opens. Edit the cue and
+  select the Title again. Check that the cue saves once and its editor
+  clears. Repeat with invalid values and a new caption awaiting Add or
+  Cancel. Selection must stay with the unresolved draft. Confirm a locked
+  Dialogue row remains readable and media selection is unaffected.
 - [ ] Video Export starts with Burn in captions off. A short export should
   contain no subtitles and end at the last media clip as before.
+- [ ] In a 30 fps project with one second of media, create a one-frame
+  caption at frame 2 and another spanning frames 10 through 14. Enable
+  burn-in and choose 24 fps. Check that only frame 2 is listed. Use
+  project rate should clear the warning without starting a job. Export
+  both ways on separate attempts. Verify the short cue appears at 30 fps
+  and disappears at 24 fps, the longer cue survives both, and SRT times
+  are unchanged. Reopen the dialog and confirm project-rate defaults.
 - [ ] Enable Burn in captions and export saved cues before/on/after media:
   captions draw over the picture/gaps; the tail extends over black with silence.
   Scrub start/exclusive-end boundaries and review native font/wrapping, including
@@ -1377,7 +1542,11 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 ### Fast time-to-edit acceptance
 
 - [ ] Use owned short and long supported footage by reference, including silent video. Measure import acknowledgement, editable registration, first frame and seeks separately against the proposed targets in [Preview and Export](./05-preview-and-export.md). Record hardware, codec/resolution/FPS, storage, cache state and background work. Copy mode also waits for copying; do not report synthetic metadata tests as three-hour performance measurements.
-- [ ] Place a video with no proxy: Editing original appears, decoding works, and trim/split/seek/gaps retain existing boundaries. Initial loading ends only on decoded-frame readiness, not metadata alone. Unsupported/slow initial playback shows actionable error within five seconds and pauses the clock; Retry preview does not automatically resume or launch encoding.
+- [ ] Play an original across video, gap and video again. The Preview frame
+  and viewport heights must stay fixed. Check Assets for optimization status
+  and controls, including progress, cancellation and retry. Check slow or
+  unsupported playback pauses with recovery actions after five seconds.
+  Retry preview must not start optimization or automatically resume.
 - [ ] Prepare while playing: a finished proxy must not interrupt the original. Pause: Optimized preview is adopted at the same playhead; no unexpected resume. Compare trimmed frames/audio before and after the switch.
 - [ ] Cancel both queued and running preparation. Wait for cancelled/settled status, then explicitly retry. Originals, assets, clips and timeline history remain intact; partial output is cleaned. Cancellation after publication begins may finish as Preview ready and must not remove that completed proxy.
 - [ ] Reopen/relink with complete, absent and deleted caches: no implicit conversion starts. Close during preparation only after saving, and confirm reopening does not restart it. Use isolated fixtures for stale-response, decode, cleanup and API timeout injection; reconcile status rather than assuming a timed-out control succeeded.
@@ -1524,7 +1693,7 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 - [ ] Add another audio asset at an overlapping playhead position; confirm it uses a separate row rather than overlapping the first row.
 - [ ] Drag an audio clip to another timeline position. When it extends into the next clip on the same row, confirm the next clip's head is trimmed while preserving its end; if consumed, it moves intact and following clips ripple.
 - [ ] Drag an audio clip's right trim handle past the source duration; confirm the source loops to fill the extended clip. Trim either edge and confirm preview timing follows the new range.
-- [ ] Mute/unmute an audio row and reorder audio rows; confirm preview output reflects the mute state and remains synchronized with the shared playhead.
+- [ ] With two audio rows, verify the menu offers only removal, disabled for occupied or locked rows. Mute/unmute an audio row and confirm preview output reflects the mute state and remains synchronized with the shared playhead.
 - [ ] Export with audio continuing beyond the last visual clip; confirm the output duration includes the audio and the audio starts at its timeline position. Mute the row and confirm it no longer contributes sound.
 - [ ] With only audio clips, export and play the MP4: expect black video and
   the unmuted audio. Mute all populated audio rows; hover or keyboard-focus
@@ -1565,7 +1734,7 @@ Markers and details should disappear immediately. Check selection, speaker
 uncertainty and locks remain. Restart with the same profile, verify the
 preference is still off, then enable it and check both aids return.
 Check the preview warning, absent single-lane controls and disabled Export.
-Expand Dialogue, edit an unlocked line and switch to a locked one. Confirm
+Expand Text, edit an unlocked line and switch to a locked one. Confirm
 the first wording saves and the locked text is read only. Undo, redo and
 reopen. Try blank text and confirm switching is blocked until corrected or
 cancelled. Rename a media track, undo, redo and reopen. Compare the saved rows, speakers,

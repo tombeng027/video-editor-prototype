@@ -8,13 +8,14 @@ export type FfmpegRun = {
   durationSeconds: number;
   signal: AbortSignal;
   onProgress: (fraction: number) => void;
+  frames?: AsyncIterable<Uint8Array>;
 };
 
 /** Runs FFmpeg with `-progress pipe:1` already in `args`; rejects with the last stderr line on failure. */
 export function runFfmpeg(input: FfmpegRun): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(input.ffmpegPath, input.args, {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       signal: input.signal,
       cwd: input.cwd,
@@ -22,6 +23,20 @@ export function runFfmpeg(input: FfmpegRun): Promise<void> {
     let buffer = "";
     let errorTail = "";
     let processError: Error | undefined;
+    child.stdin.on("error", error => { if (input.frames) processError ??= error; });
+    const feed = async () => {
+      try {
+        if (input.frames) for await (const frame of input.frames) {
+          input.signal.throwIfAborted();
+          await new Promise<void>((done, fail) => child.stdin.write(frame, error => error ? fail(error) : done()));
+        }
+        child.stdin.end();
+      } catch (error) {
+        processError = error instanceof Error ? error : new Error("Dialogue rendering failed.");
+        child.kill();
+      }
+    };
+    const feeding = feed();
     child.stdout.on("data", (chunk: Buffer) => {
       buffer += chunk.toString();
       const lines = buffer.split("\n");
@@ -38,8 +53,11 @@ export function runFfmpeg(input: FfmpegRun): Promise<void> {
       errorTail = (errorTail + chunk.toString()).slice(-600);
     });
     child.on("error", (e) => { processError = e; });
-    child.on("close", (code) =>
-      processError ? reject(processError) : code === 0 ? resolve() : reject(new Error(errorTail.trim().split("\n").pop() || `ffmpeg exited with ${code}`)),
-    );
+    child.on("close", async (code) => {
+      await feeding;
+      if (processError) reject(processError);
+      else if (code === 0) resolve();
+      else reject(new Error(errorTail.trim().split("\n").pop() || `ffmpeg exited with ${code}`));
+    });
   });
 }

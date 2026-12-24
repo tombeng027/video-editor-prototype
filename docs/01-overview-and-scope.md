@@ -31,7 +31,7 @@ Packaging remains conditional on demonstrated user need and legal/platform accep
 
 ## Prototype scope
 
-This table describes the target through M6, not today's shipped capabilities. M1-M2 are implemented; M3-M6 remain planned. See [Milestones](./09-milestones.md) for current delivery status.
+This table describes the target through M6. M1 and M2 are complete, M3 is in stabilization and M4–M6 are planned. See the [current handoff](./09-milestones.md#current-handoff) for delivery status.
 
 | Area | In scope |
 |------|----------|
@@ -39,7 +39,7 @@ This table describes the target through M6, not today's shipped capabilities. M1
 | Assets | Video/audio/image import and metadata are implemented; video proxies are generated on import; temporary AI candidates are planned for M6 |
 | Timeline | Multiple tracks, drag/drop, move, trim, split, undo/redo, snapping |
 | Preview | Playback synced to the playhead, scrub, rate control |
-| Export | Single preset export via FFmpeg with progress and cancel |
+| Export | Configurable MP4 output, subtitle delivery options, progress and cancellation |
 | AI | Streaming chat, suggestive answers, confirmed `jump_cut_sequence` action |
 
 ## Target platform

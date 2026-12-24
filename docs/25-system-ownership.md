@@ -1,5 +1,98 @@
 # 25. Architecture, systems and maintainability
 
+### Unified Text model
+
+`timeline-core/timedText.ts` projects legacy captions, title clips and
+dialogue cues to one read-only list. The project remains authoritative.
+Use the storage kind, track ID and clip ID together until migration because
+existing projects can reuse IDs across kinds. Keep empty tracks and the
+original display order within each group. A display lane has no saved ID.
+
+- Preserve start and exclusive end, including signed sub-frame offsets.
+  A positive subtitle interval may have equal frame indices. `retimeText`
+  drafts moves and trims for title clips and native dialogue. The original
+  single-lane caption editor still constrains edits to its free gap.
+- Keep per-clip typography, runs, placement, optional speaker identity,
+  track styling and explicit clearing of inherited styles. File origin
+  must never determine which controls become available.
+- Preserve video visibility independently of optional burn-in and SRT.
+  Hidden titles may still contribute to SRT. A title already rendered as
+  part of the picture must never be burned a second time.
+  `textOutputPreference` resolves the same defaults and overrides for the
+  export dialog and planner. The planner checks duplicate and stale choices.
+  Match both track kind and ID. Settings apply to the current delivery only.
+- Existing reducers own lock checks, destination validation and Undo.
+  The projection is derived and must never be written to disk.
+
+Shared overlap policy and remaining integration sequence
+
+1. Implemented. `timedTextSlots` uses exclusive ends to share display
+   lanes without changing clip order or canvas positions. Preview and ASS
+   composite in saved array order within each track. A selected Text
+   destination accepts overlap. Fresh imports still allocate tracks.
+   Frame ranges and lock checks remain enforced. The legacy single caption
+   lane and media tracks keep their own collision policies.
+2. `TimedTextTrackLabel` owns row controls and uses the existing deletion
+   confirmation. Text commands and subtitle transactions still validate
+   separately. `CaptionWorkspace` selects the subtitle destination by ID
+   and pins the row during a new draft. Text and subtitle selections use
+   the same Properties area with words before collapsible Timing. Keep
+   unsupported metadata intact during partial edits and Undo.
+3. Replace import type selection with one impact review once all entries
+   can retain precise timing and editable styling. Keep speaker grouping
+   optional and let the editor choose video and SRT delivery independently.
+4. Before switching storage, compare old and converted projects after
+   save, reopen, backup recovery, Undo and export. Include colliding IDs,
+   locked and hidden rows, short cues, rich text and managed SRT assets.
+   Retire duplicate write paths only after parity is demonstrated.
+
+### Subtitle styling assessment
+
+The subtitle Preview and desktop measurement page use the same
+DOM layout and default appearance. Measurement assumes Arial at weight 600.
+The rasterizer reads the computed foreground color and retains a fixed
+shadow. Both export review and delivery reject unsupported effects.
+
+`resolveTimedTextStyle` merges defaults, track settings and clip overrides.
+Undefined inherits and explicit null clears an effect. For A2 the
+`SetDialogueColor` command writes only the cue color. A null command value
+removes the override. The transcript resolves track and cue colors for
+Preview and export. Each measurement batch carries matching color slots
+when needed, and the image request carries the same resolved foreground.
+The desktop schema rejects invalid colors or mismatched batch lengths.
+SRT serialization remains independent of appearance.
+
+Keep automatic stacking as the default. A shared style implementation needs
+the same resolved typography in Preview, measurement and rasterization.
+Test wrapping, safe area overflow, memory limits, short cues and SRT bytes
+before relaxing the export guards. Manual placement also needs persisted
+coordinates and an explicit rule for interaction with automatic stacking.
+That choice is pending. No renderer or storage changes in this assessment.
+
+### Timed text gestures and removal
+
+Text is picture content with per-clip design and placement. Subtitles
+represent speech with timing offsets, speaker metadata and optional burn-in.
+Both may contribute to SRT. Overlap handling is a layout rule.
+`CaptionWorkspace` drafts subtitle movement and calls `EditDialogueCue`
+once on release. Movement preserves both offsets. Trim snaps only the
+edited edge. `allocateTimedTextRows` controls display lanes during a drag.
+
+`useTrackDeletion` owns confirmation for populated timed text tracks.
+`DeleteTimedTextTrack` is a session transaction. The engine checks project,
+revision, row type, ID, lock and count before saving the change and issuing
+an Undo token. Empty-row commands retain their existing restrictions.
+Media tracks need a separate decision on references across tracks.
+
+### Managed SRT sources
+
+`SubtitleAssets` requests a copy or removal. `Timeline` reports the drop
+destination and `Editor` validates the row. `DialogueImport` owns review.
+Engine `subtitleSources.ts` owns file validation, hashing and storage.
+`DialogueImports` owns approval and history for source changes and placement.
+`projectStore` owns disk version selection. Removal keeps files for Undo
+and backup recovery. No automatic cleanup runs.
+
 [Milestones](09-milestones.md) · [Runtime invariants](ARCHITECTURE.md) · [Polish backlog](24-product-polish.md)
 
 ## Decision and scope
@@ -39,6 +132,27 @@ the editor. See [speaker uncertainty](15-captions-concept.md#speaker-uncertainty
 for the first application. Defer numerical thresholds until tested against
 representative examples for that particular decision.
 
+## Timed text ownership (proposed)
+
+The source determines how an object is created. Its editable type determines
+how it behaves after creation. Keep the current ownership map below as the
+implementation reference until each change is verified.
+
+- The SRT reader owns file decoding, source order, original times and errors.
+- A pure planner in timeline-core accepts timed entries, allocates fresh
+  rows and reports impact. It knows nothing about React or file access.
+- The engine validates and binds the proposed change to the reviewed project.
+  The client displays the plan and requests confirmation. The importer owns
+  no editing state after insertion.
+- The Text system owns normal editing and track actions. Editor coordinates
+  one active edit target, independently of paste destination and playhead.
+  Properties delegates to the appropriate editor. Finish a pending edit
+  before switching. On failure retain the original target and draft.
+- Keep timing conversion and export decisions with their existing owners.
+  Do not derive speaker identity or burn-in eligibility from a track name.
+
+See the [import plan](15-captions-concept.md#unified-text-import-plan).
+
 ## Ownership map
 
 | Responsibility | Current owner and consumers | Assessment and boundary |
@@ -46,13 +160,27 @@ representative examples for that particular decision.
 | Confirmed project | [ProjectSession](../apps/engine/src/session.ts) queues mutations and saves before adopting the result. [ProjectStore](../apps/engine/src/projectStore.ts) handles files and backup recovery. | Established. Keep persistence out of UI controls and pure reducers. |
 | Commands and history | [Reducer](../packages/timeline-core/src/reducer.ts) validates and produces inverses. [Editor](../apps/client/src/components/Editor.tsx) coordinates responses. [CommandHistory](../apps/client/src/commandHistory.ts) owns session stacks. | Established. One confirmed batch advances history once. Preserve reconciliation of unknown outcomes. |
 | Input and action routing | [Shortcuts](../apps/client/src/shortcuts.ts) resolves keys. Editor routes actions. [Timeline](../apps/client/src/components/Timeline.tsx) exposes buttons and menu actions. | Shared execution exists. Check availability separately. Defer a command registry until key mapping needs it. |
-| Selection and draft handoff | Editor holds clip, track and zoom selection. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx) owns local cue selection. Editor's `afterDirectEdit` waits for a dirty editor to finish. | Coordination spans several owners. Identify the active target before adding Transcript selection. Keep invalid drafts attached to their original target. |
+| Selection and draft handoff | Editor coordinates clip and cue changes through `afterDirectEdit`. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx) owns subtitle drafts and selection. | Finish before switching, preserve invalid drafts, and route Delete to the active selection. Keep locked and unsaved cues protected. |
 | Paste | Editor holds clipboard and conflict state. [Destination policy](../apps/client/src/pasteDestination.ts) resolves selection and locks for [media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts). | Planners own compatibility, messages, asset lookup, duration, collision checks and row creation. |
 | Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. | Compare cancellation and commit paths. Media snapping and neighbor-constrained caption timing have different semantics. |
 | Properties | [ClipProperties](../apps/client/src/components/ClipProperties.tsx) settles grouped inputs. [TextProperties](../apps/client/src/components/TextProperties.tsx) holds formatting drafts. CaptionWorkspace distinguishes new and existing cues. | Share a finish/cancel contract where useful. Keep control-specific validation, explicit Add and grouped Undo. |
 | Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. Live snapshots use v8 for lossless single-lane data and v9 otherwise. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Block legacy replacements of advanced rows. Never persist a second transcript. |
 | Playback and output | [Clock](../apps/client/src/clock.ts) drives preview. [Playback](../apps/client/src/playback.ts) computes editor duration. [Render plan](../packages/timeline-core/src/renderPlan.ts) chooses exported layers and duration. | Intentional differences. The editor includes trailing captions. Video duration includes them only with burn-in. Preserve these rules during consolidation. |
 | Feedback and background work | [Error catalog](../packages/schema/src/errorCatalog.ts) maps edit context to recovery. [Exporter](../apps/engine/src/exporter.ts) owns output work. | Reuse current definitions and lifecycle rules. No evidence here justifies a global notification or job manager. |
+
+### Text integration, 2026-12-22
+
+- TextProperties owns rich text in Properties. CaptionWorkspace owns cue
+  drafts in that same pane and renders saved cues in the timeline. Neither keeps a
+  second editable copy. The reducer validates row edits and preserves
+  original IDs, speakers, style and unchanged offsets in inverses.
+- DialogueImports owns reviewed additions and reversible track changes.
+  ProjectSession saves before adopting either direction. CommandHistory
+  releases abandoned redo handles on confirmation. A stale review cannot save.
+- DeliveryReview binds output choices to one snapshot. Exporter owns staging,
+  the single-job reservation and cleanup. DialogueStream owns composition
+  and the desktop owns the hidden worker. A lost worker fails this attempt
+  and releases its window. A subsequent export can create a fresh one.
 
 ## Evidence from three workflows
 
@@ -188,12 +316,50 @@ per-delivery choices, video cue eligibility, subtitle file membership and
 output-specific issues. It uses the transcript's chronological order,
 [shared video duration and content checks](../packages/timeline-core/src/renderPlan.ts)
 and [SRT timing and text rules](../packages/timeline-core/src/srt.ts).
+The planner owns grouped frame-rate loss warnings using the resolved
+export rate and shared frame conversion helpers. Keep its predictions
+aligned with the engine's final fps and trim filters through render tests.
 The planned SRT writer consumes those exact entries after issue review.
 Both export paths share block formatting and blank-line validation. Only
 the legacy lane rejects overlapping cues as a format constraint.
-The editor will own temporary selections. Keep project defaults unchanged.
-Preview and burn-in should share stable placement decisions. The engine owns
+The editor owns temporary MP4 settings. Keep project defaults unchanged.
+The engine [DeliveryReview](../apps/engine/src/deliveryReview.ts)
+owns the latest review token, snapshot and single-use decision. Reuse
+the planner's warning and error checks. The exporter retains job ownership.
+[DeliveryReviewRequests](../apps/client/src/deliveryReviewRequests.ts)
+assigns revisions and filters replies for one dialog. The engine rejects
+older requests before they can replace a pending review. It issues a new
+dialog ID on reopen and ignores closes for a previous ID.
+[The stack module](../packages/timeline-core/src/subtitleStack.ts) owns
+default geometry, stable placement, overflow and frame transitions.
+[PreviewCaptions](../apps/client/src/components/PreviewCaptions.tsx) measures
+native rows and indexes frame boundaries for seeking.
+[prepareDialogueDelivery](../packages/timeline-core/src/subtitleOutput.ts)
+preflights selected burn cues and active pixel costs without a clock.
+[measureDialogueDelivery](../apps/engine/src/dialogueMeasurement.ts) owns
+batch identity, response validation and interruption of pending measurement.
+[The isolated browser adapter](../apps/client/src/dialogueMeasurement.ts)
+measures default-style wrapping using [Preview DOM helpers](../apps/client/src/dialogueLayout.ts).
+[The isolated desktop host](../apps/desktop/src/dialogueWorker.ts) owns
+the hidden window and sender checks. [The engine channel](../apps/engine/src/dialogueChannel.ts)
+owns a single pending request on a dedicated process connection. The
+[shared message schemas](../packages/schema/src/dialogueMeasurement.ts)
+are separate from project storage. The stack module also owns default
+shadow offsets and padded allocation sizes. [The isolated renderer](../apps/client/src/dialogueRaster.ts)
+owns local drawing instructions and the temporary canvas lifetime. Only the
+disposable smoke preload exercises it. [The engine image transfer](../apps/engine/src/dialogueImages.ts)
+checks image sizes, verifies each reply and applies the composition offset.
+The [two-cue fixture](../apps/desktop/scripts/dialogue/composition.mjs)
+owns the reference graph and decoded frame checks. The optional
+[strip experiment](../apps/desktop/scripts/dialogue/stream.mjs) owns its
+temporary pipe and process cleanup. The [engine composition selector](../apps/engine/src/dialogueComposition.ts)
+owns timing expression generation, limits and the pre-job choice.
+Both are separate from the live exporter.
+The engine owns delivery cancellation, resource limits,
 final validation and file publication. See the [delivery contract](15-captions-concept.md#delivery-choices-and-output-review).
+The [static rendering experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
+remains isolated. Any future image cache is disposable and
+must never be authoritative for project data or required for recovery.
 
 ### SRT impact review
 

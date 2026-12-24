@@ -1,5 +1,16 @@
 # Runtime architecture
 
+The [unified Text model](25-system-ownership.md#unified-text-model) provides
+one view of timed clips for the transcript, subtitle timeline and export
+selection. Existing project schemas still own persisted data. Shared edit
+bounds are independent of per-track overlap and locking policies.
+
+Managed SRT files use the [v10 project envelope](03-data-model.md).
+The engine owns the source directory and verifies contents during placement
+review and confirmation. Assets and Properties share the same SRT review.
+Timeline clips are self-contained after placement. Media probing, proxies,
+playback and export have no dependency on the managed source file.
+
 See the [ownership map](25-system-ownership.md#ownership-map) for the current
 callers, boundaries and proposed maintenance work.
 
@@ -22,17 +33,24 @@ The client receives confirmed state and inverses. Undo/Redo is session-local.
 The [live API](../packages/schema/src/dialogueStorage.ts) accepts v8 single-lane
 and v9 native snapshots. ProjectStore migrates v1-8 in memory and saves v9.
 It projects v9 to v8 only when lossless. Native snapshots preserve rows through
-session edits and recovery. CaptionWorkspace supports selection and wording for native
-rows. Dialogue preview, timing, SRT actions and export remain gated.
+session edits and recovery. CaptionWorkspace owns cue drafts and uses the transcript for navigation.
+TextProperties owns the rich text editor in Properties. Editor provides the
+Properties host and Timeline supplies the shared scroll area. CaptionWorkspace
+renders subtitle controls and selectable rows into these hosts. Display lanes
+never change stored cue timing. Edge edits clear only the changed residual.
 
-The internal [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
+The [SRT transaction](15-captions-concept.md#reviewed-import-transaction)
 uses one session-bound command for a reviewed change. ProjectSession resolves
 the handle before the stateless reducer, verifies the saved base and adopts
-the new state only after a successful write. Desktop Import stays single-lane.
+the new state only after a successful write. The same transaction owner
+handles reversible Dialogue track changes and reviewed Title imports.
+Abandoning redo releases unused handles. Closing the session drops all handles.
 
 **Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
 project frames from elapsed time on animation ticks. Preview resolves layers,
-transforms, animations, Text and captions. Browser players follow the clock
+transforms, animations, Text and captions. Native Dialogue preview measures
+default-style wrapped boxes in project pixels and indexes stack changes by
+frame boundary outside clock ticks. Browser players follow the clock
 using originals or prepared sources; synchronization is approximate.
 
 **Export.** The engine builds a [render plan](../packages/timeline-core/src/renderPlan.ts)
@@ -42,10 +60,63 @@ Text and optional captions, then converts output size/rate. The engine probes
 the partial output before exclusive publication. Audio-only timelines export
 over black when at least one unmuted audio track contains a clip.
 
-The internal [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
+The editor reviews MP4, combined SRT and per-track SRT choices through the
+[export routes](../apps/engine/src/exportRoutes.ts). ProjectSession queues
+review and job reservation behind pending edits. Consume the single-use
+review against the same confirmed project and settings before the exporter
+reserves work. Media I/O runs outside the edit queue. Older direct API
+starts remain limited to single-lane projects.
+
+The [subtitle output plan](15-captions-concept.md#delivery-choices-and-output-review)
 derives video and subtitle selections from one snapshot. Its internal SRT
 writer produces combined or per-track text in memory. File publication and
-the live media render plan remain separate.
+the live media render plan remain separate. Static Dialogue delivery
+uses project dimensions and selected cues from that snapshot. Preview and
+delivery share default geometry, stacking and exclusive frame boundaries.
+Only Preview reads the playback clock. The delivery preflight requires
+measured boxes and cannot publish files or launch a renderer. The internal
+engine measurement contract validates batches against a copied video plan.
+The isolated browser adapter shares Preview's DOM measurement helpers.
+Engine tests use simulated workers. A [separate smoke launcher](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+connects a dedicated engine child to an isolated Electron page for one
+delivery. Its disposable preload measures captions and transfers one
+padded RGBA image at a time to the child for synthetic FFmpeg checks.
+Shadow padding affects the pixel budget and composition origin only.
+For native burn-in, the desktop engine uses the same worker contract over
+private IPC. Each delivery releases its hidden page. FFmpeg receives
+bounded RGBA updates through stdin, after titles and before rate conversion.
+Legacy burn-in retains ASS. The exporter validates video before publishing
+sidecars and rolls back owned files on ordinary failure or cancellation.
+
+## Performance principle
+
+Design for the best sustainable editing experience on capable hardware.
+Prioritize responsive input, continuous synchronized playback and the highest
+preview fidelity the workload allows. Use additional CPU, GPU, memory and
+storage when they improve those outcomes. Leave headroom for interaction,
+other applications and recovery from resource pressure.
+
+Offer explicit lower-resource choices for constrained machines. Users may
+trade preview detail or preparation speed for lower resource use. Keep the
+same project semantics, frame accuracy when paused or stepping, audio sync,
+undo and redo, save compatibility and final output at the same export settings.
+Keep performance preferences separate from creative edits.
+
+When reviewing a limit, identify what it protects.
+
+- **Correctness and safety.** Preserve time conversions, cut boundaries,
+  explicit transport commands, real buffering recovery, stale work cancellation
+  and resource cleanup. More capacity cannot correct accumulated clock error.
+- **Tunable policy.** Lookahead, prepared player counts, cache size and
+  background concurrency can vary with workload and resources. The experimental
+  two-ending cap is a tested configuration. It sets no permanent hardware ceiling.
+  Keep bounded fallbacks while testing changes.
+
+Before promoting an optimization, compare the same representative edit on
+capable and constrained configurations. Record the visible benefit, resource
+cost, correctness checks and missing evidence. A short synthetic run alone
+cannot establish hardware requirements. See the [profile proposal](05-preview-and-export.md#proposed-preview-performance-profiles)
+and [playback evidence](24-product-polish.md#transition-audio).
 
 ## Strict rules
 

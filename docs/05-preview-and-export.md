@@ -2,6 +2,33 @@
 
 [Back to index](./README.md)
 
+## Visual consistency checkpoint, 2026-12-23
+
+Subtitle Preview and isolated measurement use the shared default appearance
+in `dialogueLayout.ts`. The canvas uses the measured text color. The
+default still renders white. Saved subtitle foreground colors apply in
+Preview and MP4. Cue color takes precedence over track color. Reset color
+removes the cue override. SRT remains plain text. Other custom subtitle
+effects still block burn-in.
+See the [visual scope](15-captions-concept.md#visual-consistency-scope)
+before changing output or adding controls.
+
+## Text delivery, 2026-12-22
+
+Export can produce MP4, SRT or both. Review controls apply to this attempt.
+Title visibility controls video. Dialogue burn-in is opt-in. SRT defaults to
+Dialogue, with Title opt-in. Separate files follow review order and use
+numbered suffixes. Preview still shows all Dialogue tracks. Locks prevent
+edits and never select outputs. See [runtime ownership](ARCHITECTURE.md).
+
+Native burn-in measures selected cues in an isolated desktop page. It
+composites after visible titles at project rate, then applies output rate
+and size. Unrenderable overlaps or unsupported styling can fail burn-in.
+Disable burn-in or choose subtitles alone. The engine validates the MP4
+before linking any final files. Links are exclusive and ordinary failure
+rolls back this attempt. Multiple links cannot guarantee an atomic set
+across a power loss. Previously published exports are never replaced.
+
 ## Dedicated audio preview continuity
 
 Independent audio rows force a seek when the asset, source-to-timeline offset
@@ -191,6 +218,9 @@ the bounded investigation.
 
 ### Proposed preview performance profiles
 
+Apply the [editor performance principle](ARCHITECTURE.md#performance-principle)
+to both profiles. Experimental player limits remain subject to measurement.
+
 These are a design direction, not implemented settings or established device
 limits. Offer a simple choice independently of export settings:
 
@@ -281,7 +311,7 @@ caption text/playhead updates without rerendering the editor each frame.
 
 While editing an existing cue, Preview uses valid local wording and timing.
 The lane, playback duration and history use saved cues until confirmation.
-Leaving Captions or switching cues saves the fields together. Video export
+Leaving Text or switching entries saves the fields together. Video export
 and SRT download wait for confirmation. Invalid changes and failed saves
 keep the draft available for correction or cancellation. New cues require
 Add caption.
@@ -742,9 +772,25 @@ Export with Unmute guidance. Offline media used by the render still blocks expor
 
 ### Export settings (implemented)
 
-**Status: implemented with focused local validation; desktop acceptance pending
-after relaunch.** This adds output choices, not a change to
-the project's editing frame rate, canvas, saved clips or preview policy.
+The editor rechecks the confirmed timeline and draft MP4 settings on
+opening and after changes. Lower rates may skip short burned captions.
+Expand **Affected captions** for project timecodes. **Use project rate**
+updates only the form. **Export with warnings** accepts this selection
+once. Other valid deliveries retain the usual start action. A failed
+review offers retry. Standalone SRT export and cue timing are unchanged.
+
+The [reviewed API](../apps/engine/src/exportRoutes.ts) uses POST operations
+under `/project/export/`. A ticket orders dialog opens within the current
+session. Open checks the folder and project ID. Review returns a summary
+and single-use token. Reviewed-start validates the token and settings
+before reservation. Close retires the dialog. A definite `REVIEW_REQUIRED`
+rejection permits rechecking. An uncertain start still requires status
+recovery by attempt ID. Never retry through the compatibility endpoint.
+
+**Status** — Focused local validation and automated desktop acceptance for
+the [frame-rate warning](15-captions-concept.md#live-export-integration-review)
+passed. Owner acceptance remains open. Output choices leave the project's
+editing frame rate, canvas, saved clips and preview policy unchanged.
 
 First-version controls:
 

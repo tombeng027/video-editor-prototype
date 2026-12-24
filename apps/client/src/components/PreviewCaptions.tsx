@@ -1,7 +1,9 @@
-import { useCallback, useRef } from "react";
-import type { Project } from "@ve/schema";
+import { useCallback, useLayoutEffect, useRef } from "react";
+import type { Project, StoredProject } from "@ve/schema";
+import { buildTranscript, dialogueGeometry, planSubtitleStack, subtitleBoundaries } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import { useClockTick } from "../useClock.js";
+import { captionAppearance, dialogueBox, dialogueLine } from "../dialogueLayout.js";
 
 export function PreviewCaptions({ project, clock }: { project: Project; clock: PlayheadClock }) {
   const text = useRef<HTMLDivElement>(null);
@@ -14,12 +16,99 @@ export function PreviewCaptions({ project, clock }: { project: Project; clock: P
   }, [cues, clock]);
   useClockTick(clock, sync);
   const { width, height } = project.settings;
+  if ("dialogueTracks" in project) return <DialoguePreview project={project} clock={clock} />;
   return <svg className="preview-captions" viewBox={`0 0 ${width} ${height}`} aria-label="Preview captions">
     <foreignObject x="0" y="0" width={width} height={height}>
       <div className="preview-caption-layout" style={{ padding: `${height * 0.06}px ${width * 0.06}px`,
-        fontSize: Math.min(width, height) * 0.055 }}>
-        <div ref={text} className="preview-caption-text" />
+        fontSize: dialogueGeometry(project.settings).fontSize }}>
+        <div ref={text} className="preview-caption-text" style={captionAppearance} />
       </div>
     </foreignObject>
   </svg>;
+}
+
+type Box = ReturnType<typeof planSubtitleStack>["placements"][number];
+
+// Build one snapshot per boundary so scrubbing in either direction needs no layout reads.
+function indexStack(plan: ReturnType<typeof planSubtitleStack>) {
+  const active = new Set<Box>();
+  let count = 0;
+  return subtitleBoundaries(plan).map(event => {
+    for (const box of event.remove) active.delete(box);
+    for (const box of event.add) active.add(box);
+    count += event.overflow;
+    return { frame: event.frame, boxes: [...active], overflow: count };
+  });
+}
+
+function DialoguePreview({ project, clock }: { project: StoredProject; clock: PlayheadClock }) {
+  const layer = useRef<HTMLDivElement>(null);
+  const warning = useRef<HTMLSpanElement>(null);
+  const { dialogueTracks, settings: { width, height } } = project;
+  const { x, y, fontSize, width: availableWidth, height: availableHeight, gap } = dialogueGeometry(project.settings);
+  useLayoutEffect(() => {
+    const root = layer.current!, status = warning.current!;
+    const cues = buildTranscript({ dialogueTracks, textTracks: [], speakers: [] })
+      .filter(cue => cue.end > cue.start);
+    const area = { width: availableWidth, height: availableHeight, gap };
+    let frames: ReturnType<typeof indexStack> = [];
+    let current = -2, waitingForLayout = false;
+    function sync() {
+      if (waitingForLayout) return;
+      let low = 0, high = frames.length;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (frames[mid]!.frame <= clock.frame) low = mid + 1;
+        else high = mid;
+      }
+      if (current === low - 1) return;
+      current = low - 1;
+      const state = frames[current];
+      root.replaceChildren(...(state?.boxes ?? []).map(box => {
+        const node = dialogueLine(box.cue.text, box.cue.color);
+        node.style.top = box.top + "px";
+        node.style.left = box.left + "px";
+        return node;
+      }));
+      status.textContent = state?.overflow ? `Dialogue too large to fit · ${state.overflow} hidden` : "";
+    }
+    function measure() {
+      // Batch writes before reads. Scroll dimensions are unscaled project pixels.
+      const nodes = cues.map(cue => dialogueLine(cue.text, cue.color));
+      root.replaceChildren(...nodes);
+      waitingForLayout = nodes.length > 0 && !root.clientWidth;
+      if (waitingForLayout) {
+        root.replaceChildren();
+        status.textContent = "Dialogue preview unavailable";
+        return;
+      }
+      let index = 0;
+      frames = indexStack(planSubtitleStack(cues, area, () => {
+        const { width, height } = dialogueBox(nodes[index++]!, area.width);
+        return { width, height: Math.max(1, height) };
+      }));
+      current = -2;
+      sync();
+    }
+    measure();
+    const unsubscribe = clock.onTick(sync);
+    document.fonts?.addEventListener("loadingdone", measure);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+      if (waitingForLayout && root.clientWidth) measure();
+    }) : null;
+    observer?.observe(root);
+    return () => {
+      observer?.disconnect();
+      document.fonts?.removeEventListener("loadingdone", measure);
+      unsubscribe();
+    };
+  }, [dialogueTracks, clock, availableWidth, availableHeight, gap, fontSize]);
+  return <>
+    <svg className="preview-captions" viewBox={`0 0 ${width} ${height}`} aria-label="Preview captions">
+      <foreignObject x={x} y={y} width={availableWidth} height={availableHeight}>
+        <div className="preview-caption-layout" ref={layer} style={{ position: "relative", fontSize }} />
+      </foreignObject>
+    </svg>
+    <span ref={warning} role="status" className="dialogue-fit-warning" />
+  </>;
 }

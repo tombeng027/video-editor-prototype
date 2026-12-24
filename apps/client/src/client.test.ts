@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIZES, LIMITS, clampSize, fitPaneWidths, loadSizes, saveSizes } from "./layout.js";
+import { DEFAULT_SIZES, LIMITS, clampSize, fitPaneWidths, fitTimelineHeight, loadSizes, saveSizes } from "./layout.js";
 import { fetchHealth, resolveEngineConfig } from "./engine.js";
 
 const memory = (initial?: string) => {
@@ -41,6 +41,19 @@ describe("layout persistence", () => {
   it("adds a default properties width to existing layouts without losing assistant preferences", () => {
     const loaded = loadSizes(memory(JSON.stringify({ assetsWidth: 300, assistantWidth: 400, assistantOpen: false })));
     expect(loaded).toMatchObject({ assetsWidth: 300, assistantWidth: 400, assistantOpen: false, propertiesWidth: DEFAULT_SIZES.propertiesWidth });
+  });
+
+  it("reserves Preview at compact widths and restores preferred sizes when room returns", () => {
+    const sizes = { ...DEFAULT_SIZES, assetsWidth: 480, propertiesWidth: 400, assistantWidth: 400 };
+    const fitted = fitPaneWidths(sizes, 1152);
+    expect(1152 - fitted.assetsWidth - fitted.propertiesWidth - fitted.assistantWidth - 18).toBeGreaterThanOrEqual(460);
+    expect(fitPaneWidths(sizes, 2400).assetsWidth).toBe(480);
+    expect(fitTimelineHeight(520, 650, true)).toBe(318);
+    expect(fitTimelineHeight(520, 1200, false)).toBe(520);
+    expect(fitTimelineHeight(160, 650, false)).toBe(280);
+    expect(fitTimelineHeight(700, 490, true)).toBe(280);
+    expect(fitTimelineHeight(700, 550, false)).toBe(280);
+    expect(fitTimelineHeight(280, 1000, true)).toBe(440);
   });
 
   it("shares space with the assistant without collapsing Preview or overwriting preferred sizes", () => {

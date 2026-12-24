@@ -1,10 +1,11 @@
 import {
-  ApiErrorSchema,
+  ApiErrorSchema, DialogueReviewResponseSchema, type DialogueReviewRequest,
   AnimationLibrarySchema,
   CommandOperationSchema,
   CommandsResponseSchema,
   DefaultFolderResponseSchema,
   ExportStateSchema,
+  ExportReviewTicketSchema, ExportReviewDialogSchema, ExportReviewSchema,
   ImportOperationSchema,
   ImportResponseSchema,
   MediaStatusResponseSchema,
@@ -130,6 +131,29 @@ export const getExport = (c: EngineConfig, f?: typeof fetch) =>
 
 export const startExport = (c: EngineConfig, attemptId?: string, f?: typeof fetch, settings?: ExportSettings) =>
   call<ExportState>(c, "POST", "/project/export", ExportStateSchema, { attemptId, ...(settings ? { settings } : {}) }, f, RECOVERY_TIMEOUT_MS);
+
+export const exportTicket = (c: EngineConfig) =>
+  call(c, "POST", "/project/export/ticket", ExportReviewTicketSchema, {}, fetch, RECOVERY_TIMEOUT_MS);
+export const openExportReview = (c: EngineConfig, ticket: { generation: number; sequence: number }, projectId: string, folder: string) =>
+  call(c, "POST", "/project/export/open", ExportReviewDialogSchema, { ...ticket, projectId, folder }, fetch, RECOVERY_TIMEOUT_MS);
+export const closeExportReview = (c: EngineConfig, dialogId: string) =>
+  call(c, "POST", "/project/export/close", ExportReviewDialogSchema, { dialogId }, fetch, RECOVERY_TIMEOUT_MS);
+export const prepareSubtitleSource = (c: EngineConfig, project: { id: string; updatedAt: string },
+  action: { name: string; text: string } | { remove: string }) =>
+  call(c, "POST", "/project/subtitle-source", z.strictObject({ type: z.literal("ApplyDialogueImport"), token: z.uuid() }),
+    { projectId: project.id, updatedAt: project.updatedAt, action }, fetch, RECOVERY_TIMEOUT_MS);
+export const reviewDialogue = (c: EngineConfig, request: DialogueReviewRequest) =>
+  call(c, "POST", "/project/dialogue/review", DialogueReviewResponseSchema, request, fetch, RECOVERY_TIMEOUT_MS);
+export const forgetDialogueHistory = (c: EngineConfig, tokens: string[]) =>
+  call(c, "POST", "/project/dialogue/forget", z.object({ forgotten: z.boolean() }), { tokens });
+export const cancelDialogue = (c: EngineConfig, token: string) =>
+  call(c, "POST", "/project/dialogue/cancel", z.object({ cancelled: z.boolean() }), { token });
+
+export const reviewExport = (c: EngineConfig, dialogId: string, revision: number, settings: ExportSettings, delivery?: import("@ve/schema").Delivery) =>
+  call(c, "POST", "/project/export/review", ExportReviewSchema, { dialogId, revision, settings, delivery }, fetch, RECOVERY_TIMEOUT_MS);
+export const startReviewedExport = (c: EngineConfig, attemptId: string, settings: ExportSettings, token: string, accept: boolean, delivery?: import("@ve/schema").Delivery) =>
+  call(c, "POST", "/project/export/reviewed-start", ExportStateSchema,
+    { attemptId, settings, token, delivery, action: accept ? "accept-warnings" : "start" }, fetch, RECOVERY_TIMEOUT_MS);
 
 export const cancelExport = (c: EngineConfig, f?: typeof fetch) =>
   call<ExportState>(c, "POST", "/project/export/cancel", ExportStateSchema, {}, f, RECOVERY_TIMEOUT_MS);

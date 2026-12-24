@@ -1,0 +1,32 @@
+1
+00:00:00,000 --> 00:00:03,000
+Maya: The ferry leaves at dawn.
+
+2
+00:00:03,000 --> 00:00:06,000
+Maya: Did anyone bring the map?
+
+3
+00:00:04,000 --> 00:00:07,000
+Leo: It's in my backpack.
+
+4
+00:00:05,000 --> 00:00:06,000
+Sam: Found it!
+
+5
+00:00:07,000 --> 00:00:09,000
+Maya: Which pier?
+
+6
+00:00:10,000 --> 00:00:12,000
+Leo: Pier seven.
+Look for the blue flag.
+
+7
+00:00:13,000 --> 00:00:16,000
+Sam: Wait, that's our ferry!
+
+8
+00:00:16,000 --> 00:00:19,000
+Maya: Last one aboard buys breakfast.

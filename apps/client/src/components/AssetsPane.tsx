@@ -63,12 +63,14 @@ type Props = {
   onImportSaved?: () => void;
   enabled?: boolean;
   mutationsDisabled?: boolean;
+  subtitleTools?: (blocked: boolean) => React.ReactNode;
   disabledReason?: string;
   onPreviewJob?: (assetId: string, action: "prepare" | "cancel") => void;
   previewJobBusy?: boolean;
 };
 
 export function AssetsPane({
+  subtitleTools,
   config, project, projectFolder, proxyStates, offline, onProject, onAddToTimeline, onRemoveAsset, onAssetDragStart, onRelinkAsset, onSaveStatusChange, onImportSaved,
   enabled = true, mutationsDisabled = false, disabledReason, onPreviewJob, previewJobBusy = false,
 }: Props) {
@@ -411,6 +413,7 @@ export function AssetsPane({
         }} />
         Copy files into the project
       </label>
+      {subtitleTools?.(!enabled || mutationsDisabled || pending.current || picking)}
       {importPreference.error && <p role="alert" className="error">{importPreference.error}</p>}
       {picking && <p role="status">Choosing media... Leaving this editor discards the selection; no import has started.</p>}
       {busy && <p role="status">Importing media... Leaving this editor does not cancel an import already sent to the engine.</p>}

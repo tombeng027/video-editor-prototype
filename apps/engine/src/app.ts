@@ -95,12 +95,14 @@ export async function buildApp(
   registerProjectRoutes(app, session, recent, {
     onRelinked: () => importer.reconcileProxies(),
     onOpened: async () => {
+      closeReview();
       proxies.reset();
       exporter.reset();
       await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);
       await importer.reconcileProxies();
     },
     onClosed: async () => {
+      closeReview();
       proxies.reset();
       exporter.reset();
       await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);
@@ -111,8 +113,9 @@ export async function buildApp(
   if (overrides.enableComplementarySample ?? process.env.VE_EXPERIMENTAL_COMPLEMENTARY === "1") {
     registerComplementarySample(app, config.ffmpegPath);
   }
-  registerExportRoutes(app, session, exporter, overrides.offlineAssetsFinder);
+  const closeReview = registerExportRoutes(app, session, exporter, overrides.offlineAssetsFinder);
   app.addHook("onClose", async () => {
+    closeReview();
     proxies.reset();
     exporter.reset();
     await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);

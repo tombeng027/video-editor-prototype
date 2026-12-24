@@ -148,7 +148,7 @@ export function previewDialogueImport(parsed: Extract<ParsedDialogue, { ok: true
     ...proposal,
     reviewOnly: true as const,
     outputWarning: needsNativeRows
-      ? "This proposal uses advanced Dialogue rows. Dialogue preview and export are currently unavailable for these projects."
+      ? "This proposal uses advanced Dialogue rows. Check overlapping cues in Preview and review export choices before delivery."
       : null,
     sourceSpan: { startMs: timing[0]!.startMs, endMs: timing.reduce((end, item) => Math.max(end, item.endMs), 0) },
     timing, overlappingCueIds: [...overlaps],

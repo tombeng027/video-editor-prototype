@@ -57,6 +57,33 @@ afterEach(() => {
 
 describe("canvas editing", () => {
   const cropControls = (): CropControls => ({ active: true, mode: "free", onActive: vi.fn(), onMode: vi.fn(), onDraft: vi.fn(), onCommit: vi.fn() });
+  it.each([false, true])("protects the crop interior and restores picture hits on exit (overlay locked: %s)", locked => {
+    const crop = cropControls();
+    const layered = { ...project, tracks: project.tracks.map(track => track.id === "top" ? { ...track, locked } : track) };
+    const props = setup({ project: layered, selectedClipId: "bg", cropControls: crop });
+    fireEvent(props.canvas, pointer("pointerdown", 480, 90));
+    fireEvent(props.canvas, pointer("pointermove", 490, 110));
+    fireEvent(props.canvas, pointer("pointerup", 490, 110));
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(props.onCommit).not.toHaveBeenCalled();
+    expect(crop.onCommit).not.toHaveBeenCalled();
+    props.view.rerender(<CanvasEditLayer {...props} cropControls={{ ...crop, active: false }} />);
+    fireEvent(props.canvas, pointer("pointerdown", 480, 90));
+    expect(props.onSelect).toHaveBeenCalledWith("pip");
+  });
+
+  it("keeps the crop menu on the selected layer and permits selection beyond its bounds", () => {
+    const crop = cropControls();
+    const props = setup({ selectedClipId: "bg", cropControls: crop });
+    fireEvent.contextMenu(props.canvas, { clientX: 480, clientY: 90 });
+    expect(props.onSelect).not.toHaveBeenCalledWith("pip");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Project aspect locked crop" }));
+    expect(crop.onMode).toHaveBeenCalledWith("locked");
+    props.view.rerender(<CanvasEditLayer {...props} selectedClipId="pip" />);
+    fireEvent(props.canvas, pointer("pointerdown", 120, 180));
+    expect(props.onSelect).toHaveBeenCalledWith("bg");
+  });
+
   it("disables constraint choices outside Crop and visibly marks the current shared constraint", () => {
     const crop = cropControls(), props = setup({ selectedClipId: "pip", cropControls: { ...crop, active: false } });
     fireEvent.contextMenu(props.canvas, { clientX: 480, clientY: 90 });

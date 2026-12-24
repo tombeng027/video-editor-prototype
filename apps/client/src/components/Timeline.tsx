@@ -8,7 +8,10 @@ import { timelineDuration } from "../playback.js";
 import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, clampZoom, framesToPx, pxToFrame, rulerTicks, snapClipFrame } from "../timelineMath.js";
 import { useClockState, useClockTick } from "../useClock.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
+import { SUBTITLE_DRAG_TYPE } from "./SubtitleAssets.js";
 import { CaptionWorkspace, type CaptionEdit, type CaptionDraft } from "./CaptionWorkspace.js";
+import { Volume2, VolumeX } from "lucide-react";
+import { TrackMenu } from "./AddTrackMenu.js";
 import { resolveShortcut } from "../shortcuts.js";
 import { TextTimelineRows } from "./TextTimelineRows.js";
 import { useFollowPreference } from "../useFollowPreference.js";
@@ -28,6 +31,7 @@ type Props = {
   onZoomPreview?: (clipId: string, zoomRanges: ClipZoom[] | null | undefined) => void;
   onSelectTrack?: (trackId: string | null) => void;
   onDropAsset?: (assetId: string, timelineStart: number, trackId: string | null) => void;
+  onDropSubtitle?: (id: string, trackId?: string) => void;
   onSplit: () => void;
   onDelete: () => void;
   onSplitAudio?: () => void;
@@ -42,13 +46,18 @@ type Props = {
   onRenameTrack?: (trackId: string, name: string) => void;
   onLockTrack?: (trackId: string, locked: boolean) => void;
   onReorderVisualTrack: (trackId: string, direction: -1 | 1) => void;
-  onReorderAudioTrack?: (trackId: string, direction: -1 | 1) => void;
   onToggleTrackMuted?: (trackId: string, muted: boolean) => void;
   mutationsDisabled?: boolean;
   captionEditor?: React.Ref<CaptionEdit>;
+  textInspector?: HTMLDivElement | null;
+  onCueSelection?: (active: boolean, canDelete: boolean) => void;
+  canDeleteCue?: boolean;
+  fromTitle?: (select: () => void) => void;
+  onTitle?: (trackId: string, id: string) => void;
   onCaptionDraft?: (draft: CaptionDraft | null) => void;
+  dialogueConfig?: import("../engine.js").EngineConfig;
   onCaptionCommands?: (commands: Command[], direct?: boolean) => Promise<boolean>;
-  onCaptionExpand?: () => void;
+
   onTextCommands?: (commands: Command[]) => Promise<boolean>;
   onAddTextTrack?: () => void;
   /** Unsaved Properties zoom ranges for one clip; null means the draft removes all ranges. */
@@ -101,12 +110,13 @@ export function Timeline({
   onSplit, onDelete, onTrim, zoomDraft = null, onSplitAudio,
   onCopyClip, onPasteClip, hasCopiedClip = false,
   onDropAsset,
+  onDropSubtitle,
   onMoveClip = () => undefined, onAddVisualTrack, onAddAudioTrack = () => undefined,
   onRemoveTrack = () => undefined,
   onRenameTrack = () => undefined, onLockTrack = () => undefined,
-  onReorderVisualTrack, onReorderAudioTrack = () => undefined, onToggleTrackMuted = () => undefined,
+  onReorderVisualTrack, onToggleTrackMuted = () => undefined,
   mutationsDisabled = false,
-  captionEditor, onCaptionDraft, onCaptionCommands, onCaptionExpand, onTextCommands, onAddTextTrack,
+  dialogueConfig, captionEditor, fromTitle, onTitle, onCaptionDraft, onCaptionCommands, textInspector, onCueSelection, canDeleteCue, onTextCommands, onAddTextTrack,
 }: Props) {
   const fps = project.settings.fps;
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -114,6 +124,7 @@ export function Timeline({
   const [following, setFollowing] = useState(followPreference.enabled);
   const followEnabled = useRef(followPreference.enabled);
   const scrollLeft = useRef(0);
+  const [cueHost, setCueHost] = useState<HTMLDivElement | null>(null);
   const [captionScrollLeft, setCaptionScrollLeft] = useState(0);
   const zoomScroll = useRef<number | null>(null);
   const { playing, rate } = useClockState(clock);
@@ -188,8 +199,8 @@ export function Timeline({
     if (!box) return;
     box.scrollLeft = Math.max(0, Math.min(left, box.scrollWidth - box.clientWidth));
     scrollLeft.current = box.scrollLeft;
-    setCaptionScrollLeft(box.scrollLeft);
-  }, []);
+    if (textInspector === undefined) setCaptionScrollLeft(box.scrollLeft);
+  }, [textInspector]);
 
   const changeZoom = (value: number, fit = false) => {
     const next = clampZoom(value);
@@ -445,6 +456,37 @@ export function Timeline({
     }
   };
 
+  const mediaHeader = (track: (typeof laneTracks)[number]) => {
+    const audio = track.kind === "audio";
+    const group = audio ? audioTracks : visualTracks;
+    const index = group.indexOf(track);
+    const description = `${track.kind} track ${index + 1}`;
+    const name = track.name ?? `${audio ? "Audio" : track.kind === "video" ? "Video" : "Overlay"} ${index + 1}`;
+    const mute = `${track.muted ? "Unmute" : "Mute"} ${description}`;
+    const Sound = track.muted ? VolumeX : Volume2;
+    return <div className="tl-track-label" onPointerDown={event => event.stopPropagation()}>
+      <button className="tl-track-select" title={name + (track.locked ? " (locked)" : "")}
+        aria-label={`Select ${description}`} aria-pressed={track.id === selectedTrackId}
+        onClick={() => onSelectTrack(track.id)}>{track.locked ? "[L] " : ""}{name}</button>
+      <button className="track-icon" aria-label={mute} aria-pressed={track.muted}
+        title={audio ? mute : track.muted ? "Play this track's video sound again" : "Silence this track's video sound (picture stays visible)"}
+        disabled={mutationsDisabled} onClick={() => onToggleTrackMuted(track.id, !track.muted)}>
+        <Sound size={15} aria-hidden="true" />
+      </button>
+      <TrackMenu manage={`Manage ${description}`} disabled={mutationsDisabled} actions={[
+        ...(audio ? [] : [
+          { label: `Raise ${description}`, disabled: index === 0,
+            title: "Bring this track in front", run: () => onReorderVisualTrack(track.id, 1) },
+          { label: `Lower ${description}`, disabled: index === group.length - 1,
+            title: "Send this track behind", run: () => onReorderVisualTrack(track.id, -1) },
+        ]),
+        { label: `Remove ${description}`, disabled: track.locked || track.clips.length > 0,
+          title: track.locked ? "Unlock the track before removing it" : track.clips.length ? "Remove the track's clips before removing it" : "Remove this empty track",
+          run: () => onRemoveTrack(track.id) },
+      ]} />
+    </div>;
+  };
+
   return (
     <>
       {selectedTrack && (
@@ -496,7 +538,7 @@ export function Timeline({
         <TooltipButton onClick={onSplit} disabled={duration === 0 || mutationsDisabled} label="Split"
           description="Split a clip at the playhead (S)." disabledReason={mutationsDisabled ? "Wait until editing is available." : "Add a clip before splitting."}>
           <Scissors size={16} aria-hidden="true" /></TooltipButton>
-        <TooltipButton onClick={onDelete} disabled={!selectedClipId || mutationsDisabled} label="Delete"
+        <TooltipButton onClick={onDelete} disabled={(!selectedClipId && !canDeleteCue) || mutationsDisabled} label="Delete"
           description="Delete the selected clip (Delete)." disabledReason={mutationsDisabled ? "Wait until editing is available." : "Select a clip to delete."}>
           <Trash2 size={16} aria-hidden="true" /></TooltipButton>
         {onCopyClip && <TooltipButton onClick={() => selectedClipId && onCopyClip(selectedClipId)}
@@ -511,9 +553,12 @@ export function Timeline({
           <button onClick={onSplitAudio} disabled={!canSplitAudio || mutationsDisabled}
             title={canSplitAudio ? "Move the selected video clip's sound to an audio track" : "Select a video clip that still plays its own sound"}>Split audio</button>
         )}
-        <button onClick={onAddVisualTrack} disabled={mutationsDisabled}>Add visual track</button>
-        <button onClick={onAddAudioTrack} disabled={mutationsDisabled}>Add audio track</button>
-        {onAddTextTrack && <button onClick={onAddTextTrack} disabled={mutationsDisabled}>Add text track</button>}
+        <TrackMenu disabled={mutationsDisabled} actions={[
+          { label: "Visual", run: onAddVisualTrack },
+          { label: "Audio", run: onAddAudioTrack },
+          ...(onAddTextTrack ? [{ label: "Text", run: onAddTextTrack }] : []),
+
+        ]} />
         <label className="inline">
           Speed
           <select value={rate} onChange={(e) => clock.setRate(Number(e.target.value))} aria-label="Playback speed">
@@ -538,6 +583,7 @@ export function Timeline({
         <button onClick={() => changeZoom(zoom / 1.5)} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">−</button>
         <button onClick={() => changeZoom(zoom * 1.5)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">+</button>
       </div>
+      <div className="timeline-tracks">
       <div className="tl-scroll" ref={scroller} tabIndex={0} role="region" aria-label="Timeline scroll area"
         onWheel={(event) => {
           if (event.deltaX !== 0 || (event.shiftKey && event.deltaY !== 0)) suspendFollow();
@@ -546,7 +592,7 @@ export function Timeline({
           const left = event.currentTarget.scrollLeft;
           if (Math.abs(left - scrollLeft.current) > 1) suspendFollow();
           scrollLeft.current = left;
-          setCaptionScrollLeft(left);
+          if (textInspector === undefined) setCaptionScrollLeft(left);
         }}>
         <div
           className="tl-content"
@@ -565,6 +611,12 @@ export function Timeline({
             setContext({ clipId, x: event.clientX, y: event.clientY });
           }}
           onDragOver={(event) => {
+            if (event.dataTransfer.types.includes(SUBTITLE_DRAG_TYPE)) {
+              event.preventDefault();
+              setAssetDropFrame(null);
+              event.dataTransfer.dropEffect = mutationsDisabled || !onDropSubtitle ? "none" : "copy";
+              return;
+            }
             if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return;
             event.preventDefault();
             if (mutationsDisabled || !onDropAsset) {
@@ -583,6 +635,14 @@ export function Timeline({
             }
           }}
           onDrop={(event) => {
+            if (event.dataTransfer.types.includes(SUBTITLE_DRAG_TYPE)) {
+              event.preventDefault();
+              setAssetDropFrame(null);
+              if (mutationsDisabled || !onDropSubtitle) return;
+              const lane = (event.target as Element).closest<HTMLElement>(".tl-lane,.caption-axis");
+              onDropSubtitle(event.dataTransfer.getData(SUBTITLE_DRAG_TYPE), lane ? lane.dataset.textTrack ?? "" : undefined);
+              return;
+            }
             if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return;
             event.preventDefault();
             setAssetDropFrame(null);
@@ -701,15 +761,16 @@ export function Timeline({
           }}
         >
           <div className="tl-ruler">
-            <span className="tl-track-label">Visual tracks</span>
+            <span className="tl-track-label">Tracks</span>
             {ticks.map((t) => (
               <span key={t.seconds} className="tl-tick" style={{ left: TRACK_LABEL_WIDTH + t.px }}>{t.label}</span>
             ))}
           </div>
+          <div ref={setCueHost} className="subtitle-rows" />
           <TextTimelineRows project={project} clock={clock} zoom={zoom} labelWidth={TRACK_LABEL_WIDTH}
             selectedClipId={selectedClipId} selectedTrackId={selectedTrackId} disabled={mutationsDisabled}
             onSelect={onSelect} onSelectTrack={onSelectTrack} onCommands={onTextCommands} />
-          {tracks.length === 0 && project.textTracks.length === 0 && <p className="placeholder tl-empty">Add media or a text track to start.</p>}
+          {tracks.length === 0 && project.textTracks.length === 0 && !("dialogueTracks" in project ? project.dialogueTracks.length : project.captionCues.length) && <p className="placeholder tl-empty">Add media or a text track to start.</p>}
           {laneTracks.map((track) => (
             <div
               key={track.id}
@@ -718,84 +779,7 @@ export function Timeline({
               data-track-locked={track.locked}
               data-track-selected={track.id === selectedTrackId}
             >
-              {track.kind === "audio" && (
-                <div className="tl-track-label">
-                  <button
-                    className="tl-track-select"
-                    title={`${track.name ?? `Audio ${audioTracks.indexOf(track) + 1}`}${track.locked ? " (locked)" : ""}`}
-                    aria-label={`Select audio track ${audioTracks.indexOf(track) + 1}`}
-                    aria-pressed={track.id === selectedTrackId}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onSelectTrack(track.id)}
-                  >{track.locked ? "[L] " : ""}{track.name ?? `Audio ${audioTracks.indexOf(track) + 1}`}</button>
-                  <button
-                    aria-label={`${track.muted ? "Unmute" : "Mute"} audio track ${audioTracks.indexOf(track) + 1}`}
-                    disabled={mutationsDisabled}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onToggleTrackMuted(track.id, !track.muted)}
-                  >{track.muted ? "Unmute" : "Mute"}</button>
-                  <button
-                    aria-label={`Move audio track ${audioTracks.indexOf(track) + 1} up`}
-                    disabled={mutationsDisabled || audioTracks.indexOf(track) === 0}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onReorderAudioTrack(track.id, 1)}
-                  >↑</button>
-                  <button
-                    aria-label={`Move audio track ${audioTracks.indexOf(track) + 1} down`}
-                    disabled={mutationsDisabled || audioTracks.indexOf(track) === audioTracks.length - 1}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onReorderAudioTrack(track.id, -1)}
-                  >↓</button>
-                  <button
-                    aria-label={`Remove audio track ${audioTracks.indexOf(track) + 1}`}
-                    title={track.locked ? "Unlock the track before removing it" : track.clips.length > 0 ? "Remove the track's clips before removing it" : "Remove this empty track"}
-                    disabled={mutationsDisabled || track.locked || track.clips.length > 0}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onRemoveTrack(track.id)}
-                  >×</button>
-                </div>
-              )}
-              {track.kind !== "audio" && (
-                <div className="tl-track-label">
-                  <button
-                    className="tl-track-select"
-                    title={`${track.name ?? `${track.kind === "video" ? "Video" : "Overlay"} ${visualTracks.indexOf(track) + 1}`}${track.locked ? " (locked)" : ""}`}
-                    aria-label={`Select ${track.kind} track ${visualTracks.indexOf(track) + 1}`}
-                    aria-pressed={track.id === selectedTrackId}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onSelectTrack(track.id)}
-                  >{track.locked ? "[L] " : ""}{track.name ?? `${track.kind === "video" ? "Video" : "Overlay"} ${visualTracks.indexOf(track) + 1}`}</button>
-                  <button
-                    aria-label={`${track.muted ? "Unmute" : "Mute"} ${track.kind} track ${visualTracks.indexOf(track) + 1}`}
-                    title={track.muted ? "Play this track's video sound again" : "Silence this track's video sound (picture stays visible)"}
-                    aria-pressed={track.muted}
-                    disabled={mutationsDisabled}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onToggleTrackMuted(track.id, !track.muted)}
-                  >{track.muted ? "Unmute" : "Mute"}</button>
-                  <button
-                    aria-label={`Raise ${track.kind} track ${visualTracks.indexOf(track) + 1}`}
-                    title="Bring this track in front"
-                    disabled={mutationsDisabled || visualTracks.indexOf(track) === 0}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onReorderVisualTrack(track.id, 1)}
-                  >↑</button>
-                  <button
-                    aria-label={`Lower ${track.kind} track ${visualTracks.indexOf(track) + 1}`}
-                    title="Send this track behind"
-                    disabled={mutationsDisabled || visualTracks.indexOf(track) === visualTracks.length - 1}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onReorderVisualTrack(track.id, -1)}
-                  >↓</button>
-                  <button
-                    aria-label={`Remove ${track.kind} track ${visualTracks.indexOf(track) + 1}`}
-                    title={track.locked ? "Unlock the track before removing it" : track.clips.length > 0 ? "Remove the track's clips before removing it" : "Remove this empty track"}
-                    disabled={mutationsDisabled || track.locked || track.clips.length > 0}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => onRemoveTrack(track.id)}
-                  >×</button>
-                </div>
-              )}
+              {mediaHeader(track)}
               {track.clips.map((clip) => {
                 const asset = project.assets.find((a) => a.id === clip.assetId);
                 const clipWidth = framesToPx(clipDuration(clip), fps, zoom);
@@ -875,10 +859,12 @@ export function Timeline({
           )}
         </div>
       </div>
-      {onCaptionCommands && <CaptionWorkspace ref={captionEditor} onDraft={onCaptionDraft} project={project} clock={clock} zoom={zoom} width={width}
+      {onCaptionCommands && <CaptionWorkspace config={dialogueConfig} ref={captionEditor} fromTitle={fromTitle} onDraft={onCaptionDraft} project={project} clock={clock} zoom={zoom} width={width}
+        selectedTitleId={selectedClipId ?? undefined} onTitle={onTitle}
         labelWidth={TRACK_LABEL_WIDTH} scrollLeft={captionScrollLeft}
         onScroll={(delta) => { suspendFollow(); scrollTo(scrollLeft.current + delta); }}
-        onCommands={onCaptionCommands} disabled={mutationsDisabled} onExpand={onCaptionExpand} />}
+        onCommands={onCaptionCommands} disabled={mutationsDisabled} inspector={textInspector} laneHost={cueHost} onCueSelection={onCueSelection} />}
+      </div>
       {context && createPortal(
         <div ref={menu} className="asset-context-menu" role="menu" tabIndex={-1} aria-label="Timeline clip actions"
           style={{ left: context.x, top: context.y }}

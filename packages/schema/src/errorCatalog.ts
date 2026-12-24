@@ -241,6 +241,9 @@ const exportDefinition = (code: string, outcomes: ErrorContext["outcome"][], tit
   outcomes, operations, title, explanation, next,
 });
 const exportDefinitions: readonly ErrorDefinition[] = [
+  exportDefinition("REVIEW_REQUIRED", ["not-applied"], "Export review expired",
+    "The project or export choices need a fresh review. No export started.",
+    "Check the refreshed settings and warnings before starting again.", ["export-start"]),
   exportDefinition("INVALID_EXPORT_SETTINGS", ["not-applied"], "These export settings are not supported",
     "The selected format, frame rate, resolution or quality was rejected before rendering. Your project was not changed.",
     "Choose the listed export presets. If this repeats, close and reopen Export or relaunch after an update.", ["export-start"]),

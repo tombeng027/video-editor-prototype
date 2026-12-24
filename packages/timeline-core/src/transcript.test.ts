@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TextClip, TextTrack } from "@ve/schema";
 import { analyzeDialogueOverlaps, buildTranscript } from "./transcript.js";
+import { resolveTimedTextStyle, retimeText, timedTextTracks } from "./timedText.js";
 
 const clip: TextClip = {
   id: "shared", text: "Title", timelineStart: 10, durationFrames: 20, width: 0.8,
@@ -44,6 +45,64 @@ describe("Dialogue overlap analysis", () => {
     const result = analyzeDialogueOverlaps(entries, { num: 30000, den: 1001 }, 100);
     expect(result.details("a")[0]?.milliseconds).toBe(1);
     expect(result.marked.size).toBe(0);
+  });
+});
+
+describe("shared timed text model", () => {
+  it("inherits defaults, clears effects explicitly and restores the parent when an override is removed", () => {
+    const defaults = { color: "#ffffff", bold: true, italic: false };
+    const track = { color: "#eeeeee", background: { color: "#000000", opacity: 1, padding: 6 } };
+    const overrides = { color: "#eeee00", bold: false, italic: undefined, background: null };
+    expect(resolveTimedTextStyle(defaults, track, overrides)).toEqual({
+      color: "#eeee00", bold: false, italic: false, background: null,
+    });
+    expect(resolveTimedTextStyle(defaults, track)).toEqual({ ...defaults, ...track });
+    expect(track.background.padding).toBe(6);
+    expect(resolveTimedTextStyle(defaults)).toEqual(defaults);
+  });
+  it("applies common move and trim bounds without flattening sub-frame cues", () => {
+    const title = { start: 10, end: 30 };
+    expect(retimeText(title, "move", -100)).toMatchObject({ start: 0, end: 20 });
+    expect(retimeText(title, "start", 100)).toMatchObject({ start: 29, end: 30 });
+    expect(retimeText(title, "end", -100)).toMatchObject({ start: 10, end: 11 });
+    const short = { start: 10, end: 10, startOffset: -30, endOffset: 30 };
+    expect(retimeText(short, "move", -100)).toEqual({ ...short, start: 1, end: 1 });
+    expect(retimeText(short, "start", 1)).toEqual(short);
+    expect(retimeText(short, "end", -1)).toEqual(short);
+    expect(retimeText(short, "start", -1)).toEqual({ ...short, start: 9, startOffset: undefined });
+    expect(retimeText(short, "end", 1)).toEqual({ ...short, end: 11, endOffset: undefined });
+  });
+  it("retains both identities, rich text, sub-frame timing and independent output choices", () => {
+    const runs = [{ text: clip.text, bold: true, italic: false }];
+    const project = {
+      speakers: [{ id: "jo", name: "Jo" }],
+      textTracks: [{ ...track, srt: true, style: { italic: true }, clips: [{ ...clip, runs }] }],
+      dialogueTracks: [{ id: track.id, name: "Speech", order: 0, locked: false, burn: false, srt: true,
+        style: { background: null }, cues: [
+          { id: clip.id, start: 10, end: 10, startOffset: -30, endOffset: 30, speakerId: "jo",
+            style: { bold: false }, text: "Hello" },
+          { id: "other", start: 9, end: 20, text: "Overlapping" },
+        ] }],
+    };
+    const before = JSON.stringify(project);
+    const tracks = timedTextTracks(project);
+    expect(tracks).toHaveLength(2);
+    expect(tracks[0]).toMatchObject({ kind: "dialogue", id: track.id, locked: false, video: "optional",
+      burn: false, srt: true, style: { background: null } });
+    expect(tracks[0]!.clips).toEqual([{ ...project.dialogueTracks[0]!.cues[0], speakerName: "Jo" },
+      project.dialogueTracks[0]!.cues[1]]);
+    expect(tracks[1]).toMatchObject({ kind: "title", id: track.id, locked: true, video: "hidden",
+      srt: true, style: { italic: true }, clips: [{ id: clip.id, start: 10, end: 30,
+        transform: clip.transform, width: clip.width, style: clip.style, runs }] });
+    expect(JSON.stringify(project)).toBe(before);
+  });
+
+  it("projects legacy captions using the same defaults as stored rows without inventing empty rows", () => {
+    const legacy = timedTextTracks({ textTracks: [], captionCues: [cue] });
+    expect(legacy).toEqual(timedTextTracks({ textTracks: [], speakers: [], dialogueTracks: [
+      { id: "legacy-dialogue", name: "Dialogue", order: 0, locked: false, burn: true, srt: true, cues: [cue] },
+    ] }));
+    expect(timedTextTracks({ textTracks: [], captionCues: [] })).toEqual([]);
   });
 });
 

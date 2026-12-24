@@ -10,6 +10,13 @@ const restoreClip: Command = {
 };
 
 describe("CommandHistory", () => {
+  it("only discards redo handles after a confirmed new edit", () => {
+    const history = new CommandHistory();
+    history.complete("record", [restoreClip]);
+    expect(history.complete("undo", [{ type: "ApplyDialogueImport", token: "redo" }])).toEqual([]);
+    expect(history.complete("record", [removeClip])).toEqual(["redo"]);
+    expect(history.complete("record", [restoreClip])).toEqual([]);
+  });
   it("moves completed inverses between undo and redo stacks", () => {
     const history = new CommandHistory();
     expect(history.canUndo).toBe(false);

@@ -4,7 +4,259 @@
 
 Each milestone should leave the app in a working state.
 
-## Current focus - M3 architecture, systems and maintainability - 2026-12-17
+## Current handoff
+
+**2026-12-24 · M3 manual editor stabilization.** M1 and M2 are complete.
+The next proposed work is a deterministic test of fractional time lost
+at guarded cuts. Phase 4 timing changes await approval. Keep paired
+preparation opt-in. See the [December review](16-review-plan-and-system-status.md#project-health-snapshot--2026-12-24)
+for the historical comparison, checkpoint groups and focused baseline.
+
+### M3 completion checklist
+
+Use these checks to judge the manual editor. Record evidence or an explicit
+deferral for remaining polish. Keep unresolved timing or data loss visible.
+
+- [ ] **M3A · Core editing, substantially delivered.** Reconfirm import,
+  multitrack trim and split, Undo/Redo, save, reopen and verified MP4
+  output together on the stabilization build.
+- [ ] **M3B · Editing workflow.** Record owner acceptance of crop and
+  subtitle color. Verify compact controls and Preview space in a small
+  window. Decide collision behavior and populated media deletion scope
+  against the [polish backlog](24-product-polish.md#editor-priorities).
+- [ ] **M3C · Playback correctness, highest priority.** Preserve exact
+  boundaries without accumulating drift. Repeat the dense three-minute
+  fixture and check audio continuity, pause, seek, resume and real stalls.
+- [ ] **M3D · Performance scaling.** Compare sustained timing, memory and
+  player counts on capable and constrained configurations. Check three-way
+  endings and fallback behavior before choosing defaults.
+- [ ] **M3E · Stabilization.** Review the grouped diffs, record regression
+  and manual acceptance results against an identifiable build, reconcile
+  documentation and classify outstanding defects before closing M3.
+
+M4–M6 remain planned. Release readiness is assessed separately. The dated
+entries below preserve evidence and earlier priorities.
+
+### Local checkpoint and acceptance evidence
+
+The M3 checkpoint is on `feat/dialogue-render-delivery`. Keep the commits
+together in dependency order. Use this branch for the latest review until
+merged. The table covers the initial integration following `52745a1`.
+See the December review for the subsequent stabilization work and checks.
+
+| Commit | Scope |
+| --- | --- |
+| `f016117` | Preview stability and pane sizing |
+| `18b01f5` | Timed Text model, overlap and editing rules |
+| `687fcd0` | Managed SRT sources, reviewed imports and Undo |
+| `2ca2616` | Desktop rendering and MP4/SRT delivery |
+| `0974d6b` | Assets, track controls and timeline integration |
+
+The following documentation commit includes the Harbor sample. At checkpoint,
+147 focused checks passed across preview, layout, command history, delivery
+contracts and timed text allocation. See the dated evidence below for the
+other checks. No full-suite or release approval is implied.
+
+| Work | Decision |
+| --- | --- |
+| Import and timed editing | Working baseline. Reuse existing SRT review, managed copies, speaker grouping, overlap lanes, Undo and export choices. Reopen only for a reproduced issue or a dependency of the active step. |
+| Text appearance | A1 and A2 implemented locally. Further styling paused for owner review. See [bounded plan](15-captions-concept.md#visual-consistency-scope). |
+| Later decisions | Manual placement, a single import path, per-track video options, storage consolidation and removal of old write paths remain proposals. No AI, release work or legacy migration project. |
+
+**Visual checkpoint A1.** Default text appearance is shared by Preview
+and measurement. Drawing uses the measured foreground color. Inheritance
+rules are tested, with custom styling still gated. 72 focused checks,
+isolated Electron delivery including failure and cancellation, type checks,
+targeted lint and both builds passed. The client bundle size warning remains.
+
+**Visual checkpoint A2 — owner review pending.** On top of local checkpoint
+`bebf03e`, Properties → Typography edits the selected saved subtitle’s color.
+Reset restores inheritance. Isolated Electron verified white to green, reset,
+Undo and Redo. Delivery verified green and white in the same decoded MP4
+frame and byte-identical combined SRT. Existing project format unchanged.
+No track-wide color UI, placement changes or other custom burn-in effects.
+Pause further styling for owner review.
+
+**CROP-02 — implemented locally, owner acceptance pending.** The selected
+crop rectangle and handles now receive pointer input over titles and other
+pictures. Normal selection outside the rectangle and after exit remains
+available. Isolated Electron reproduced the original selection jump, then
+verified title overlap, handle drag, Escape, Undo and timeline selection.
+See [manual checks](13-run-and-manual-testing.md#crop-selection).
+[Transition audio](24-product-polish.md#transition-audio) initial comparison
+complete. Five exports matched. Preview paused across assets at 1×.
+Continuous independent audio also paused at visual cuts and sought backward
+about 250 ms in both overlapping runs. [Playback assessment](24-product-polish.md#playback-coordination-assessment)
+and frame 105 test trace complete. A ready visual boundary paused and
+restarted independent audio without any decoder wait. Phase 1 now passes
+the ready silent handoff test. Electron still shows audio interruptions
+during outgoing final-frame seeks. Phase 2 comparison complete. Both
+preparation modes reduced six pauses to one at simultaneous clip ends.
+The standalone conservative experiment now prepares two tied endings.
+Two Electron runs had zero audio pauses or seeks on the two-layer fixture.
+A third simultaneous ending still paused audio for 24 ms. Defaults unchanged.
+**2026-12-24 Phase 3.** Three minutes with 168 visual clips had no unintended
+audio stops or seeks. Pause, backward seek and resume worked. Median audio
+lead grew from 37 to 208 ms and renderer working set rose. Keep opt-in.
+See the playback assessment for clock simulation and memory limitations.
+The [standing performance principle](ARCHITECTURE.md#performance-principle)
+applies across M3. Performance remains the proposed default and Balanced
+the optional lower-resource profile. Neither is a shipped setting.
+Next proposed step is a deterministic regression test for discarded
+fractional time at guarded cuts before any approved timing changes.
+
+Before broadening scope, record what the editor can do now, the remaining
+failure or limitation and the smallest next check. Avoid another full SRT
+assessment. Keep the full suite, commits and publication subject to the
+[session checklist](20-development-session-checklist.md).
+
+## Unified Text model - 2026-12-23
+
+Shared model and move/trim bounds implemented. The Text list, subtitle
+timeline, export settings and output planner now use the same track
+projection. Saved formats, import choices and output defaults are unchanged.
+See [ownership and sequencing](25-system-ownership.md#unified-text-model).
+
+Same-track Text overlap implemented. Timeline slots keep simultaneous clips
+selectable. Preview and export retain authored positions and clip order.
+Explicit SRT destinations keep all entries together. Automatic placement
+still creates fresh tracks. Harbor plus a manual clip passed isolated
+desktop review, Undo, Redo and reopen. No v11 or older-build support
+for overlaps during pre-release. Use this build for affected projects.
+
+Shared row controls implemented for Text and native Subtitle tracks.
+Rename, lock, add and delete now act on the chosen row. Subtitle selection
+sets the list destination. Properties shows words before collapsible Timing.
+In isolated Electron, Harbor passed rename, lock, unlock, add, timing
+disclosure and cancellation of populated deletion at 1152 × 720.
+
+The export dialog and planner now share per-track SRT and burn-in defaults
+and overrides. 39 focused export checks passed. The
+[styling assessment](25-system-ownership.md#subtitle-styling-assessment)
+found that Preview, measurement and rasterization rely on fixed styling.
+The owner subsequently approved the visual consistency step above.
+The current burn-in safeguards remain active.
+Keep the existing import choice until one path can retain styling, timing,
+speaker records and per-track video/SRT choices. Populated media track
+deletion and transition audio remain separate work.
+
+## Timed text editing and removal - 2026-12-23
+
+Subtitle moves preserve timing offsets. Trim changes one edge. Overlaps
+reflow in display lanes. Populated Text and Subtitle tracks require explicit
+confirmation, with lock checks and one-step Undo. Owner UX acceptance pending.
+Visual and audio removal remains empty-only pending linked-clip policy.
+See [checks](13-run-and-manual-testing.md#timed-text-gestures-and-removal).
+
+## Preview stability and SRT assets - 2026-12-23
+
+Routine optimization status lives in Assets. Playback errors still offer
+recovery in Preview. Isolated Electron at 1152 × 720 measured a constant
+279 px viewport and 251 px canvas through video, gap and video. Verified
+[Harbor.srt](samples/Harbor.srt) impact, 6+1+1 placement and one-step Undo.
+Managed [SRT assets](24-product-polish.md#srt-files-in-assets) implemented.
+Isolated desktop checks passed for review, cancellation, ruler placement,
+removal, Undo, reopen and explicit Text row targeting. Next is owner UX
+acceptance. Import SRT remains available in Properties for one-time use.
+Use a test project because saving an SRT asset requires disk format v10.
+
+## Unified Text and Dialogue - 2026-12-22
+
+**Earlier interface checkpoint.**
+Add track offers Visual, Audio and Text. Properties houses Import SRT,
+the optional Text list and the selected editor. Subtitle rows share the
+timeline scroll area. No transcript split, extra strip or automatic height
+change. The stored Title and Dialogue types remain compatible.
+
+Text import defaults to fresh rows. Visible Text is rendered in video.
+Choose Subtitles (optional burn-in) for independent video inclusion,
+sub-frame timing or speaker grouping. Overlapping subtitle lines use display
+lanes only. Edit their timing in Properties or on the timeline. Original single-lane projects
+retain drag and trim. See [acceptance checks](13-run-and-manual-testing.md#unified-text-and-dialogue)
+and [ownership](25-system-ownership.md#timed-text-ownership-proposed).
+
+Isolated Electron verified the default two-row import, unchanged timeline
+dimensions when toggling the list, selection and Delete/Undo on both old
+captions and overlapping subtitle rows. Reopen, lock protection, unlock and
+switching back to editable Text passed. 227 focused checks, client typecheck,
+focused lint and client and desktop builds passed (bundle warning).
+The later gesture and storage work is recorded above.
+
+[Compatibility assessment](15-captions-concept.md#compatibility-assessment-2026-12-22)
+completed for synthetic disk reloads and SRT delivery. Two ordinary rows
+preserved four overlapping inputs, a locked manual row, Undo and Redo.
+83 focused checks passed.
+
+[Track allocator](../packages/timeline-core/src/timedTextAllocation.ts)
+uses the lowest available new row so the four-entry example gives 3+1.
+Text > New tracks as needed now uses the same rows for impact review
+and the approved snapshot. Isolated Electron verified Cancel, creation,
+timeline order, Undo, Redo and reopen with all four lines and a pre-existing
+manual title. Single existing destinations reject incoming overlaps.
+103 focused tests passed across seven files. Client, engine and core type
+checks, focused lint and client and desktop builds passed with the existing
+client bundle warning. No export changes or full test gate.
+Keep the existing formats and rendering rules. Responsive layout changes,
+speaker automation and AI remain deferred. Text content stays in Properties
+with six independently collapsible groups.
+
+**Compact track headers.** Standard Title rows now use 56 px instead of 78.
+Ordering and removal share the three-dot menu. Mute, title visibility, lock
+and + Text remain direct. Isolated Electron checks covered seven window sizes,
+menu boundaries, Escape focus and visual reordering with Undo. 95 focused
+checks passed on rerun. See [polish](24-product-polish.md) for deferred sizing.
+
+**Audio row decision.** Removed Move up/down from audio menus. The engine
+rejects audio swaps, so these controls produced an error without an edit.
+Keep mute and empty-row removal. Defer organization to the
+[polish backlog](24-product-polish.md). No engine or saved format changes.
+
+**Add track sizing.** The label overlapped Split audio and Speed because
+the icon-only rule sized the trigger to 32 px. Isolated Electron checks now
+measure 80 px with no overflow at 960, 1123 and 1366 px wide. Verified
+Visual, Audio and Title (text) creation and Undo for each.
+
+**Compact toolbar.** Text replaces the previous Title and Dialogue choices.
+The reviewed SRT importer and text navigation are now in Properties.
+
+**Responsive layout follow-up.** At 1152 × 720 with Assistant and Text open,
+Preview had zero height. The desktop now starts within the current display
+work area. Client layout reserves canvas space, bounds the timeline against
+the measured workspace and puts expanded text beside the tracks when space
+is limited. Saved layout preferences keep their existing format. No changes
+to project files, playback or output. Check the [manual guide](13-run-and-manual-testing.md)
+when testing custom splitter sizes and smaller displays.
+
+20 focused checks, both affected typechecks, targeted lint and client and
+desktop builds passed. Vite still warns about the main chunk size. Isolated
+Electron checks at seven content sizes from 960 × 560 to 1920 × 1080
+kept Preview visible. At 1152 × 720 the viewport measured 206 px high.
+Title drag and Undo worked. Eight tracks scrolled independently and
+resizing preserved the stored 280 px timeline preference. Narrow toolbars
+can scroll horizontally. Owner visual acceptance remains open.
+
+Local implementation on `feat/dialogue-render-delivery` supersedes the
+earlier single-lane restrictions below. Expand Text selects Titles for editing
+in Properties. Text tracks adds Title or Dialogue rows. Reviewed SRT import
+supports both kinds, optional speaker organization, timing and conflict
+feedback, explicit confirmation and one-step Undo. Export combines optional
+MP4, burn-in and SRT choices. Existing single-lane projects retain the
+original replacement and download shortcuts. No new storage version.
+
+See the [acceptance checks](13-run-and-manual-testing.md#unified-text-and-dialogue)
+and [remaining limits](15-captions-concept.md#integrated-workspace).
+Focused checks passed (172 import, output, Help and related checks, 48
+editor interaction checks and 13 export regression checks). Desktop testing
+covered the integrated editing flow and synthetic FFmpeg delivery, including
+a forced worker loss followed by retry. Client and desktop builds and
+isolated production staging passed with the Vite chunk-size warning.
+The existing error catalog covers these command and export failures.
+The full JavaScript gate and packaged-app acceptance have not run.
+
+Owner acceptance is pending. Reimport reconciliation, custom Dialogue styles,
+AI, release work and unrelated selection and movement polish stay separate.
+
+## Earlier M3 architecture, systems and maintainability work - 2026-12-17
 
 The [ownership audit and roadmap](25-system-ownership.md) cover source at
 `58a846f`. [Clipboard characterization](25-system-ownership.md#step-1-results)
@@ -19,7 +271,7 @@ Undo/Redo, reopening and backup recovery. Isolated Electron checks passed at
 `6c612cc` for rename, Undo/Redo, reopen and switching to single-lane controls.
 `feat/dialogue-wording` adds cue selection and direct wording edits for native
 rows. Desktop verification passed on disposable data. Owner UX review remains
-open. Timing edits, SRT actions, Dialogue preview and export remain gated for
+open. Timing edits, SRT actions and export remain gated for
 these projects. The 2026-12-18 desktop review reproduced identical labels for
 two speakers on the same row with matching start times and words. Phase A on
 `feat/dialogue-labels` displays speaker names, read-only millisecond ranges
@@ -60,8 +312,180 @@ generates combined and per-track SRT content in memory. 85 focused tests,
 timeline-core typecheck, targeted lint and a staged production build passed
 (bundle size warning). The shared text check also rejects whitespace-only
 boundary lines on legacy export. The live dialog and advanced export guards
-remain unchanged. Next C4.3 covers stable stacking and overflow analysis.
+remain unchanged.
 Desktop acceptance, player checks and file publication remain pending.
+
+**C4.3, 2026-12-18.** On `feat/dialogue-stacking-overflow`, the internal
+[stack planner](15-captions-concept.md#delivery-choices-and-output-review)
+holds each placed cue steady and identifies cues that cannot fit. 19 focused
+tests, timeline-core typecheck and targeted lint passed using synthetic
+measurements.
+Burn-in, visual acceptance and advanced output guards remain unchanged.
+
+**C4.4, 2026-12-18.** On the same branch, native Dialogue Preview stacks
+all rows using measured default-style boxes and reports active overflow.
+Legacy preview is unchanged. 254 focused tests, client typecheck, targeted
+lint and staged client build passed (chunk size warning). An isolated Edge
+fixture verified wrapping, separation and stable placement after a cue ends
+at 1920x1080, 1080x1920 and 640x360. Desktop acceptance and long-project
+performance remain open. Next C4.5 requires burn-in design review before
+changing the engine. Preserve advanced export guards through C4.6.
+
+**C4.5 exploration, 2026-12-18.** C4.3–C4.4 checkpoint `4555cba`.
+The [static Dialogue experiment](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
+preserved the portrait fixture's four lines across browser and FFmpeg
+composites. Explicit ASS breaks also restored four lines. No runtime
+adoption. Encoded multilingual line widths for D were within 2 px of actual
+portrait Preview with up to 6 px vertical drift. Short FFmpeg timings
+overlapped. Isolated edit, seek and cache checks are recorded in the same
+experiment. A subsequent isolated baseline and full-chroma overlay test
+matched vertical bounds on the portrait sample. Separate browser startup
+and image handoff dominated short-clip cost. Cancellation left an unpublished
+partial. The isolated Electron comparison measured 527 ms median warm D
+vs 445 ms B and about 78 MiB additional idle private memory. Explicit
+worker-loss cancellation unblocked the caller and recovered frame checksums
+matched. Approved direction is an on-demand worker scoped to one delivery.
+Keep export gated. Real project recovery, wrapping, desktop
+responsiveness and long-project memory remain unverified.
+
+**C4.5A, 2026-12-18.** On `feat/dialogue-render-delivery`, the internal
+preflight shares default geometry and frame boundaries with Preview. It
+rejects overflow and excessive concurrent pixel costs without emitting a
+partial schedule. 142 focused tests, client and timeline-core typechecks,
+targeted lint and a staged client build passed (chunk size warning).
+No advanced export or new settings enabled.
+
+**C4.5B, 2026-12-18.** On the same branch, the internal engine
+[measurement contract](../apps/engine/src/dialogueMeasurement.ts) checks
+reviewed video cues, request identity, cancellation, worker loss and timeout.
+35 focused tests passed with simulated workers, along with timeline-core,
+engine and client typechecks and targeted lint. No desktop worker or IPC
+is connected. C4.5A and B are checkpointed at `0f2879a`.
+
+**C4.5C, 2026-12-18.** The [browser adapter](../apps/client/src/dialogueMeasurement.ts)
+matched Preview box dimensions in 24 isolated Electron cases. The multilingual
+portrait sample also matched fallback fonts. 159 focused tests, three
+typechecks, targeted lint and a staged client build passed (chunk size
+warning). No live export connected.
+
+**C4.5D, 2026-12-18.** The [isolated round trip](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+connects the engine contract to the browser adapter through a hidden
+sandboxed Electron window. Two successful 65-cue runs surrounded second-batch
+cancellation, worker destruction and stale token checks. All five closed
+their windows. 159 focused tests, five typechecks and targeted lint passed.
+Normal launch and advanced export remain unchanged. C4.5C and D are
+checkpointed at `cc683c5`.
+
+**C4.5E, 2026-12-18.** The isolated [foreground renderer](../apps/client/src/dialogueRaster.ts)
+records visual lines and baselines and draws one bounded transparent canvas
+at a time. Six portrait fixtures passed inside the five desktop lifecycle
+checks. 163 focused tests, client typecheck, targeted lint and staged
+client build passed (chunk size warning). No image transport or live export.
+
+**C4.5F, 2026-12-18.** Preview and isolated rendering share the default
+shadow settings. Delivery and allocation include six pixels per side in
+the raw RGBA budget. The [pixel comparison](15-captions-concept.md#c45-static-dialogue-feasibility-2026-12-18)
+matched vertical text bounds at three sizes with some pixel differences.
+163 focused tests, three affected typechecks, lint, the hidden Electron
+smoke check and staged client build passed (chunk size warning).
+C4.5E and F are checkpointed at `b17d6de`.
+
+**C4.5G, 2026-12-18.** The isolated worker sends one padded RGBA image
+at a time. Six [desktop checks](13-run-and-manual-testing.md#isolated-dialogue-measurement)
+passed including loss during transfer and a fresh seven-frame FFmpeg
+composition with two overlapping cues. 169 focused tests, five typechecks
+and targeted lint passed. The 16 MiB image ceiling is experimental.
+The reference fixture uses one FFmpeg input per cue. Keep live export gated.
+
+**C4.5H, 2026-12-18.** An [isolated strip stream](15-captions-concept.md#c45h-bounded-composition-experiment)
+used one caption input and no per-cue files. Active pixel storage stayed
+constant from 100 to 1,000 same-size cues. Seven decoded portrait frames
+matched reference luma. Cancellation passed. One static 4K caption still
+required 65.1 MB of pipe data per second. 41 focused tests, targeted lint,
+the original six smoke cases and the separate stream run passed.
+
+**C4.5I, 2026-12-18.** [Boundary-only streaming](15-captions-concept.md#c45i-boundary-only-streaming)
+matched per-frame hashes and timestamps across 7,026 frames in eight
+isolated cases. Both cancellation checks, 41 focused tests and targeted
+lint passed. The 4K case saved 93% of pipe bytes. The dense case saved
+5%. No general speedup established. C4.5G–I checkpointed at `71563c2`.
+
+**C4.5J and C4.6 first checks, 2026-12-18.** The internal
+[selector](15-captions-concept.md#composition-selection-and-frame-conversion)
+chose boundary updates in six cases and per-frame in two dense cases.
+All eight comparisons and both cancellation checks passed. 84 focused
+tests, engine typecheck and targeted lint passed. A legacy 60-to-30 fps
+export lost one of two one-frame cues.
+
+**C4.6 conversion review, 2026-12-18.** The internal plan now groups
+at-risk burned cues into one warning. The legacy render and review agree
+on which cue disappears. 86 focused tests passed.
+
+**C4.6 advanced conversion checks, 2026-12-18.** All eight isolated
+H.264 cases matched the review, including fractional rates and padding.
+The eight stream comparisons and both cancellation checks passed again.
+
+**C4.6 [dialog review design](15-captions-concept.md#export-dialog-warning-behavior),
+2026-12-18.** One explicit start action, grouped consequences and fresh
+review on changes. The current settings and attempt ID cannot establish
+which cues were reviewed.
+
+**C4.6 isolated review freshness, 2026-12-18.** The engine checks session
+generation, confirmed project identity and delivery choices before consuming
+one review. 42 focused tests, both affected typechecks and targeted lint
+passed.
+
+**C4.6 isolated request ordering, 2026-12-18.** Older requests cannot
+replace a newer review. Delayed responses cannot restore an obsolete
+decision. 47 focused tests, client, engine and timeline-core typechecks
+and targeted lint passed.
+
+**C4.6 isolated reopen checks, 2026-12-18.** Engine-issued dialog IDs
+separate repeated revisions. Delayed requests, replies, old tokens and
+close messages were checked across a simulated transport. 49 focused
+tests, all three affected typechecks and targeted lint passed.
+
+**C4.6 [live integration assessment](15-captions-concept.md#live-export-integration-review),
+2026-12-18.** The test-only legacy MP4 review and start contract passed
+11 cases, 45 focused tests total. Engine typecheck and targeted lint
+passed. The harness simulates confirmed edits and job reservation.
+
+**C4.6 reviewed single-lane MP4, 2026-12-18.** The dialog and live engine
+now review confirmed edits and warn about frame-rate loss. The legacy
+start API, renderer, standalone SRT and advanced guards remain intact.
+152 focused tests passed, including decoded 24 and 30 fps exports.
+Four affected typechecks, targeted lint and client build passed with the
+chunk-size warning.
+
+**C4.6 automated desktop acceptance, 2026-12-19.** An isolated Electron
+production build passed the [single-lane MP4 check](15-captions-concept.md#live-export-integration-review).
+The dialog identified only the affected cue, restored defaults on reopen
+and produced the expected decoded frames for both choices. Owner UX
+feedback remains open. Advanced delivery and combined publication remain
+gated pending separate review.
+
+**Workspace selection, 2026-12-19.** [Selection and draft handoff](15-captions-concept.md#delivery-order-and-acceptance)
+implemented locally. 65 focused tests, client typecheck, lint and build
+passed with the existing bundle-size warning. Keep advanced
+output and import gates intact. [CROP-02 and MOVE-01](24-product-polish.md#deferred-manual-reports--2026-12-19)
+are deferred until after the current focus.
+
+**Unified Text list, 2026-12-19.** Expand Text shows Titles and Dialogue
+in one chronological list. 105 focused checks, client typecheck, lint
+and build passed with the existing chunk-size warning. Isolated Electron
+acceptance verified selection, editing, Undo/Redo and reopening. Next
+review shared Properties and creation controls with the owner. The
+standalone SRT flow and advanced project restrictions remain unchanged.
+
+**Development desktop follow-up, 2026-12-19.** Mixed editing and
+reopening passed at both window sizes. [Layout measurements](15-captions-concept.md#delivery-order-and-acceptance)
+showed automatic expansion persisted after collapse.
+
+**Temporary Text expansion, 2026-12-19.** The editor now keeps automatic
+height changes out of saved layout preferences. 117 focused tests, client
+typecheck, lint and build passed with the existing chunk-size warning.
+Electron verified restoration after collapse and reopen, and persistence
+of a manual resize. Next review shared editing and creation controls.
 
 ## Paused - M3 product polish - 2026-12-17
 
@@ -144,7 +568,7 @@ launched with `scripts\start-app.ps1`: adding audio without video, exporting
 and listening to the MP4, hovering over disabled Export for Unmute guidance
 after muting, and re-enabling Export by unmuting. This was not a packaged ZIP test.
 
-## Current focus - 2026-12-01
+## Earlier focus - 2026-12-01
 
 Owner chose to pause release/compliance work and return to feature development.
 Keep the [release evidence and open gates](./22-third-party-inventory.md#development-priority-update---2026-12-01)

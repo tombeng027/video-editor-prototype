@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { bindDialogueWorker } from "./dialogueWorker.js";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, screen, shell } from "electron";
 import { PRODUCTION_CLIENT_URL } from "./clientOrigin.js";
 import { productionPaths, resolveClientFile } from "./production.js";
 import { safeErrorDetails } from "./safeError.js";
@@ -55,9 +56,11 @@ async function startEngine() {
     cwd: launch.cwd,
     env: launch.env,
     // stdin stays open so the engine can detect this process dying (see engine parentWatch).
-    stdio: ["pipe", "inherit", "inherit"],
+    stdio: ["pipe", "inherit", "inherit", "ipc"],
+    serialization: "advanced",
     windowsHide: true,
   });
+  bindDialogueWorker(engine, path.join(__dirname, "dialogue.html"), path.join(__dirname, "dialogue.cjs"), true);
   engine.once("error", (error) => {
     dialog.showErrorBox("Could not start engine", error.message);
     app.quit();
@@ -101,11 +104,15 @@ ipcMain.handle(IPC_REVEAL, (event, file: unknown) => {
 
 async function createWindow() {
   const info = await startEngine();
+  const work = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const width = Math.min(work.width, Math.max(1440, Math.round(work.width * 0.9)));
+  const height = Math.min(work.height, Math.max(900, Math.round(work.height * 0.9)));
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 620,
+    width, height,
+    x: work.x + Math.floor((work.width - width) / 2),
+    y: work.y + Math.floor((work.height - height) / 2),
+    minWidth: Math.min(width, 960),
+    minHeight: Math.min(height, 620),
     backgroundColor: "#14161a",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
@@ -123,6 +130,7 @@ async function createWindow() {
   win.webContents.on("will-navigate", (event, url) => {
     if (!isTrustedSender(url, CLIENT_URL)) event.preventDefault();
   });
+  win.once("closed", () => app.quit());
   await win.loadURL(CLIENT_URL);
 }
 

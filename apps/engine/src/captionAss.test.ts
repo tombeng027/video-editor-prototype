@@ -4,11 +4,41 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EXPORT_SETTINGS, resolveExportSettings, type TextClip } from "@ve/schema";
-import { buildRenderPlan, createEmptyProject } from "@ve/timeline-core";
+import { buildRenderPlan, createEmptyProject, planSubtitleOutput } from "@ve/timeline-core";
 import { captionAss } from "./captionAss.js";
 import { buildExportArgs } from "./exportArgs.js";
 
 describe("caption burn-in rendering", () => {
+  it("composites simultaneous titles in authored order on one track without moving their positions", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "ve-overlap-"));
+    try {
+      const project = createEmptyProject({ id: "test", name: "Overlap", width: 640, height: 360, fps: { num: 30, den: 1 } });
+      const title = (id: string, x: number, color: string): TextClip => ({
+        id, timelineStart: 0, durationFrames: 30, text: "BOX", width: 0.4,
+        style: { fontFamily: "Arial", fontSize: 48, color, bold: true, italic: false, align: "center" },
+        transform: { x, y: 0.5, scale: 1, opacity: 1 },
+      });
+      project.textTracks = [{ id: "t", name: "Titles", order: 0, locked: false, visible: true,
+        clips: [title("below", 0.25, "#ff0000"), title("right", 0.75, "#0000ff"), title("above", 0.25, "#00ff00")] }];
+      const plan = buildRenderPlan(project);
+      expect(plan.textClips?.map(item => item.clip.id)).toEqual(["below", "right", "above"]);
+      await writeFile(path.join(directory, "overlap.ass"), captionAss([], 640, 360, plan.textClips));
+      const pixels = execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=100",
+        "-vf", "ass=overlap.ass", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], { cwd: directory });
+      let green = 0, blue = 0, red = 0;
+      for (let i = 0; i < pixels.length; i += 3) {
+        const left = (i / 3) % 640 < 320;
+        if (left && pixels[i + 1]! > 180) green++;
+        if (!left && pixels[i + 2]! > 180) blue++;
+        if (pixels[i]! > 180) red++;
+      }
+      expect(green).toBeGreaterThan(100);
+      expect(blue).toBeGreaterThan(100);
+      expect(red).toBeLessThan(green / 10);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
   it("renders a content-fitted colored background box beneath text with project opacity and scale", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "ve-text-background-"));
     try {
@@ -190,6 +220,43 @@ describe("caption burn-in rendering", () => {
       expect(combinedAss).toContain("Dialogue: 3,0:00:00.00,0:00:00.04,Default");
     } finally { await rm(directory, { recursive: true, force: true }); }
   }, 15_000);
+  it("characterizes one-frame captions when the final video is downsampled from 60 to 30 fps", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "ve-caption-downsample-"));
+    try {
+      const project = createEmptyProject({
+        id: "p", name: "Downsample", width: 640, height: 360, fps: { num: 60, den: 1 },
+      });
+      project.tracks = [{ id: "a", kind: "audio", order: 0, muted: true, locked: false, clips: [{
+        id: "silent", assetId: "unused", timelineStart: 0, sourceIn: 0, sourceOut: 8, speed: 1, audioLinked: true,
+      }] }];
+      project.captionCues = [
+        { id: "even", start: 0, end: 1, text: "First" },
+        { id: "odd", start: 3, end: 4, text: "Second" },
+        { id: "pair", start: 4, end: 6, text: "Both frames" },
+      ];
+      const plan = buildRenderPlan(project, true);
+      await writeFile(path.join(directory, "captions.ass"), captionAss(plan.captionCues!, plan.width, plan.height));
+      function visibility(frameRate: "project" | "30") {
+        const settings = resolveExportSettings(project.settings, { ...DEFAULT_EXPORT_SETTINGS, burnCaptions: true, frameRate });
+        const output = path.join(directory, frameRate + ".mp4");
+        execFileSync("ffmpeg", buildExportArgs(plan, new Map(), output, settings, "captions.ass"), { cwd: directory, stdio: "pipe" });
+        const gray = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
+          { maxBuffer: 4 * 1024 * 1024 });
+        const size = plan.width * plan.height;
+        expect(gray.length % size).toBe(0);
+        return Array.from({ length: gray.length / size }, (_, i) =>
+          gray.subarray(i * size, (i + 1) * size).some(pixel => pixel > 150));
+      }
+      expect(visibility("project")).toEqual([true, false, false, true, true, true, false, false]);
+      expect(visibility("30")).toEqual([true, false, true, false]);
+      const review = planSubtitleOutput(project, { video: true, burnCaptions: true, srt: "off", frameRate: "30" });
+      expect(review.issues).toMatchObject([
+        { code: "EMPTY_VIDEO" }, // The synthetic black background uses only muted audio.
+        { code: "FRAME_RATE_LOSS", entries: [{ id: "odd" }] },
+      ]);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  }, 15_000);
+
   it.each([
     { num: 30, den: 1, frameRate: "project" }, { num: 30000, den: 1001, frameRate: "project" },
     { num: 120, den: 1, frameRate: "project" }, { num: 30, den: 1, frameRate: "60" },

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
+import { buildDialogue } from "./build-dialogue.mjs";
 import { collectApplicationNotices, esbuildEvidence } from "./application-notices.mjs";
 
 const desktopDir = fileURLToPath(new URL("..", import.meta.url));
@@ -48,6 +49,9 @@ const engine = await build({
   outfile: path.join(output, "engine", "main.mjs"),
   metafile: true,
 });
+const dialogue = await buildDialogue(path.join(output, "out"));
+Object.assign(desktop.metafile.inputs, dialogue.metafile.inputs);
+Object.assign(desktop.metafile.outputs, dialogue.metafile.outputs);
 await collectApplicationNotices({
   root, output,
   builds: [

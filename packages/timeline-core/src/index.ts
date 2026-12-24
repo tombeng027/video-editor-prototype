@@ -1,10 +1,14 @@
 export * from "./time.js";
+export { defaultTitle } from "./text.js";
 export * from "./reducer.js";
 export * from "./project.js";
 export * from "./renderPlan.js";
 export * from "./srt.js";
 export * from "./subtitleOutput.js";
+export * from "./subtitleStack.js";
 export * from "./speakerLabels.js";
 export * from "./srtPreview.js";
+export * from "./timedTextAllocation.js";
 export * from "./transcript.js";
+export * from "./timedText.js";
 export * from "./dialogue.js";

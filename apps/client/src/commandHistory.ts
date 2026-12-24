@@ -22,8 +22,12 @@ export class CommandHistory {
     return this.redoStack.at(-1);
   }
 
-  complete(action: HistoryAction, inverse: Command[]): void {
+  complete(action: HistoryAction, inverse: Command[]): string[] {
+    const discarded: string[] = [];
     if (action === "record") {
+      for (const batch of this.redoStack) for (const cmd of batch) {
+        if (cmd.type === "ApplyDialogueImport") discarded.push(cmd.token);
+      }
       this.redoStack = [];
       if (inverse.length > 0) this.undoStack.push(inverse);
     } else if (action === "undo") {
@@ -33,6 +37,7 @@ export class CommandHistory {
       this.redoStack.pop();
       if (inverse.length > 0) this.undoStack.push(inverse);
     }
+    return discarded;
   }
 
   clear(): void {

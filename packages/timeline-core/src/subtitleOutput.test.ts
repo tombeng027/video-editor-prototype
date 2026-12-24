@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { toStoredProject } from "@ve/schema";
 import { createEmptyProject } from "./project.js";
+import { planSubtitleStack } from "./subtitleStack.js";
 import { buildRenderPlan } from "./renderPlan.js";
+import { timedTextTracks } from "./timedText.js";
+import { textOutputPreference } from "./subtitleOutput.js";
 import { parseDialogueSrt, serializeSrt } from "./srt.js";
-import { planSubtitleOutput, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
+import { planSubtitleOutput, prepareDialogueDelivery, serializePlannedSrt, type SubtitleOutputChoices } from "./subtitleOutput.js";
 
 const video: SubtitleOutputChoices = { video: true, burnCaptions: false, srt: "off" };
 const both: SubtitleOutputChoices = { ...video, burnCaptions: true, srt: "combined" };
@@ -29,6 +32,137 @@ function multi() {
     cues: [{ id: "b", start: 30, end: 120, text: "Reply" }] });
   return project;
 }
+
+describe("burn-in frame rate review", () => {
+  it("groups only missed cues and preserves SRT bytes and project timing", () => {
+    const project = original();
+    project.settings.fps = { num: 60000, den: 1001 };
+    project.captionCues = [0, 1, 3].map(start => ({ id: String(start), start, end: start + 1, text: "Hi" }));
+    const source = planSubtitleOutput(project, both);
+    const choices = { ...both, frameRate: "29.97" as const };
+    const plan = planSubtitleOutput(project, choices);
+    expect(source.issues).toEqual([]);
+    expect(plan.issues).toMatchObject([{ severity: "warning", code: "FRAME_RATE_LOSS",
+      entries: [{ id: "1" }, { id: "3" }], message: expect.stringContaining("2 burned-in captions") }]);
+    expect(plan.video?.burned).toEqual(source.video?.burned);
+    expect(plan.video?.fps).toEqual(project.settings.fps);
+    expect(plan.video?.outputFps).toEqual({ num: 30000, den: 1001 });
+    expect(() => serializePlannedSrt(plan)).toThrow(/accept/);
+    expect(serializePlannedSrt(plan, { acceptWarnings: true })).toEqual(serializePlannedSrt(source));
+    expect(planSubtitleOutput(project, { ...choices, video: false }).issues).toEqual([]);
+    expect(planSubtitleOutput(project, { ...choices, burnCaptions: false }).issues).toEqual([]);
+    expect(planSubtitleOutput(project, { ...choices, frameRate: "60" }).issues).toEqual([]);
+    expect(planSubtitleOutput(project, { ...choices, overrides: [
+      { kind: "dialogue", trackId: plan.video!.burned[0]!.trackId, burn: false },
+    ] }).issues).toEqual([]);
+  });
+
+  it("accounts for the padded last picture on a one-frame video", () => {
+    const project = original();
+    project.settings.fps = { num: 60, den: 1 };
+    project.textTracks[0]!.clips[0]!.durationFrames = 1;
+    project.captionCues = [{ id: "last", start: 0, end: 1, text: "Hi" }];
+    const plan = planSubtitleOutput(project, { ...both, frameRate: "24" });
+    expect(plan.video?.totalFrames).toBe(1);
+    expect(plan.issues).toEqual([]);
+  });
+});
+
+describe("subtitle stacking", () => {
+  const area = { width: 100, height: 32, gap: 2 };
+  const size = () => ({ width: 80, height: 10 });
+  const cue = (id: string, start: number, end: number) => ({ id, trackId: "row", start, end, text: id });
+
+  it("keeps simultaneous cues stable and reuses a vacated slot at the exclusive end", () => {
+    const cues = [cue("a", 0, 5), cue("b", 0, 12), cue("c", 2, 3), cue("d", 5, 10)];
+    const result = planSubtitleStack(cues, area, item => item.id === "b" ? { width: 100, height: 20 } : size());
+    expect(result.placements.map(box => [box.cue.id, box.left, box.top])).toEqual([
+      ["a", 10, 22], ["b", 0, 0], ["d", 10, 22],
+    ]);
+    expect(result.overflow).toEqual([{ cue: cues[2], reason: "stack" }]);
+  });
+
+  it("reports oversized boxes without reserving space or measuring zero-frame cues", () => {
+    const result = planSubtitleStack([cue("instant", 0, 0), cue("wide", 1, 4), cue("tall", 1, 4),
+      cue("fits", 2, 4)], area, item => {
+      if (item.id === "instant") throw new Error("Unexpected measurement");
+      return { width: item.id === "wide" ? 101 : 100, height: item.id === "tall" ? 33 : 32 };
+    });
+    expect(result.overflow.map(issue => issue.reason)).toEqual(["width", "height"]);
+    expect(result.placements).toMatchObject([{ cue: { id: "fits" }, top: 0 }]);
+  });
+
+  it("uses selected burn rows across tracks without changing planned SRT bytes or timing", () => {
+    const project = multi();
+    const plan = planSubtitleOutput(project, { ...both, overrides: [{ kind: "dialogue", trackId: "titles", burn: true }] });
+    const before = serializePlannedSrt(plan, { acceptWarnings: true });
+    const cues = plan.video!.burned;
+    expect(planSubtitleStack(cues, area, size).placements.map(box => box.top)).toEqual([22, 10]);
+    expect(planSubtitleStack(cues, { ...area, height: 10 }, size).overflow).toMatchObject([
+      { cue: { trackId: "titles", id: "b", start: 30, end: 120 }, reason: "stack" },
+    ]);
+    expect(serializePlannedSrt(plan, { acceptWarnings: true })).toEqual(before);
+    expect(planSubtitleStack(planSubtitleOutput(project, both).video!.burned, area, size).placements).toHaveLength(1);
+  });
+
+  it("rejects invalid measurements and out-of-order intervals", () => {
+    expect(() => planSubtitleStack([cue("a", 0, 1)], area, () => ({ width: NaN, height: 1 }))).toThrow(RangeError);
+    expect(() => planSubtitleStack([cue("a", 2, 3), cue("b", 1, 4)], area, size)).toThrow(RangeError);
+  });
+});
+
+describe("static Dialogue delivery preflight", () => {
+  const selected: SubtitleOutputChoices = { ...both, overrides: [{ kind: "dialogue", trackId: "titles", burn: true }] };
+  const measure = () => ({ width: 100, height: 20 });
+  const options = { maxActiveBytes: 28672, acceptWarnings: true };
+
+  it("plans the complete reviewed timeline independently of later edits and the playhead", () => {
+    const project = multi();
+    const plan = planSubtitleOutput(project, selected);
+    project.settings.width = 1280;
+    project.dialogueTracks.length = 0;
+    const result = prepareDialogueDelivery(plan, measure, options);
+    if (!result?.ok) throw new Error("Expected a complete plan");
+    expect(result.area).toMatchObject({ width: 564, height: 316, x: 38, y: 22, gap: 4 });
+    expect(result.totalFrames).toBe(120);
+    expect(result.peakBytes).toBe(28672);
+    expect(result.events.map(e => [e.frame, e.remove.map(b => b.cue.id), e.add.map(b => b.cue.id)])).toEqual([
+      [0, [], ["a"]], [30, [], ["b"]], [60, ["a"], []], [120, ["b"], []],
+    ]);
+    plan.video!.burned[0]!.text = "Later";
+    expect(result.events[0]!.add[0]!.cue.text).toBe("Ready?");
+    expect(result.events[1]!.add[0]!.top).toBe(272);
+  });
+
+  it("releases adjacent cues before charging the next and scales with concurrency", () => {
+    const project = original();
+    project.captionCues = Array.from({ length: 1000 }, (_, i) => ({ id: String(i), start: i, end: i + 1, text: "Next" }));
+    const result = prepareDialogueDelivery(planSubtitleOutput(project, both), measure, { maxActiveBytes: 14336 });
+    expect(result).toMatchObject({ ok: true, peakBytes: 14336, totalFrames: 1000 });
+  });
+
+  it("rejects partial delivery for overflow or budget without changing standalone SRT", () => {
+    const plan = planSubtitleOutput(multi(), selected);
+    const before = serializePlannedSrt(plan, options);
+    expect(prepareDialogueDelivery(plan, measure, { ...options, maxActiveBytes: 28671 }))
+      .toEqual({ ok: false, reason: "budget", frame: 30 });
+    const overflow = prepareDialogueDelivery(plan, () => ({ width: 100, height: 310 }), options);
+    expect(overflow).toMatchObject({ ok: false, reason: "overflow", overflow: [{ cue: { id: "b" } }] });
+    expect(overflow).not.toHaveProperty("events");
+    expect(serializePlannedSrt(plan, options)).toEqual(before);
+  });
+
+  it("checks review and video eligibility before measuring anything", () => {
+    const unexpected = (): never => { throw new Error("Unexpected measurement"); };
+    expect(() => prepareDialogueDelivery(planSubtitleOutput(multi(), selected), unexpected, { maxActiveBytes: 1 }))
+      .toThrow(/accept the export warnings/);
+    expect(prepareDialogueDelivery(planSubtitleOutput(original(), video), unexpected, options)).toBeNull();
+    expect(prepareDialogueDelivery(planSubtitleOutput(original(), { ...both, video: false }), unexpected, options)).toBeNull();
+    const empty = original();
+    empty.textTracks = [];
+    expect(() => prepareDialogueDelivery(planSubtitleOutput(empty, both), unexpected, options)).toThrow(/EMPTY_VIDEO/);
+  });
+});
 
 describe("planned SRT files", () => {
   it("matches legacy bytes and produces no sidecar when SRT is off", () => {
@@ -142,6 +276,20 @@ describe("subtitle delivery planning", () => {
       .toMatchObject([{ code: "NO_VIDEO_FRAME", severity: "warning" }]);
     project.dialogueTracks[0]!.locked = false;
     expect(planSubtitleOutput(project, both)).toEqual(plan);
+  });
+
+  it("keeps visibility separate from SRT and rejects overrides from a different track namespace", () => {
+    const project = multi();
+    project.textTracks[0]!.visible = false;
+    const tracks = timedTextTracks(project);
+    const title = tracks.find(row => row.kind === "title" && row.id === "titles")!;
+    const speech = tracks.find(row => row.kind === "dialogue" && row.id === "titles")!;
+    expect(textOutputPreference(title, { kind: "title", trackId: title.id, srt: true }))
+      .toEqual({ burn: false, srt: true });
+    expect(textOutputPreference(speech, { kind: "dialogue", trackId: speech.id, burn: true }))
+      .toEqual({ burn: true, srt: true });
+    expect(() => textOutputPreference(title, { kind: "dialogue", trackId: speech.id, burn: true }))
+      .toThrow(/stale/);
   });
 
   it("applies track overrides to one delivery, even with shared names and IDs across kinds", () => {

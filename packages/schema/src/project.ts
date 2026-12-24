@@ -133,6 +133,13 @@ export const TextTrackSchema = z.object({
 });
 export type TextTrack = z.infer<typeof TextTrackSchema>;
 
+export const SubtitleSourceSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(255).regex(/^[^\\/\p{Cc}]+\.srt$/iu),
+  hash: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type SubtitleSource = z.infer<typeof SubtitleSourceSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: z.string().min(1),
@@ -144,6 +151,9 @@ export const ProjectSchema = z.object({
     fpsFromFirstImport: z.boolean(),
   }),
   assets: z.array(AssetSchema),
+  subtitleSources: z.array(SubtitleSourceSchema).refine(rows =>
+    new Set(rows.map(row => row.id)).size === rows.length &&
+    new Set(rows.map(row => row.hash)).size === rows.length, "Duplicate subtitle source.").optional(),
   tracks: z.array(TrackSchema),
   captionCues: z.array(CaptionCueSchema),
   textTracks: z.array(TextTrackSchema),

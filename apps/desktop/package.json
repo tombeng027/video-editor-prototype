@@ -7,7 +7,7 @@
   "main": "out/main.cjs",
   "scripts": {
     "setup:electron": "install-electron",
-    "build": "esbuild src/main.ts src/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=out --out-extension:.js=.cjs",
+    "build": "esbuild src/main.ts src/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=out --out-extension:.js=.cjs && node scripts/build-dialogue-dev.mjs",
     "dev": "pnpm build && electron .",
     "build:production": "node scripts/build-production.mjs",
     "start:production": "electron dist --ve-production",

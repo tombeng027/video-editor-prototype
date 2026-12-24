@@ -621,6 +621,136 @@ const show = (p: Project, duration: number) => {
   return render(<Preview project={p} clock={clock} config={{ url: "http://engine", token: "synthetic" }} />);
 };
 
+describe("continuous audio across frame 105", () => {
+  async function crossCut(stall: boolean, sound: "bed" | "linked" | "new track" = "bed") {
+    let now = 0;
+    let tick: (() => void) | undefined;
+    clock.dispose();
+    clock = new PlayheadClock({
+      now: () => now,
+      request: callback => { tick = callback; return 1; },
+      cancel: () => { tick = undefined; },
+    });
+    const p = project(clip("out", 45, 0, 60), clip("in", 105, 0, 90));
+    p.assets[0]!.hasAudio = sound === "linked";
+    p.assets.push({
+      id: "music", name: "music.wav", sourcePath: "C:\\music.wav", kind: "audio",
+      mediaMode: "reference", contentHash: "music", durationFrames: 120000,
+      fps: { num: 1000, den: 1 }, width: null, height: null, hasAudio: true, proxyPath: null,
+    });
+    p.tracks.push(
+      { ...p.tracks[0]!, id: "overlay", order: 1, clips: [clip("top", 75, 0, 30)] },
+      { id: "bed", kind: "audio", order: 2, locked: false, muted: false,
+        clips: [{ ...clip("sound", 0, 0, 3600), assetId: "music" }] },
+    );
+    if (sound === "new track") {
+      p.tracks.push({ id: "extra", kind: "audio", order: 3, locked: false, muted: false,
+        clips: [{ ...clip("extra-sound", 105, 0, 90), assetId: "music" }] });
+    }
+    const proto = HTMLMediaElement.prototype;
+    const times = new WeakMap<HTMLMediaElement, number>();
+    const paused = new WeakSet<HTMLMediaElement>();
+    const trace: string[] = [];
+    vi.spyOn(proto, "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) {
+      return times.get(this) ?? 0;
+    });
+    vi.spyOn(proto, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value) {
+      times.set(this, value);
+      if (this instanceof HTMLAudioElement) trace.push("audio seek");
+    });
+    vi.spyOn(proto, "readyState", "get").mockImplementation(function (this: HTMLMediaElement) {
+      return stall && clock.frame >= 105 && this instanceof HTMLVideoElement ? 1 : 4;
+    });
+    vi.spyOn(proto, "paused", "get").mockImplementation(function (this: HTMLMediaElement) {
+      return paused.has(this);
+    });
+    vi.spyOn(proto, "pause").mockImplementation(function (this: HTMLMediaElement) {
+      if (this instanceof HTMLAudioElement && !paused.has(this)) trace.push("audio pause");
+      paused.add(this);
+    });
+    vi.spyOn(proto, "play").mockImplementation(async function (this: HTMLMediaElement) {
+      trace.push(this.tagName + " start");
+      paused.delete(this);
+    });
+    const view = show(p, 3600);
+    act(() => clock.seek(104));
+    await act(async () => clock.play());
+    const audio = view.container.querySelector("audio")!;
+    expect(audio.paused || audio.muted || clock.buffering || clock.starting).toBe(false);
+    times.set(audio, 3.5);
+    trace.length = 0;
+    const hold = clock.hold.bind(clock);
+    vi.spyOn(clock, "hold").mockImplementation(owner => {
+      trace.push(owner.description ?? "hold");
+      hold(owner);
+    });
+    const pending = clock.startPending.bind(clock);
+    vi.spyOn(clock, "startPending").mockImplementation(owner => {
+      trace.push(owner.description ?? "start");
+      pending(owner);
+    });
+    const mute = vi.spyOn(audio, "muted", "set");
+    async function advance() {
+      const scheduled = tick;
+      tick = undefined;
+      if (!scheduled) throw new Error("Playback did not schedule the next frame");
+      now += 34;
+      await act(async () => scheduled());
+    }
+    await advance();
+    expect(clock.frame).toBe(105);
+    if (mute.mock.calls.some(([value]) => value)) trace.push("audio mute");
+    return { audio, trace, advance, ready() {
+      stall = false;
+      view.container.querySelectorAll("video").forEach(video => fireEvent.canPlay(video));
+    } };
+  }
+
+  it("crosses a prepared cut without decoder waits, audio drift correction or a stuck clock", async () => {
+    const { audio, trace, advance } = await crossCut(false);
+    expect(trace).toContain("VIDEO start");
+    await advance();
+    expect(clock.frame).toBe(106);
+    expect(trace).not.toContain("media readiness");
+    expect(trace).not.toContain("audio seek");
+    expect(clock.buffering || clock.starting || audio.paused || audio.muted).toBe(false);
+    expect(clock.playing).toBe(true);
+  });
+
+  it.each(["linked", "new track"] as const)("retains the boundary guard for %s audio", async sound => {
+    const { trace } = await crossCut(false, sound);
+    expect(trace).toContain("preview boundary");
+    expect(clock.buffering || clock.starting).toBe(false);
+  });
+
+  it("keeps the audio bed uninterrupted at a ready cut", async () => {
+    const { trace } = await crossCut(false);
+    expect(trace.filter(event => event.startsWith("audio ") || event === "AUDIO start"), trace.join(" → ")).toEqual([]);
+  });
+
+  it("resumes after an unready picture catches up if playback is still requested", async () => {
+    const { audio, ready, advance } = await crossCut(true);
+    expect(clock.buffering).toBe(true);
+    expect(audio.paused).toBe(true);
+    await act(async () => ready());
+    await advance();
+    expect(clock.frame).toBe(106);
+    expect(clock.playing).toBe(true);
+    expect(clock.buffering || clock.starting || audio.paused || audio.muted).toBe(false);
+  });
+
+  it("preserves user pause when the incoming picture becomes ready", async () => {
+    const { audio, ready, trace } = await crossCut(true);
+    expect(trace).toContain("media readiness");
+    expect(clock.buffering).toBe(true);
+    act(() => clock.pause());
+    await act(async () => ready());
+    expect(clock.buffering).toBe(false);
+    expect(clock.playing).toBe(false);
+    expect(audio.paused).toBe(true);
+  });
+});
+
 describe("preview clip boundary contract", () => {
   it("renders a saved regional animation without the developer experiment and restores normal media when removed", () => {
     const saved = clip("first", 0, 0, 60);
@@ -1043,7 +1173,7 @@ describe("preview clip boundary contract", () => {
     expect(screen.getByLabelText("Experimental prepared final frame")).toBe(prepared);
   });
 
-  it("limits the conservative candidate to one active ending and one upcoming player while paused or playing", () => {
+  it("adds a second conservative player only when the earliest endings coincide", () => {
     const p = project(clip("first", 0, 0, 30), clip("next", 30, 60, 90), clip("later", 60, 120, 150));
     p.tracks.push({ ...p.tracks[0]!, id: "other", order: 1, clips: [clip("other", 0, 0, 60)] });
     const view = show(p, 90);
@@ -1063,14 +1193,48 @@ describe("preview clip boundary contract", () => {
     expect(prepared.hasAttribute("src")).toBe(false);
     expect(outgoing.isConnected).toBe(false);
     expect(outgoing.hasAttribute("src")).toBe(false);
-    expect(view.container.querySelectorAll("video")).toHaveLength(4);
-    expect(screen.getByLabelText("Experimental prepared final frame").closest(".preview-media-frame"))
+    expect(view.container.querySelectorAll("video")).toHaveLength(5);
+    const pair = screen.getAllByLabelText("Experimental prepared final frame");
+    expect(pair).toHaveLength(2);
+    expect(pair[0]!.closest(".preview-media-frame"))
       .toBe(view.container.querySelector(".preview-media-frame"));
     act(() => clock.pause());
-    expect(view.container.querySelectorAll("video")).toHaveLength(4);
+    expect(view.container.querySelectorAll("video")).toHaveLength(5);
     fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    for (const player of pair) {
+      expect(player.isConnected).toBe(false);
+      expect(player.hasAttribute("src")).toBe(false);
+    }
     expect(view.container.querySelectorAll("video")).toHaveLength(2);
     expect(screen.queryByLabelText("Experimental prepared final frame")).toBeNull();
+  });
+
+  it("prepares two distinct final frames and seeks normally for a third simultaneous ending", () => {
+    const times = new WeakMap<HTMLMediaElement, number>();
+    vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) {
+      return times.get(this) ?? 0;
+    });
+    const seek = vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value) {
+      times.set(this, value);
+    });
+    const p = project(clip("base", 0, 0, 60));
+    p.tracks.push({ ...p.tracks[0]!, id: "top", order: 1, clips: [clip("top", 30, 0, 30)] },
+      { ...p.tracks[0]!, id: "third", order: 2, clips: [clip("third", 15, 0, 45)] });
+    const view = show(p, 60);
+    act(() => clock.seek(45));
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    const pair = screen.getAllByLabelText<HTMLVideoElement>("Experimental prepared final frame");
+    expect(pair).toHaveLength(2);
+    expect(pair[0]!.currentTime).toBeCloseTo(59 / 30);
+    expect(pair[1]!.currentTime).toBeCloseTo(29 / 30);
+    pair.forEach(player => fireEvent.seeked(player));
+    act(() => clock.play());
+    seek.mockClear();
+    act(() => clock.seek(59));
+    expect(pair.every(player => player.muted && !player.classList.contains("hidden"))).toBe(true);
+    const third = view.container.querySelectorAll(".preview-media-frame")[2]!.querySelector("video")!;
+    expect(seek.mock.instances).toContain(third);
+    expect(third.currentTime).toBeCloseTo(44 / 30);
   });
 
   it("uses paused conservative preparation on Play and releases it after seeking outside the horizon", () => {
@@ -1822,7 +1986,7 @@ describe("preview clip boundary contract", () => {
     expect(viewport.contains(frame)).toBe(true);
     expect(viewport.contains(zoomIn)).toBe(false);
     expect(zoomIn.closest("[data-preview-view-control]")).not.toBeNull();
-    expect(viewport.contains(screen.getByText(/Editing original|Optimized preview/))).toBe(false);
+    expect(screen.queryByText(/Editing original|Optimized preview/)).toBeNull();
     Object.defineProperties(viewport, { clientWidth: { value: 200 }, clientHeight: { value: 100 } });
     viewport.scrollLeft = 80;
     viewport.scrollTop = 30;
@@ -1949,24 +2113,20 @@ describe("preview clip boundary contract", () => {
     const props = { project: p, clock, config: { url: "http://engine", token: "synthetic" }, onRefreshStatus, onPreviewJob };
     const queued: ProxyState = { assetId: "a", state: "queued", percent: 0 };
     const view = render(<Preview {...props} proxyStates={new Map([["a", queued]])} />);
-    expect(screen.getByText(/Editing original.*queued/)).toBeDefined();
+    expect(screen.queryByText(/Editing original/)).toBeNull();
     expect(view.container.querySelector("video")?.getAttribute("src")).toContain("/media/a/source");
     expect(view.container.querySelector("video")?.className).toBe("");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel preparation" }));
-    expect(onPreviewJob).toHaveBeenCalledExactlyOnceWith("a", "cancel");
+    expect(screen.queryByRole("button", { name: "Cancel preparation" })).toBeNull();
     view.rerender(<Preview {...props} proxyStates={new Map([["a", { ...queued, state: "running", percent: 42 }]])} />);
-    expect(screen.getByText(/Editing original.*42%/)).toBeDefined();
+    expect(screen.queryByText(/42%/)).toBeNull();
     const diagnosticId = "00000000-0000-4000-8000-000000000075";
     view.rerender(<Preview {...props} proxyStates={new Map([["a", {
       ...queued, state: "failed", message: "Encoder failed.", diagnosticId,
     }]])} />);
-    expect(screen.getByRole("alert").querySelector("details")?.textContent).toContain("Encoder failed.");
-    expect(screen.getByRole("alert").querySelector("details")?.textContent).toContain(diagnosticId);
-    expect(screen.getByRole("alert").querySelector("details")?.open).toBe(false);
-    expect(screen.queryByText("Preparing preview…")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry preview" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Retry optimized preview" }));
-    expect(onPreviewJob).toHaveBeenLastCalledWith("a", "prepare");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "View preview problem" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry optimized preview" })).toBeNull();
+    expect(onPreviewJob).not.toHaveBeenCalled();
     view.rerender(<Preview {...props} project={{ ...p, assets: [{ ...p.assets[0]!, proxyPath: "proxies/a.mp4" }] }}
       proxyStates={new Map([["a", { ...queued, state: "done", percent: 100 }]])} />);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -2334,7 +2494,7 @@ describe("preview clip boundary contract", () => {
     const optimized = { ...original, assets: [{ ...original.assets[0]!, proxyPath: "proxies/a.mp4" }] };
     view.rerender(<Preview {...props} project={optimized} />);
     expect(video.getAttribute("src")).toContain("/source");
-    expect(screen.getByText(/pause to switch/)).toBeDefined();
+    expect(screen.queryByText(/pause to switch/)).toBeNull();
     expect(clock.playing).toBe(true);
     act(() => clock.pause());
     expect(video.getAttribute("src")).toContain("/proxy");

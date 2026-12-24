@@ -9,6 +9,8 @@ import { validateProject } from "@ve/timeline-core";
 
 export const PROJECT_FILE = "project.json";
 export const BACKUP_FILE = "project.json.bak";
+// Only projects with managed SRT sources need the new disk envelope.
+const SOURCE_VERSION = 10;
 export const PROJECT_SUBFOLDERS = ["media", "proxies", "candidates", "exports"] as const;
 
 export type StoreErrorCode = "ALREADY_EXISTS" | "NOT_FOUND" | "CORRUPT" | "UNSUPPORTED_PROJECT_VERSION" | "STORE_IO_FAILED" | "SAVE_FAILED" | "SAVE_CLEANUP_FAILED";
@@ -48,6 +50,12 @@ function parseProject(text: string): { project: Project | null; problem: string;
   catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     return { project: null, problem: "Invalid JSON." };
+  }
+  if (typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === SOURCE_VERSION) {
+    if (!("subtitleSources" in json) || !Array.isArray(json.subtitleSources) || !json.subtitleSources.length) {
+      throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Missing subtitle source list.");
+    }
+    json = { ...json, schemaVersion: STORAGE_VERSION };
   }
   if (typeof json === "object" && json !== null && "schemaVersion" in json && json.schemaVersion === STORAGE_VERSION) {
     if ("captionCues" in json) throw new StoreError("UNSUPPORTED_PROJECT_VERSION", "Mixed caption formats cannot be opened safely.");
@@ -111,7 +119,9 @@ async function persist(folder: string, project: Project, expectedMain?: Project)
     if (!expectedMain && previous.project?.schemaVersion === STORAGE_VERSION && validated.project.schemaVersion !== STORAGE_VERSION) {
       throw new StoreError("SAVE_FAILED", "A single-lane snapshot cannot replace a project with dialogue rows.");
     }
-    await writeFile(temp, JSON.stringify(toStoredProject(validated.project), null, 2), { encoding: "utf8", flag: "wx" });
+    const stored = toStoredProject(validated.project);
+    const disk = stored.subtitleSources?.length ? { ...stored, schemaVersion: SOURCE_VERSION } : stored;
+    await writeFile(temp, JSON.stringify(disk, null, 2), { encoding: "utf8", flag: "wx" });
     if (previous.project && previous.text !== null) {
       await writeFile(backupTemp, previous.text, { encoding: "utf8", flag: "wx" });
       await rename(backupTemp, path.join(folder, BACKUP_FILE));

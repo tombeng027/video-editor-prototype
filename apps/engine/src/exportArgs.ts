@@ -34,7 +34,8 @@ const gain = (volume: number | undefined) => volume === undefined || volume === 
  * Gaps are black and silent. Every visual layer's own sound is mixed unless split away or its track is muted.
  */
 export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string, ExportAsset>, outFile: string,
-  settings: ResolvedExportSettings = resolveExportSettings(plan), captionFile?: string, graphFile?: string
+  settings: ResolvedExportSettings = resolveExportSettings(plan), captionFile?: string, graphFile?: string,
+  dialogue?: { width: number; height: number; x: number; y: number; expression?: string }
 ): { args: string[]; filterGraph?: string } {
   const width = even(plan.width);
   const height = even(plan.height);
@@ -209,6 +210,15 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
     chains.push(`[vout]settb=expr=1/100,setpts=N,ass=filename=${captionFile},` +
       `settb=expr=${plan.fps.den}/${plan.fps.num},setpts=N[captionVideo]`);
     videoOutput = "captionVideo";
+  }
+  if (dialogue) {
+    inputs.push("-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${dialogue.width}x${dialogue.height}`,
+      "-framerate", rate, "-i", "pipe:0");
+    const overlay = dialogue.expression ? "timedDialogue" : inputIndex + ":v";
+    if (dialogue.expression) chains.push(`[${inputIndex}:v]setpts='${dialogue.expression}'[timedDialogue]`);
+    chains.push(`[${videoOutput}]settb=expr=${plan.fps.den}/${plan.fps.num},setpts=N[baseDialogue]`,
+      `[baseDialogue][${overlay}]overlay=${dialogue.x}:${dialogue.y}:format=yuv444:eof_action=repeat[dialogueVideo]`);
+    videoOutput = "dialogueVideo";
   }
   if (settings.width !== width || settings.height !== height ||
     settings.fps.num * plan.fps.den !== plan.fps.num * settings.fps.den) {

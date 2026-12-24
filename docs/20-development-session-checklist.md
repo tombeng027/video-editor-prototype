@@ -50,6 +50,11 @@ when an invariant changes.
 
 ## 2. Implement and maintain the related surfaces
 
+- [ ] For performance-sensitive work, apply the [performance principle](ARCHITECTURE.md#performance-principle).
+  Identify the benefit on capable hardware, the user-controlled fallback,
+  and which limits protect correctness. At handoff record measured gains,
+  costs and untested configurations alongside the affected checks.
+
 | Review every session | Update when affected | Source of truth |
 |---|---|---|
 | Plan and status | Record delivered work, remaining limitations and acceptance state; do not mark a whole milestone complete based on one slice | [Milestones](./09-milestones.md); [system status](./16-review-plan-and-system-status.md) for affected findings |
@@ -95,6 +100,16 @@ Important invariants:
 - [ ] When controls or settings change, cover their affected integration: existing
   preference and visibility gates, behavior while hidden, persistence/reset and
   release availability as applicable. Record any remaining manual acceptance.
+- [ ] For tests protecting a critical workflow, name the failure each test
+  must catch. Verify the intended failure on the original defect or with
+  an isolated negative control. Remove the fault and rerun the clean case.
+  Preserve assertions when updating mocks and check the real caller contract.
+- [ ] For asynchronous work, wait for observable events or drive the scheduler.
+  Check both the blocked state and eventual outcome, including cancellation
+  where relevant. Await rejection assertions. For playback, verify progress
+  after a boundary as well as arrival. Keep simulated and real-media evidence
+  separate. Confirm CI discovers the tests and distinguish passing checks
+  from checks required by repository rules.
 - [ ] Run the smallest related test selection, affected typechecks/lint and build
   when applicable. Documentation-only changes need no application build or tests
   unless a documentation-specific check covers them.

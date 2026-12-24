@@ -1,4 +1,5 @@
-import { dialogueRows, type Rational, type SingleLaneProject, type StoredProject } from "@ve/schema";
+import type { Rational } from "@ve/schema";
+import { resolveTimedTextStyle, timedTextTracks, type TimedTextSource, type TimedTextTrack } from "./timedText.js";
 
 /** Use kind, trackId and id together for navigation. */
 export type TranscriptEntry = Readonly<{
@@ -6,38 +7,36 @@ export type TranscriptEntry = Readonly<{
   start: number;
   end: number;
   text: string;
+  color?: string;
+  unsupportedStyle?: true;
 } & (
   | { kind: "title"; trackId: string; locked: boolean }
   | { kind: "dialogue"; trackId: string; locked: boolean; speakerName?: string; startOffset?: number; endOffset?: number }
 )>;
 
 /** Project confirmed entries only. Filter or style the result in the caller. */
-export function buildTranscript(project: Pick<SingleLaneProject, "textTracks" | "captionCues"> |
-  Pick<StoredProject, "textTracks" | "dialogueTracks" | "speakers">): readonly TranscriptEntry[] {
-  const rows = dialogueRows(project);
-  const speakers = new Map("speakers" in project ? project.speakers.map(s => [s.id, s.name] as const) : []);
-  const order = {
-    title: new Map(project.textTracks.map(track => [track.id, track.order])),
-    dialogue: new Map(rows.map(track => [track.id, track.order])),
-  };
+export function buildTranscript(project: TimedTextSource): readonly TranscriptEntry[] {
+  return transcriptFromTracks(timedTextTracks(project));
+}
+
+export function transcriptFromTracks(tracks: readonly TimedTextTrack[]): readonly TranscriptEntry[] {
+  const order = { title: new Map<string, number>(), dialogue: new Map<string, number>() };
   const entries: TranscriptEntry[] = [];
-  for (const track of project.textTracks) {
+  for (const track of tracks) {
+    const { kind, id: trackId, locked } = track;
+    order[kind].set(trackId, track.order);
     for (const clip of track.clips) {
-      entries.push({
-        kind: "title", trackId: track.id, locked: track.locked, id: clip.id,
-        start: clip.timelineStart, end: clip.timelineStart + clip.durationFrames, text: clip.text,
-      });
-    }
-  }
-  for (const track of rows) {
-    for (const cue of track.cues) {
-      const speakerName = cue.speakerId && speakers.get(cue.speakerId);
-      entries.push({
-        kind: "dialogue", trackId: track.id, locked: track.locked, id: cue.id,
-        start: cue.start, end: cue.end, text: cue.text,
+      const { id, text, start, end, speakerName, startOffset, endOffset } = clip;
+      const common = { trackId, locked, id, text, start, end };
+      const appearance = kind === "dialogue" && (track.style || clip.style)
+        ? resolveTimedTextStyle({}, track.style, clip.style) : undefined;
+      entries.push(kind === "title" ? { kind, ...common } : {
+        kind, ...common,
+        ...(appearance?.color && { color: appearance.color }),
+        ...(appearance && Object.keys(appearance).some(key => key !== "color") && { unsupportedStyle: true as const }),
         ...(speakerName && { speakerName }),
-        ...(cue.startOffset !== undefined && { startOffset: cue.startOffset }),
-        ...(cue.endOffset !== undefined && { endOffset: cue.endOffset }),
+        ...(startOffset !== undefined && { startOffset }),
+        ...(endOffset !== undefined && { endOffset }),
       });
     }
   }
