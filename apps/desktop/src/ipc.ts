@@ -3,6 +3,8 @@ import { clientOrigin } from "./clientOrigin.js";
 export const IPC_PICK_FOLDER = "ve:pick-folder";
 export const IPC_PICK_MEDIA = "ve:pick-media";
 export const IPC_REVEAL = "ve:reveal";
+export const IPC_WINDOW_PREFERENCE = "ve:window-preference";
+export const IPC_FRAME_MODE = "ve:frame-mode";
 
 export const MEDIA_EXTENSIONS = ["mp4", "mov", "mkv", "webm", "avi", "m4v", "mp3", "wav", "m4a", "aac"];
 

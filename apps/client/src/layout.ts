@@ -1,3 +1,24 @@
+export type Side = "Assets" | "Properties";
+export const defaultOpacity = { Assets: 95, Properties: 85 };
+export const opacityKey = "ve.drawer-opacity.v1";
+
+export function workspaceMode(width: number | null, height: number) {
+  if (!width) return "standard";
+  if (width < 800 || (width < 1152 && height > width)) return "portrait";
+  return width < 1152 ? "compact" : "standard";
+}
+
+export function readOpacity(storage: Pick<Storage, "getItem">) {
+  try {
+    const saved = JSON.parse(storage.getItem(opacityKey) ?? "{}");
+    const get = (key: Side) => Number.isFinite(saved[key])
+      ? clamp(Math.round(saved[key]), 40, 100) : defaultOpacity[key];
+    return { Assets: get("Assets"), Properties: get("Properties") };
+  } catch {
+    return { ...defaultOpacity };
+  }
+}
+
 export type PaneSizes = {
   assetsWidth: number;
   assistantWidth: number;
@@ -51,11 +72,11 @@ export function fitPaneWidths(sizes: PaneSizes, availableWidth: number): Pick<Pa
 export function fitTimelineHeight(preferred: number, available: number, expandText: boolean) {
   const requested = expandText ? Math.max(preferred, 440) : preferred;
   if (available <= 0) return requested;
-  // At minimum window size, reserve 210px for the upper panes and splitter.
-  // Taller workspaces keep at least half their height above the timeline.
-  const compactRows = 280;
-  const ceiling = Math.min(available - 210, Math.max(compactRows, Math.floor(available * 0.49)));
-  return Math.max(LIMITS.timelineHeight.min, Math.min(ceiling, Math.max(requested, compactRows)));
+  // Two 56px rows plus ruler, controls, scrollbar and padding. Leave room
+  // above for a second row of Preview tools on short, narrow desktops.
+  const twoRows = 230;
+  const ceiling = Math.max(twoRows, Math.floor(available * 0.49));
+  return Math.min(ceiling, Math.max(requested, twoRows));
 }
 
 export function loadSizes(storage: Pick<Storage, "getItem">): PaneSizes {

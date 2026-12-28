@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIZES, LIMITS, clampSize, fitPaneWidths, fitTimelineHeight, loadSizes, saveSizes } from "./layout.js";
+import { DEFAULT_SIZES, LIMITS, clampSize, fitPaneWidths, fitTimelineHeight, loadSizes, saveSizes, readOpacity, workspaceMode } from "./layout.js";
 import { fetchHealth, resolveEngineConfig } from "./engine.js";
 
 const memory = (initial?: string) => {
@@ -11,6 +11,21 @@ const memory = (initial?: string) => {
     },
   };
 };
+
+describe("adaptive workspace", () => {
+  it("uses the available workspace, including tall desktop windows", () => {
+    expect(workspaceMode(1152, 700)).toBe("standard");
+    expect(workspaceMode(960, 540)).toBe("compact");
+    expect(workspaceMode(960, 1100)).toBe("portrait");
+    expect(workspaceMode(600, 510)).toBe("portrait");
+  });
+  it("restores independent opacity values and rejects invalid local preferences", () => {
+    expect(readOpacity(memory('{"Assets":47,"Properties":92}'))).toEqual({ Assets: 47, Properties: 92 });
+    expect(readOpacity(memory('{"Assets":0,"Properties":150}'))).toEqual({ Assets: 40, Properties: 100 });
+    expect(readOpacity(memory('{"Assets":"80","Properties":60}'))).toEqual({ Assets: 95, Properties: 60 });
+    expect(readOpacity(memory("invalid"))).toEqual({ Assets: 95, Properties: 85 });
+  });
+});
 
 describe("layout persistence", () => {
   it("falls back to defaults for missing, corrupt or invalid data", () => {
@@ -50,9 +65,11 @@ describe("layout persistence", () => {
     expect(fitPaneWidths(sizes, 2400).assetsWidth).toBe(480);
     expect(fitTimelineHeight(520, 650, true)).toBe(318);
     expect(fitTimelineHeight(520, 1200, false)).toBe(520);
-    expect(fitTimelineHeight(160, 650, false)).toBe(280);
-    expect(fitTimelineHeight(700, 490, true)).toBe(280);
-    expect(fitTimelineHeight(700, 550, false)).toBe(280);
+    expect(fitTimelineHeight(160, 650, false)).toBe(230);
+    expect(fitTimelineHeight(700, 490, true)).toBe(240);
+    expect(fitTimelineHeight(700, 550, false)).toBe(269);
+    expect(fitTimelineHeight(280, 440, false)).toBe(230);
+    expect(fitTimelineHeight(280, 640, false)).toBe(280);
     expect(fitTimelineHeight(280, 1000, true)).toBe(440);
   });
 
