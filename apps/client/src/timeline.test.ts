@@ -6,7 +6,7 @@ import { activeAudioClipsAt, activeClipAt, audioSourceSeconds, clampToProxy, nee
 import {
   planAddAudioTrack, planAddToTimeline, planAddVisualTrack, planDelete, planReorderAudioTrack, planSplitAudio,
   planRemoveAsset, planRemoveTrack, planReorderVisualTrack, planSetTrackMuted, planSplit, planTrim,
-  copyTimelineClip, planPasteClip,
+  copyTimelineClip, planPasteClip, fitMediaDrop, planMove,
 } from "./timelineOps.js";
 import { MIN_ZOOM, clampZoom, framesToPx, pxToFrame, rulerTicks, snapClipFrame } from "./timelineMath.js";
 
@@ -361,6 +361,45 @@ describe("planAddToTimeline", () => {
   });
 });
 
+describe("media track safeguards", () => {
+  const clip = (id: string, timelineStart: number, duration = 30): Clip =>
+    ({ id, assetId: asset.id, timelineStart, sourceIn: 0, sourceOut: duration, speed: 1, audioLinked: true });
+  const row = { id: "visual", kind: "video" as const, order: 0, muted: false, locked: false,
+    clips: [clip("one", 30), clip("two", 60), clip("three", 90)] };
+  it("previews gaps, ties, unequal durations and blocked drops without trimming", () => {
+    expect(fitMediaDrop(row.clips, "three", 0, 30)).toBe(0);
+    expect(fitMediaDrop(row.clips, "three", 30, 30)).toBe(0);
+    expect(fitMediaDrop(row.clips, "three", 55, 30)).toBe(90);
+    expect(fitMediaDrop(row.clips, "other", 60, 20)).toBeNull();
+    expect(fitMediaDrop([clip("a", 0)], "other", 1, 40)).toBe(30);
+    expect(fitMediaDrop([clip("a", 30)], "other", 30, 30)).toBe(0);
+    const p = { ...base(), tracks: [row] };
+    expect(planMove(p, "three", 35, row.id).ok).toBe(false);
+    const plan = planMove(p, "three", 0, row.id);
+    if (!plan.ok) throw Error(plan.message);
+    const moved = applyCommands(p, plan.commands);
+    if (!moved.ok) throw Error(moved.error.message);
+    expect(moved.project.tracks[0]!.clips).toEqual(expect.arrayContaining(row.clips.slice(0, 2)));
+    expect(apply(moved.project, moved.inverse).tracks).toEqual(p.tracks);
+  });
+  it("rejects stale or locked deletion and restores linked clips in one undo", () => {
+    const linked = { ...row, id: "other", order: 1, clips: [{ ...clip("keep", 12), linkedClipId: "two" }] };
+    const p = { ...base(), tracks: [linked, row] };
+    expect(planRemoveTrack(p, row.id, { ...p }).ok).toBe(false);
+    const locked = { ...p, tracks: [{ ...linked, locked: true }, row] };
+    expect(planRemoveTrack(locked, row.id, locked).ok).toBe(false);
+    const plan = planRemoveTrack(p, row.id, p);
+    if (!plan.ok) throw Error(plan.message);
+    const deleted = applyCommands(p, plan.commands);
+    if (!deleted.ok) throw Error(deleted.error.message);
+    expect(deleted.project.tracks).toEqual([{ ...linked, clips: [clip("keep", 12)] }]);
+    const undo = applyCommands(deleted.project, deleted.inverse);
+    if (!undo.ok) throw Error(undo.error.message);
+    expect(undo.project.tracks).toEqual(p.tracks);
+    expect(apply(undo.project, undo.inverse).tracks).toEqual(deleted.project.tracks);
+  });
+});
+
 describe("planRemoveAsset and planRemoveTrack", () => {
   it("plans removal of an unused asset and rejects an asset with clips", () => {
     const project = base();
@@ -651,6 +690,61 @@ describe("PlayheadClock", () => {
     scheduler.advance(1000);
     expect(clock.playing).toBe(false);
     expect(clock.position).toBe(0);
+  });
+
+  it.each([60, 120, 144])("keeps elapsed time across 167 ready cuts at %i Hz", hz => {
+    const { scheduler, clock } = make(6000);
+    const cuts = Array.from({ length: 21 }, (_, i) =>
+      [0, 15, 30, 45, 75, 105, 135, 180].map(frame => i * 255 + frame)).flat().slice(1);
+    const visited: number[] = [];
+    clock.onAdvance((from, to) => {
+      const next = cuts[visited.length];
+      return next !== undefined && from < next && next <= to ? next : to;
+    });
+    clock.onTick(() => {
+      if (clock.position === cuts[visited.length]) visited.push(clock.position);
+    });
+    clock.play();
+    for (let i = 1; i <= 180 * hz; i++) scheduler.advance(i * 1000 / hz - scheduler.now());
+    expect(visited).toEqual(cuts);
+    expect(clock.position).toBeCloseTo(5400, 6);
+  });
+
+  it("visits adjacent cuts in order after a late tick without rescaling prior time", () => {
+    const { scheduler, clock } = make();
+    clock.configure({ num: 30000, den: 1001 }, 90);
+    clock.onAdvance((from, to) => [5, 6].find(frame => from < frame && frame <= to) ?? to);
+    clock.play();
+    scheduler.advance(240);
+    expect(clock.position).toBe(5);
+    clock.setRate(2);
+    scheduler.advance(10);
+    expect(clock.position).toBe(6);
+    scheduler.advance(10);
+    expect(clock.position).toBeCloseTo(280 * 30 / 1001, 8);
+  });
+
+  it.each(["pause", "seek", "hold", "start", "configure"])("drops the remainder of a cut on %s", action => {
+    const { scheduler, clock } = make();
+    clock.onAdvance((from, to) => from < 5 && to >= 5 ? 5 : to);
+    clock.play();
+    scheduler.advance(180);
+    expect(clock.position).toBe(5);
+    const owner = Symbol();
+    if (action === "seek") clock.seek(20);
+    else if (action === "configure") clock.configure(fps, 120);
+    else {
+      if (action === "pause") clock.pause();
+      if (action === "hold") clock.hold(owner);
+      if (action === "start") clock.startPending(owner);
+      scheduler.advance(1000);
+      expect(clock.position).toBe(5);
+      if (action === "pause") clock.play();
+      if (action === "hold") clock.release(owner);
+      if (action === "start") clock.startFinished(owner);
+    }
+    scheduler.advance(100);
+    expect(clock.position).toBeCloseTo(action === "seek" ? 23 : 8);
   });
 
   it("allows an advance guard to stop exactly at a boundary", () => {
