@@ -4,28 +4,304 @@
 
 ## Editor priorities
 
-Use [the M3 handoff](09-milestones.md#current-handoff)
-for current scope. These are queued reports, not authorizations to change
-playback, clip movement or layout. Playback is the active engineering priority.
+**Phase A, December 28.** Owner accepted crop selection, subtitle color
+editing and media movement. Resizing felt smooth. The approved workspace
+plan keeps independent desktop panels, shares one compact dock and uses
+left Assets and right Properties overlay drawers in narrow windows.
+Choose the mode from available workspace dimensions, never video aspect.
+Keep the timeline reachable and the same editors mounted across changes.
+Opening a drawer must preserve Preview dimensions. Give each drawer a
+40–100% background opacity control (95% Assets, 85% Properties), remember
+it locally and keep inputs readable. Hold Peek to hide the drawer without
+passing clicks through. Release, cancellation or focus loss restores it.
+Check keyboard access, selection, saved layout reset and small windows
+before accepting the lower desktop width. No project or export changes.
 
-1. **Transition audio.** See the [playback assessment](#playback-coordination-assessment).
-   Paired preparation remains opt-in. Sustained
-   clock drift, renderer memory growth and three-way waits remain open.
-2. **CROP-02.** Fixed locally. Owner acceptance pending. See the December 19 report below.
-3. **Small windows.** Verify compact controls and Preview space before
-   revisiting default sizes or constraints. See deferred resolution review.
-4. **MOVE-01.** Compare crossing a clip with landing on it. Decide collision
-   semantics before changing existing edits or ripple behavior.
-5. **Populated media deletion.** Resolve cross-track clip links before
-   extending confirmed deletion beyond Text and Subtitle tracks.
+**Local implementation.** Standard mode starts at 1152 CSS px. Below that,
+the shared dock becomes an overlay below 800 px or when the workspace is
+taller than wide. The desktop window now allows 600 px width where available.
+Panel visibility is session-local per mode. Opacities persist per device.
+The Assistant placeholder shares the compact dock or overlay.
+Electron checks at 1280×720, 960×620, 600×620, 680×980, 960×1280 and
+1536×864 preserved mounted panes. Overlay toggles preserved the viewport
+and timeline rectangles. At 600×960 a captured mouse release outside Peek
+restored the panel. Top and transport controls scroll horizontally at 600 px.
+The rebuilt desktop also reported a 600×620 minimum and passed pointer
+Peek and release at 600×750 outer size (584×685 content). The focused
+client and modal suites passed 141 tests. Check OS scaling and readability
+on the owner's display.
+
+Prior desktop checks cover crop handles, Escape and Undo, color changes,
+reset and mixed-color export. Further playback work
+awaits [tester feedback](10-future-features.md#brief-preview-speedups).
+Phase 17, device calibration and an alternative audio clock remain deferred.
+
+Use [the M3 handoff](09-milestones.md#current-handoff)
+for current scope. Dated reports below retain the original observations.
+
+1. **Transition audio (deferred).** See the [playback assessment](#playback-coordination-assessment).
+   Paired preparation remains opt-in. The clock fix passed the sustained
+   fixture. [Idle recovery](#phase-5-renderer-memory) was substantial.
+   [Phase 7](#phase-7-playback-readiness) stopped rapid restarts in the
+   paired fixture. [Phase 8](#phase-8-restart-timing) isolated restart
+   jumps in reported audio time. [Phase 9](#phase-9-output-continuity)
+   confirmed skipped and repeated audio. [Phase 10](#phase-10-direct-and-coordinated-restarts)
+   isolated startup and seek effects. [Phase 11](#phase-11-web-audio-scheduling)
+   preserved source continuity in isolation. [Phase 12](#phase-12-output-latency)
+   found output delay. [Phase 13](#phase-13-presentation-sync) measured
+   increasing audio lag after two restarts. [Phase 14](#phase-14-repeated-restarts)
+   found shifts in both directions over longer sequences. [Phase 15](#phase-15-single-start)
+   removed duplicate starts in isolation. [Phase 16](#phase-16-presentation-timing)
+   separated output delay from restart variation. Sync remains unresolved.
+2. **CROP-02.** Fixed locally and accepted December 28. See the December 19 report below.
+3. **Compact workspace.** Preview tools wrap at narrow widths. At 960 × 620
+   the 108 px toolbar overflow fell to zero with the same 266 × 149 landscape
+   viewport. Timeline fitting reserves 230 px for two rows and caps height
+   at 49% of available space where possible. Saved preferences remain intact.
+   Electron viewport checks spanned 960 × 560 to 2560 × 1080 on a portrait
+   project, including a selected row and 137 px of scroll area at minimum.
+   These were emulated desktop sizes, not separate displays or mobile support.
+4. **MOVE-01.** Ordinary media drags use the nearest free edge of the clips
+   under the destination, earlier on ties. No fit cancels the drop. Crossing
+   a gap never shifts neighbors. Explicit trims and asset insertion retain
+   their own ripple rules. Escape and lost capture cancel a move.
+5. **Populated media deletion.** Cancel is focused first. Review shows
+   the clip count and linked tracks. Confirming detaches surviving references
+   in one undoable batch. Stale reviews and changes to locked rows are blocked.
+   An isolated Electron copy with a synthetic audio link passed cancellation,
+   deletion of 56 visual clips, Undo, Redo and Undo back to 113 clips.
 
 Keep the dated assessments below as evidence. The main remaining Text
 limitation is visual consistency. Adding SRT options does not resolve it.
 
+### Application shell
+
+December 28, Phase B1. Home and Editor share a Windows title area with
+native window controls, Settings and Help (including troubleshooting).
+Keep the project identity and save state visible. Projects, Undo, Redo
+and Export retain their existing guards. Secondary actions appear inline
+when their labels fit and move together into a grouped Application menu
+otherwise. The compact workspace places both switches above the right dock.
+When collapsed they stay at the right of Preview.
+
+The default Windows menu bar cannot be shown with the hidden title bar
+in the tested Electron build. Pressing and releasing Alt alone opens the
+registered native menu as a popup. Its text editing, developer, zoom and
+window commands remain separate from timeline commands.
+
+Isolated Windows checks across 600, 800, 980, 1152, 1280 and 1440 px
+showed no header overflow. Export ended 8 px before the native controls.
+Verified compact switch placement, Help via overflow, maximize/restore
+and unchanged window title. Injected Alt+X opened no native menu and
+bare Alt opened one. The focused modal and Timeline suites passed 167 tests.
+Physical Snap Layouts, dragging, OS scaling and visual acceptance remain open.
+
+### Text and subtitles panel
+
+Phase B2, December 28. Text & Subtitles occupies the Assets space on demand.
+The standard layout keeps the list next to Preview while Properties edits
+the selection. Compact and portrait switch to Properties on entry selection.
+Close list restores the underlying workspace. Reset layout closes the list.
+The older single-lane replacement and export controls remain in the list.
+
+The focused caption, modal and timeline suites passed 202 tests. On an
+isolated Electron project, cancelling one-time review created no asset.
+A managed two-entry SRT with overlaps produced two Text rows. Reopening
+in compact mode, the first list entry showed the expected words in
+Properties and preserved timeline height.
+
+## Ube Studio visual pass
+
+December 28, 2026 · Phase B3, in progress. The owner selected
+[Ube Pao with the TB cap](../apps/client/src/brand/ube-pao-tb.png) for the loading screen.
+Keep the soft purple slime outline, glossy eyes, curved facial marks, small
+smile and goatee. The charcoal cap has a white TB patch, white band and blue
+buckle. Use this transparent master instead of regenerating the character.
+The [U mark](../apps/client/src/brand/ube.svg) and
+[small mark](../apps/client/src/brand/ube-small.svg) live in the client.
+Keep the mascot separate from the app icon.
+
+The local walkthrough is `Ube Studio - Design Review/TB-Pao.html` beside the
+repository. Earlier previews and the first ZIP contain older artwork.
+Treat the walkthrough as a visual reference only. Its example projects,
+artwork, progress, navigation and controls are simulated. The client owns
+the integrated artwork.
+
+### Implementation order and acceptance
+
+1. **B3.1 · Identity and Home header, implemented locally.** Client
+   `styles.css` and `Landing.tsx` scope Studio styling to Home.
+   The palette uses charcoal canvas #0e111a, panels #191d29, raised surfaces
+   #242938, text #f4f4ff, secondary text #a9b0c6, primary violet #7938f2,
+   lavender #ba9bff and cyan #1ce0eb. Use Segoe UI with system fallbacks.
+   The mark accompanies the Ube Studio heading.
+   Use the simplified mark below 48 px. Keep ApplicationHeader responsible
+   for global commands. Compare before and after at standard, compact and
+   portrait widths. Check keyboard focus, readable contrast and no clipping.
+   At 1440, 900 and 390 px, Edge showed no horizontal overflow, visible
+   cyan Create focus and 56, 56 and 40 px marks respectively. With one
+   sample recent project, all five buttons retained labels, availability
+   and horizontal fit against the previous styling. Check the native
+   header and editor on the owner's display before extending the theme.
+2. **B3.2 · Loading, implemented locally.** Within Landing's initial engine wait, show the
+   wordmark, a small hopping Pao and real status text. Start with a 72 px
+   image box, 25 px hop and 1.1 s cycle, a soft landing and shadow.
+   Animate transform and opacity only. Reserve space, use decorative alt
+   text and announce status changes once. Respect reduced motion with a
+   static pose and allow motion to stop during a long wait. No fake
+   percentage or replay on a Recents refresh. Test ready
+   immediately, delayed readiness, unavailable engine and recovery. Keep
+   errors and available recovery actions visible. Stop animation on exit.
+   Desktop starts the engine before loading the client. Covering that
+   earlier interval requires a separate desktop decision. Never change
+   preview playback preparation to drive application startup.
+   Pao rests after three hops or immediately with reduced motion. The
+   decorative line does not measure progress. The first error restores
+   Home with the engine message and existing polling. Header Help stays
+   available throughout.
+   After the first native run the owner approved an 800 ms launch minimum,
+   replacing the original no-delay rule. Start the timer on initial Home
+   mount while health resolves. Fetch Recents as soon as the engine is
+   ready. Reveal Home when both health and the minimum are satisfied,
+   without waiting on Recents. Fade Home in over 150 ms while interactive.
+   Errors bypass the wait and fade. Reduced motion keeps the same minimum
+   with a static mascot and no fade. Returning from a project skips both.
+   Client typecheck and 133 modal tests passed. With immediate simulated
+   health, Edge measured 815 ms to Home and a 150 ms fade. Reduced motion
+   measured 811 ms with no animation.
+   Headless Edge with a held health response showed both animations and
+   no horizontal overflow at 1440, 900 and 390 px. Reduced motion disabled
+   the hop and releasing the response restored Home with sample Recents.
+3. **B3.3 · Project selection, implemented locally.** Keep Create and Open prominent above
+   Recents. Use existing project metadata and lightweight fallback artwork.
+   Keep listRecent request ordering and open guards in Landing. Verify
+   empty, loading, stale response, missing project, long paths and retry.
+   A cancelled picker returns focus and a repeated click opens only once.
+   Avoid new thumbnail jobs, sorting or project storage changes.
+   Home displays up to three columns of buttons in engine order. Covers
+   derive from folder names without reading media. Unavailable means the
+   engine could not find or read the project. Open project remains the
+   recovery path. Keyboard focus reveals truncated paths. Edge with sample
+   metadata showed no horizontal overflow at 1440, 800, 600 and 390 px,
+   including long names and paths at 390 px. The narrowest check is a
+   browser stress case. Check real project names and reopening in Windows.
+4. **B3.4 · New Project, implemented locally.** Restyle NewProjectDialog within the existing
+   Modal. Preserve name, folder picker, resolution, frame rate and first
+   import matching. Verify validation, picker cancellation, default folder
+   failure, keyboard dismissal and single submission while busy. Confirm
+   the resulting project settings match the current flow.
+   Canvas buttons use the existing resolution index. Each shape remembers
+   its last selection only while the dialog is open. The preview below
+   Location shows the final path using projectFolderFor. A focused test
+   verified the creation request after switching from 4K through portrait
+   and square and back, with 30000/1001 fps and first-video matching.
+   Headless Edge showed the Create action without scrolling at 1440 × 900,
+   800 × 680, 600 × 620 and 390 × 800 with a sample location.
+5. **B3.5 · Editor.** Extend reviewed styles to shared controls in small
+   groups. Keep the preview visually neutral, preserve track distinctions,
+   selection, warning and lock states, and keep decorative art off footage.
+   Recheck [adaptive workspace](13-run-and-manual-testing.md#adaptive-workspace)
+   with real footage, drawers, header overflow and Text & Subtitles.
+   No changes to panel geometry, shortcuts, timeline gestures or export.
+
+For each slice, review the focused diff, run relevant component checks
+against observable states and inspect the rendered result. Record evidence
+and remaining manual checks in Milestones. Update Help when visible labels
+or paths change. Keep native frame, package identity, data directories,
+project formats, AI assistant work and release branding outside this plan.
+
+### Theme rollout and gates
+
+The December 28 review found that ordinary selected offline video clips
+lost their selection border. Selected offline audio kept the dashed edge
+but lost its warning fill. A single accent also controls primary buttons,
+focus, splitters and canvas handles. The previous selected video label
+measured 3.75:1. Do not recolor those roles with one global replacement.
+
+The owner approved the visual direction. The [review fixture](../apps/client/theme-review/)
+now drives [the client theme module](../apps/client/src/theme.ts) in a
+temporary profile. It has no duplicate palette or overlay stylesheet.
+The original comparison HTML remains a historical reference. Checks
+require no personal assets.
+
+1. **B3.5a implemented locally.** Ube Dark and Purple are the live defaults.
+   Application colors, keyboard focus, canvas handles, warning, lock and
+   clip fills have separate roles. The red playhead and neutral surround
+   remain independent of action colors. A white inset selection mark keeps
+   offline fills and dashed borders intact. Short clips use a thinner mark.
+   These changes affect appearance only. The remaining passes still need
+   to cover individual components, especially hardcoded dark surfaces.
+2. **B3.5b implemented locally.** [Preferences](../apps/client/src/appearance.ts)
+   apply before first render on regular launches. Appearance provides Dark, Light and Follow
+   system plus Purple, Blue, Cyan, Green, Orange and Pink. A successful save
+   updates colors immediately. Reset affects only theme and accent. The
+   client handles malformed data, failed reads and writes. A desktop
+   restart restored Light in a temporary profile.
+3. **B3.5c implemented locally.** Header and Windows controls share frame
+   colors. Assets and Properties use themed focus, fields and portrait
+   label backgrounds. Opacity and Peek retain their existing behavior.
+4. **B3.5d implemented locally.** The compact row tightens spacing at
+   720px and below without changing command order. Check Speed visibility,
+   active Snap and Follow indicators, select borders and loading text
+   against the fixed preview surround in both themes. Crop shares the
+   pressed style. Loading contrast uses a temporary status element.
+5. **B3.5e implemented locally.** Muted audio and hidden Text use patterned
+   fills with opaque labels and selection. Muting video keeps its picture
+   unchanged. Locked Text omits trim handles and move guidance. The review
+   project includes a locked, hidden title. Tab from its lock must show focus
+   on its menu. Additional DOM samples check compact selection, offline
+   borders, muted audio and locked lane patterns across the theme matrix.
+   These style checks do not exercise playback or editing commands.
+6. **B3.5f enabled locally.** Home, startup, New Project, shared dialogs,
+   menu focus, Settings and Help use theme colors. The [manual checks](13-run-and-manual-testing.md#theme-review)
+   use the regular launcher. The automated fixture uses standard Vite mode
+   in an isolated profile. Defer density, custom colors and motion preferences.
+7. **Animation creator follow-up.** The preview button and selected region
+   number use the action accent. Other numbers use white on the neutral
+   stage. The settings panel and library fields follow the app palette.
+   Keep destructive actions red and preserve picture and checkerboard colors.
+   The desktop check opens a selected still in four quarters, selects region
+   2 and compares a 24 × 24 picture sample across Dark/Purple and Light/Green
+   at 600 × 740 and 1440 × 900. This adds four creator captures. It does
+   not verify full-frame color accuracy, animation playback or export.
+
+Run from the repository root with installed workspace dependencies.
+
+- `pnpm run test:theme` checks the client's opaque palettes. Text must
+  reach 4.5:1 and tested focus and scrollbar pairs must reach 3:1. The
+  preference suite checks invalid storage, failures, restoration, reset,
+  listener disposal and explicit versus system choices. The
+  existing Vitest include and CI's `pnpm test` discover the file. This
+  cannot establish contrast over transparent surfaces.
+- `pnpm run test:theme:desktop` is a local Electron check with a synthetic
+  chart. Pass an optional local PNG path as the script argument for art
+  review. It prints a temporary directory containing six Purple screenshots
+  plus two Appearance, four portrait drawer and eight Home, New Project,
+  application menu and Help captures. Check the first startup gradient,
+  selected canvas shape and Create hover with the chosen accent. Drawer checks
+  cover 40% opacity, heading contrast against black and white, and Peek.
+  The simulated bridge checks mode requests. Verify native Windows changes
+  separately after rebuilding the desktop shell.
+  The gate changes preferences through Home,
+  verifies the first mounted screen after reload, changes the simulated OS
+  theme with Settings closed, checks the editor at minimum size and resets
+  without losing selection. The matrix uses the same save path.
+  It needs a desktop session and installed Electron. No CI desktop job was added.
+- The matrix runs 2 themes × 6 accents × 3 sizes. Compare header, frame,
+  transport, clip and playhead geometry to Ube Dark with Purple
+  in the same build. Check Play and Export colors, clip fills, selection and
+  offline combinations. The test must detect a missing selection outline
+  and pass again after removing the fault. The clip combination checks exercise CSS on a DOM copy.
+  The first selection uses an actual pointer event. Compare the center
+  48 × 48 preview sample across Purple themes. This does not verify export,
+  full-frame fidelity, full application restart or geometry across builds.
+- Before approval, inspect both themes at desktop, compact and portrait
+  widths. Keep the synthetic pass distinct from real-media acceptance.
+
 ## SRT files in Assets
 
 Implemented 2026-12-23. Assets → Add SRT stores a reusable project copy.
-Properties → Import SRT remains a one-time import. Both use the same
+Assets → SRT options offers one-time import without a copy. Both use the same
 review and approval flow. Identical content is rejected within a project.
 Move the subtitles directory with the project. Older builds cannot open
 projects containing managed SRT assets.
@@ -182,9 +458,761 @@ at 60/120/144 Hz the unguarded clock tracked elapsed time. Clamping each
 crossing to the boundary lost 1417/683/965 ms respectively, matching the
 sum of discarded fractional advances. These are simulation results only.
 The mechanism can accumulate drift. Its exact contribution in Electron
-is unmeasured. Next test preserving fractional time across ready cuts
-while landing on each boundary and clearing residual time on genuine
-waits, pauses and seeks. Timing changes require approval.
+was unmeasured in Phase 3.
+
+#### Phase 4 clock accuracy
+
+2026-12-24, local branch `fix/playback-clock-drift` from `b418ba8`.
+All three deterministic cases reproduced the loss before the fix. Carrying
+unused project frames into the next guarded advance visited all 167 cuts
+and reached frame 5400 after 180 seconds at 60, 120 and 144 Hz. Tests also
+cover adjacent cuts, fractional fps, speed changes, real waits, pause and seek.
+215 focused timeline and Preview tests, client typecheck and targeted lint passed.
+
+Repeated the Phase 3 Electron fixture once with paired preparation enabled.
+Median audio position minus displayed playhead was −13, −12 and −14 ms
+by minute, previously +37, +122 and +208 ms. Sampled offsets stayed within
+one 30 fps frame. No unsolicited audio pause, wait or seek events. Pause
+held, the ruler seek landed at 3.000 s and playback resumed to 7.194 s.
+These measurements do not verify speaker output or displayed pixels.
+
+The recorder drained samples every second. Median renderer working set
+still rose from 315 to 320 to 387 MiB, peaking at 401 MiB with at most six
+video elements. Check repeated playback and idle recovery before attributing
+growth to a leak. Three-way fallback and default settings remain unchanged.
+
+#### Phase 5 renderer memory
+
+2026-12-24, investigation only. Same 168-clip timeline, 30 fps, 1×,
+standalone conservative preparation, one 200 s WAV from repeated demo
+audio. Sampled Electron renderer working set, V8 heap, DOM counts and
+attached players about once per second. Samples were written outside the
+renderer. Requested diagnostic garbage collection only at baseline and
+after each idle period. No application cleanup or default changes.
+
+Repeated the first 60 seconds in one process, seeking back between runs.
+Measurements in MiB. The default pass ran last in a warm session.
+
+| Mode | Peak playing | At pause | After 15 s idle | After collection | JS heap after collection |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Paired 1 | 335 | 330 | 206 | 206 | 26.93 |
+| Paired 2 | 306 | 300 | 216 | 213 | 27.11 |
+| Paired 3 | 319 | 311 | 217 | 214 | 27.44 |
+| Default | 271 | 266 | 264 | 209 | 27.07 |
+
+Paired passes each settled at 2,213 DOM nodes and 803 event listeners
+after collection. At most six video elements were attached versus four
+in the default pass. One audio element remained. Run order and differing
+idle behavior prevent assigning a fixed memory cost to the extra players.
+
+In a fresh process, three minutes without pausing averaged 336, 358 and
+366 MiB by minute. Working set rose from 213 at baseline to 400 at pause,
+fell naturally to 229 by idle second nine, reached 233 at 25 seconds and
+settled at 230 after collection. JS heap went from 25.90 to 26.99 after
+collection. Visual clips ended at 178.5 seconds, leaving fewer attached
+players at the end. The short passes also recovered with pictures active.
+
+No evidence here of unbounded player accumulation or a need for forced
+collection in the app. This does not rule out longer-term retention or
+measure GPU, engine or total system memory. Before changing defaults,
+compare representative real footage in separate fresh processes with
+identical paused frames, resource measurements and sync checks.
+
+#### Phase 6 playback benchmark
+
+2026-12-24, local Phase 4 code. Fresh Electron process, project and
+profile per trial on a Ryzen 5 7600 system with RX 7600 XT and integrated
+graphics. Development client, 1152×720 window, 1080p30 project at 1×.
+Use the first 36 seconds of the 1080p H.264 editor demo recording with
+audio removed. The 3840×2160 stress source was derived from that recording
+using x264 veryfast CRF 21. It differs in encoding as well as dimensions.
+The source bitrates were about 1.2 and 1.7 Mbps. No native 4K camera
+footage was tested. Observed video widths matched the inputs.
+
+Reuse the Phase 3 independent audio fixture for three 255-frame cycles
+(24 visual clips). Use source offsets to exercise seeking within a file.
+For visual row 1 or 2, source in equals absolute start plus 30 times row
+plus 20 times (absolute start modulo 7), all in frames. The extra row
+test adds [60,105) in each cycle. Use a continuous reference WAV.
+Compare default and standalone conservative paired preparation twice,
+reversing their order per resolution. No short-segment experiments.
+
+Measure audio pause-to-playing event intervals for pauses starting before
+25.5 s of audio time. Count pauses lasting at least one project frame
+(33.33 ms) separately from short bursts. These are player events.
+They cannot establish audible silence, subjective quality or frame fidelity.
+Sample audio minus displayed whole-frame time every 100 ms after the
+first 500 ms. Report the 95th percentile absolute offset per run.
+
+| Source and mode | Total pause ms | Pauses ≥1 frame | Longest ms | Audio seeks | P95 offset ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1080p default | 1961 / 1973 | 16 / 16 | 210 / 268 | 1 / 2 | 221 / 237 |
+| 1080p paired | 2 / 17 | 0 / 0 | 1 / 15 | 0 / 1 | 168 / 10 |
+| Upscaled 4K default | 4809 / 4700 | 18 / 18 | 526 / 584 | 2 / 3 | 204 / 220 |
+| Upscaled 4K paired | 2380 / 2955 | 4 / 5 | 1353 / 1368 | 7 / 5 | 188 / 186 |
+| 1080p paired, three rows | 204 | 2 | 120 | 0 | 81 |
+
+| Source and mode | Mean Electron CPU % | Mean video engine % | Peak renderer MiB | Peak video elements |
+| --- | ---: | ---: | ---: | ---: |
+| 1080p default | 4.71 / 5.67 | 22.73 / 24.86 | 226 / 243 | 4 |
+| 1080p paired | 5.34 / 5.65 | 29.58 / 29.99 | 223 / 221 | 6 |
+| Upscaled 4K default | 4.52 / 4.25 | 53.96 / 50.67 | 226 / 219 | 4 |
+| Upscaled 4K paired | 4.65 / 4.46 | 65.80 / 64.63 | 227 / 228 | 6 |
+| 1080p paired, three rows | 5.29 | 33.84 | 223 | 7 |
+
+Sample Electron process CPU and renderer working set about once per second.
+CPU sums app metrics excluding first and last samples. Video engine is
+the busiest matching Windows GPU video codec counter per sample for the
+test processes, averaged over 24 samples. Excluded one impossible value
+above 100% in each 1080p default run and the three-row run. This measures
+neither total GPU load nor VRAM. No device budget follows from one machine.
+
+**Decision.** Keep paired preparation opt-in. Both 1080p paired runs had
+brief restart bursts. In run two 14 pauses occurred within 13 ms before
+a backward seek from about 3.89 to 3.63 seconds. The stress case reduced
+total pause time but worsened the longest pause and seek count. The
+three-row run used the existing fallback. A third prepared player was
+not tested. Defer raising the cap until tracing readiness and start
+ownership during a burst and checking whether repeated starts can be
+coalesced without masking real stalls. Compare optimized media as a
+lower-resource option. Keep the proposed profiles unshipped.
+
+#### Phase 7 playback readiness
+
+2026-12-25, local on `fix/playback-clock-drift`. A 4K stress trace showed
+a video waiting at HAVE_CURRENT_DATA, acquiring and immediately releasing
+the shared hold at that same readiness, then restarting video and audio.
+One trace attempt with a diagnostic script error was discarded.
+
+The shared media buffer now distinguishes ordinary frame loading from
+an actual playback stall. While playing, a stalled video or audio element
+must reach HAVE_FUTURE_DATA and finish seeking. Nested frame requests
+preserve the stronger requirement. Paused frame display, timeout recovery,
+clock math and the 250 ms correction threshold are unchanged.
+
+Both regression tests failed before the change. They now require a single
+restart after sufficient data arrives and playhead progress. A separate
+case preserves user pause during recovery. 218 focused timeline and Preview
+tests, client typecheck and affected lint passed.
+
+Repeated the Phase 6 paired fixture in fresh processes with one same-day
+control per resolution using the previous readiness threshold. Count rapid
+repeats as audio pause events less than 20 ms after the previous pause.
+This is a diagnostic measure only. P95 is absolute audio position minus
+displayed playhead time, sampled every 100 ms after the first half second.
+
+| Source | Rapid repeats | Audio seeks | Total pause ms | P95 offset ms |
+| --- | ---: | ---: | ---: | ---: |
+| 1080p control | 48 | 4 | 676 | 50 |
+| 1080p changed | 0 / 0 | 0 / 0 | 702 / 708 | 217 / 187 |
+| Upscaled 4K control | 46 | 5 | 4756 | 166 |
+| Upscaled 4K changed | 0 / 0 | 2 / 2 | 4716 / 4725 | 246 / 274 |
+
+**Open.** Longer waits coincided with actual picture seeks. Fewer restarts
+did not reduce total wait time materially. Offsets worsened against the
+same-day controls, which also corrected more often. The samples cannot
+establish audible sync or prove causality. Before promotion trace fractional
+clock position, audio time and hold owners immediately before and after each
+pause, pending start and release. Retain the ready-cut regression tests.
+Do not raise the player cap or relax the drift threshold on these results.
+
+#### Phase 8 restart timing
+
+December 26, local Electron diagnostics only. Two runs per paired dense
+fixture and one per audio-only control, each through 25.5 s of audio.
+Temporary instrumentation sampled absolute audio currentTime minus
+fractional playhead time every 50 ms after 500 ms, including holds.
+Earlier frame-based measurements use a different reference.
+
+| Timeline | Pauses | Audio seeks | P95 offset ms | Peak ms |
+| --- | ---: | ---: | ---: | ---: |
+| 1080p | 1 / 2 | 0 / 0 | 23 / 53 | 31 / 83 |
+| Upscaled 4K | 12 / 14 | 2 / 2 | 209 / 238 | 258 / 310 |
+| Audio alone | 0 | 0 | 36 | 37 |
+| Audio with scripted holds | 11 | 1 | 214 | 271 |
+
+For the control, use the same continuous audio bed and call clock hold
+then release after 14, 37, 13, 11, 355, 855, 2, 803, 1255, 2 and 2 ms
+respectively, allowing 1100 ms of playback before each hold.
+
+Across 40 pauses, the rounded offset stayed constant from pause return
+to the next play request except for one corrective seek. After the nine
+4K waits over 300 ms, audio gained 44–62 ms between requesting play and
+clearing the pending start, within 1–3 ms of wall time. The four long
+audio-only waits reproduced gains of 42–57 ms. Video load can trigger
+holds, but the reported jump also occurs without video. Other drift
+during playback remains possible.
+
+**Next check.** Capture app output for a generated, time-identifiable
+signal with and without the scripted holds. Align the recorded signal
+around each pause, excluding intended silence. Check for skipped or
+repeated samples and compare against the reported jumps. Media timestamps
+alone cannot establish audible speed changes. Keep the shared clock,
+250 ms correction threshold and player budget unchanged pending review.
+
+#### Phase 9 output continuity
+
+December 26, temporary Electron harness on Windows. Used WASAPI process
+loopback scoped to the isolated editor process tree. Played a 48 kHz
+stereo PCM test bed generated with FFmpeg
+`anoisesrc=r=48000:d=38:a=0.015:seed=123` through 25.5 s of media time.
+Compared uninterrupted playback with two runs of the Phase 8 scripted
+holds. No pictures on the timeline. No application code changes.
+
+| Run | Forward skips | Repeated audio | Audio seeks | P95 clock offset |
+| --- | ---: | ---: | ---: | ---: |
+| Uninterrupted | 0 | None | 0 | 48 ms |
+| Holds A | 10 | ~239 ms at restart 9 | 1 | 188 ms |
+| Holds B | 10 | ~290 ms at restart 11 | 1 | 216 ms |
+
+Matched captured left-channel noise to source positions using sign
+fingerprints and normalized correlation. Checked consecutive 2 ms blocks
+above 15 PCM units RMS against candidate offsets (minimum correlation
+0.65). All 12,742 / 12,696 / 12,716 active blocks matched respectively.
+No packet discontinuity flags or timestamp gaps during signal playback.
+Measured missing or repeated source time between matched blocks, excluding
+wall time spent silent. Seventeen of 20 skips were about 31 ms, with
+the full range about 11–33 ms. Each backward jump coincided with a seek.
+Treat boundaries as approximate given the block size and silence gate.
+
+**Decision.** Confirmed output discontinuities under scripted holds.
+This does not establish continuous rate changes, speaker latency, export
+behavior or the exact result on a real visual cut. Compare the same
+signal and holds on a bare media element in the same Electron build
+against coordinated playback before choosing a fix. Check both source
+continuity and playhead alignment. A smaller clock offset alone could
+hide repeated audio. Retain the current correction threshold and require
+owner approval for coordination changes. Recheck dense visuals before
+accepting a fix.
+
+#### Phase 10 direct and coordinated restarts
+
+December 26. Reused the Phase 9 Windows process capture, test signal,
+matching gates and 11 scripted holds per run. Alternated a fresh Audio
+element using the editor's source URL with the coordinated timeline, twice.
+Direct runs called pause and play with the editor clock idle. A fifth run
+changed only direct startup, muting before play and unmuting when its
+promise resolved. All active 2 ms blocks matched, with no packet flags
+or timestamp gaps during signal playback.
+
+| Path | Forward skips | Approximate skip | Replayed source | Seeks |
+| --- | ---: | ---: | ---: | ---: |
+| Direct A + B | 22 | 11–13 ms | None | 0 |
+| Coordinated A | 10 | 31–33 ms | 256 ms at restart 9 | 1 |
+| Coordinated B | 10 | 29–31 ms | 239 ms at restart 8 | 1 |
+| Direct with muted startup | 11 | 31–33 ms | None | 0 |
+
+Raw pause/play lost source audio on this machine. Muting during startup
+was sufficient to reproduce the larger skips. In the coordinated runs
+the reported lead grew from 204 to 267 ms and 182 to 252 ms during
+restart. Each crossed the 250 ms correction threshold, sought back to
+the playhead and replayed sound. Direct playback had no clock alignment
+requirement. Its absence of seeks cannot establish acceptable sync.
+
+**Proposed experiment, approval pending.** Compare a short, bounded
+Web Audio test buffer resumed from a retained source position with these
+controls. Limit the prototype to the generated bed. Measure missing and
+repeated source time, lead against the playhead and sound during holds.
+Require no backwards jumps, forward gaps within the 2 ms measurement
+resolution, and no accumulating drift before considering dense visuals.
+Keep production muting and correction unchanged. Removing the mute risks
+early audio while other layers start. Suppressing seeks can conceal drift.
+Long media memory cost, multiple layers, explicit seeks and rate changes
+need separate review before adoption. No production code changes here.
+
+#### Phase 11 Web Audio scheduling
+
+December 26, isolated Electron harness only. Repeated the Phase 9
+process capture twice with the same signal and 11 scripted holds.
+Used a separate instance of the actual 30 fps PlayheadClock, without
+visuals. Decoded only the fixed 38 s stereo fixture (about 14 MiB of
+float PCM). Scheduled each start and stop 128 samples ahead of the
+48 kHz interactive AudioContext time. On stop, retained the number of
+scheduled source samples and resumed a new buffer source at that offset.
+
+| Run | Scheduled cursor minus playhead at holds | Final difference | Holds with silence |
+| --- | ---: | ---: | ---: |
+| A | −1 to +14 ms | +5.6 ms | 11/11 |
+| B | −4 to +2 ms | −0.6 ms | 9/11 |
+
+**Continuity.** Five fixed 2 ms blocks per run failed the initial match
+at signal boundaries. To check them, anchored once at captured onset,
+then predicted all subsequent source positions using only the logged
+scheduled silent intervals. No realignment at restarts. Every 128-sample
+source block through 100 ms before shutdown correlated above 0.86
+at its expected position. No evidence of skips or repeats over 2 ms.
+No sustained cursor drift in these short trials. Cursor timing excludes
+device latency and cannot establish picture sync.
+
+**Hold gate still open.** In scheduled silence only five individual
+samples across both runs exceeded 15 PCM units in magnitude, all within
+two samples of an edge. Twice in B, roughly 4 ms elapsed between hold
+and release without AudioContext time advancing, so no silence was
+scheduled. Other short waits produced up to 11 ms of silence for a
+4–5 ms wait. Distinguish silence on the scheduled audio timeline from
+the time sound actually stops after the clock requests a hold.
+
+**Next review.** Measure hold-to-output latency against a common time
+reference and agree how to handle waits shorter than an output update.
+Forcing a minimum gap can accumulate lag. Preserve explicit user pause,
+mute and seek behavior. Keep the prototype isolated until dense visuals,
+long-media memory bounds and multiple layers are evaluated. No changes
+to application playback or export.
+
+#### Phase 12 output latency
+
+December 26, two isolated Phase 11 runs. Added three scripted clock
+pause/play cycles (150, 500 and 1000 ms requested) after the usual 11
+buffering holds. These exercised the prototype directly, without UI
+input, pictures or production playback. Mapped renderer performance
+time to Electron main high-resolution time with 30 bracketed round
+trips before and after playback. Both endpoint bounds overlapped in
+each run. Used WASAPI process packet QPC timestamps and sample offsets
+for signal edges. This measures process output, excluding speaker and
+display latency. No packet flags or timestamp gaps during playback.
+
+| Measurement | Run A | Run B |
+| --- | ---: | ---: |
+| First signal after start | 84 ms | 79 ms |
+| Hold request to silence, 9 gaps each | 77–86 ms | 75–81 ms |
+| Explicit pause request to silence, 3 each | 80–84 ms | 76–81 ms |
+| Release to sound across actual gaps | 77–86 ms | 78–85 ms |
+| Playhead ahead of output, median / P95 | 61 / 82 ms | 81 / 84 ms |
+| Final scheduled cursor minus playhead | +19 ms | −0.5 ms |
+
+Sampled the fractional clock every 50 ms, comparing with matched source
+position at the same packet time. Excluded 100 ms at each segment edge
+(450 and 447 samples). The scheduled cursor alone understated output lag.
+Each run had seven mixed edge blocks in the initial 2 ms scan. All
+scheduled 128-sample source blocks through 100 ms before shutdown
+correlated above 0.86 at expected offsets. No source jump detected.
+
+Four of six roughly 4 ms waits produced no gap. The other two produced
+about 11 ms of silence. Every explicit pause produced silence after
+the output delay. This does not establish a safe threshold for ignoring
+holds. Keep pause, mute, stop and seek authoritative. Avoid forcing
+minimum gaps or hard-coding an 80 ms correction from one machine.
+
+#### Phase 13 presentation sync
+
+Original plan. Compare time-marked preview frames at presentation
+with matching captured audio on a simple 30 fps fixture, including
+pause and restart. Report signed offsets and drift. Provisional target
+is P95 absolute difference within one project frame during steady
+playback, with separate checks for interruption response and source
+continuity. Confirm the target before using it as policy. Defer dense
+visuals and production coordination changes until this is understood.
+
+Start with an unadjusted baseline. Record device, sample rate, requested
+and observed latency where available, preview resolution and active
+compensation. Distinguish measured process output from physical speaker
+and display timing. Define positive offset as audio arriving after the
+corresponding picture. Compare matching events on a shared time reference.
+Report raw results separately from any simulated compensation. Verify
+the analysis with known positive and negative offsets. A fixed delay
+cannot repair growing drift, skipped samples or repeated audio.
+Repeat the baseline after any experimental variation. Keep the
+[candidate controls](10-future-features.md#playback-preferences) out of
+production pending evidence and a separate impact review.
+
+**December 26 results.** Two unadjusted Windows Electron runs using
+the editor preview and clock with the isolated Phase 11 scheduler.
+Used one 1280×720 H.264 test pattern (960 frames, 30 fps, PTS from
+zero, displayed 447 CSS pixels wide). Matched each source timestamp
+to the same position in the Phase 9 signal at 1600 samples per frame.
+Used the default output, interactive 48 kHz AudioContext, 10 ms reported
+base latency and 47/48 ms reported output latency. No compensation.
+Scheduled 500 and 1000 ms pauses after approximately 7.5 and 15 s.
+
+Compared WASAPI process timestamps against the preview video's
+requestVideoFrameCallback expectedDisplayTime via Phase 12 clock
+alignment. This estimates presentation and excludes physical display
+and speaker delays. Rejected setup attempts without preview callbacks.
+Both valid runs had 767 callbacks with consecutive frame timestamps and
+no missed callback counts. Matched 763 within verified audio coverage,
+excluding the shutdown tail. Used 722 steady frames per run outside
+250 ms of start, pause, resume and end. Positive values mean audio late.
+
+| Run | Median before pause / after first / after second (ms) | Overall median (ms) | Absolute P95 (ms) |
+| --- | --- | ---: | ---: |
+| A | 64.4 / 84.1 / 94.4 | 84.2 | 94.6 |
+| B | 57.2 / 76.9 / 84.5 | 76.9 | 84.7 |
+
+Both missed the provisional 33.3 ms target. First and last 30-frame
+medians within each continuous section differed by at most 0.3 ms.
+The change clustered around restarts. At each pause one frame was due
+before the matching audio resumed across the pause. Keep these boundary
+events separate from running drift. Silence began 72–81 ms after pause
+requests. All verified 128-sample blocks correlated above 0.86 with
+the expected source. No source jump detected.
+
+**Offline checks only.** Injecting ±100 ms shifted signed medians by
+exactly ±100 ms. Subtracting A's initial 64.4 ms median left absolute
+P95 of 30.2 and 20.3 ms. This arithmetic does not test live compensation
+or resolve the restart shifts. Avoid a fixed device default. Next compare
+uninterrupted playback with repeated pause cycles, tracing first video
+presentation, readiness and audio scheduling at each release. Determine
+whether the shifts accumulate before choosing a coordination change.
+
+#### Phase 14 repeated restarts
+
+December 26. Reused Phase 13's font-free 720p fixture, preview clock,
+isolated Web Audio scheduler, process capture and frame matching. Compared
+25.5 s uninterrupted with two runs of eight pauses every 2.5 s of playback,
+alternating 500 and 1000 ms requests. No compensation. Positive is audio
+late relative to estimated display time. Excluded 250 ms around transport
+changes as before.
+
+| Run | Steady frames | Segment medians in order (ms) | Absolute P95 (ms) |
+| --- | ---: | --- | ---: |
+| Control | 751 | 46 | 46.7 |
+| A | 634 | 60, 69, 88, 86, 78, 64, 83, 69, 34 | 87.8 |
+| B | 632 | 44, 64, 41, 51, 84, 94, 60, 69, 15 | 93.5 |
+
+**Finding.** All three missed the provisional 33.3 ms target. Lag
+changed in both directions at restarts. First and last 30-frame medians
+within each uninterrupted segment differed by less than 1 ms. No missing
+callback counts or video waiting events. Both pause runs had video seeks
+while paused near 10 and 20 s and three nonconsecutive source timestamp
+steps around those pauses. The control had none. Scheduled audio block
+correlations exceeded 0.86 throughout verified coverage.
+
+**Prototype limitation.** On all 16 resumes the test listener scheduled
+audio on a transient playing state, stopped it within 0.2 ms when startup
+became pending, then scheduled again at video readiness. The first
+attempt consumed zero source samples 14 times and 512 samples twice.
+In both exceptions the scheduled gap to the second start was zero.
+This is not evidence of duplicate audible content or a production bug.
+Video playing events arrived 4.2–5.5 ms after resume. The first frame
+submitted after playing had an estimated display time 32–89 ms after
+resume. Readiness alone cannot establish presentation sync.
+
+**Next comparison, approval pending.** In the isolated harness coalesce
+transient notifications before scheduling a single settled start. Keep
+stop and cancellation immediate. Verify one start per resume, compare
+signed offsets, response time and continuity against the same controls,
+and account for pause-time video seeks. Avoid tuning a fixed offset
+against these trials. No production changes.
+
+#### Phase 15 single start
+
+December 26. Repeated Phase 14's eight-pause sequence on the same Windows
+machine with a fresh control and two isolated Web Audio trials. Only the
+trial listener changed. It queued starts to the next microtask, invalidated
+stale requests on state changes and rechecked playing, buffering and startup
+before scheduling. Stops remained synchronous. No compensation.
+
+| Run | Starts per resume | Median audio lag | Absolute P95 | Resume to process sound |
+| --- | ---: | ---: | ---: | ---: |
+| Original listener | 2 | 87.2 ms | 99.4 ms | 83–90 ms |
+| Single A | 1 | 77.7 ms | 112.2 ms | 81–92 ms |
+| Single B | 1 | 60.4 ms | 92.9 ms | 82–94 ms |
+
+**Separate verdicts.** The control detected duplicate scheduling on all
+eight resumes. Both trials passed the start count on all 16 resumes.
+Verified source blocks correlated above 0.86 with no missing frame
+callbacks. All three failed the provisional 33.3 ms sync target. Response
+times overlap and cannot establish a latency improvement. Removing the
+duplicate attempt alone does not fix synchronization.
+
+**Measurement correction.** Exclude the entire paused interval as well
+as 250 ms around transport changes. The old window included a paused
+seek frame in B about 274 ms after pause six. The seek completed at
+276 ms. Retain this as a pause-response observation. Reanalysis gave
+633 steady frames per run and unchanged P95 verdicts. Check transport
+state explicitly in future tests and report pause outliers separately.
+
+**Unresolved.** No controlled device comparison demonstrates a hardware
+limit. Keep the failure open. Next separate audio output delay from
+video presentation timing on a common clock, including pause-time
+seeks and the first newly submitted frame after each restart. Keep
+production changes, calibration and promotion deferred.
+
+### Preparation and replay plan
+
+**December 27 local progress.** Step 1 remains open. The latest client
+logs lacked transition timing evidence. Step 2 extracted grouping and
+selection into [previewPreparation.ts](../apps/client/src/previewPreparation.ts).
+A component check passed before and after extraction for tied endings
+on rewind, disposal on a distant jump and the inclusive five-second horizon.
+The shared clock, preparation flags and resource limits are unchanged.
+
+Step 3 started with a failing unmount check. During a pending audio start
+the old cleanup read an already-cleared React ref and missed the pause.
+The fix retains the mounted element for teardown. The test checks pause,
+source removal, reload, release of pending startup and late rejection.
+This is simulated lifecycle evidence. It does not establish a memory
+leak or explain noise on a continuously mounted audio track.
+
+[Preview players](../apps/client/src/previewPlayers.ts) now plans slot
+reuse, eviction, layer order and the retention window from the previous
+committed assignments. Owning layers share teardown. Existing limits
+and conservative versus expanded preparation behavior remain unchanged.
+The rapid-jump checks passed before and after extraction. In the paused
+fixture eight cycles of five seeks each returned to zero attached players
+in the distant gap, with detached sources cleared. On a reused player,
+an older rejection and completion left the newest start pending until
+it resolved and the clock advanced. An evicted preloader's readiness
+and error events could not release a new wait. Preview and timeline
+passed 186 focused tests, client typecheck and targeted lint.
+
+**December 27 Electron check.** Used an isolated copy of the synthetic
+Audio-Cuts-check project with conservative preparation enabled. Repeated
+paused seeks to frames 20, 55, 21, 2230 and 0 ten times, sampling after
+160 ms per seek. Each cycle had 4, 4, 4, 4 and 3 attached preview videos
+respectively and one audio element throughout. At frame 0 after cycles
+2, 6 and 10, debugger collection yielded 779 listeners and 1759 DOM nodes
+each time. Renderer working set rose from 210 to 214 to 218 MiB and was
+218 MiB after three seconds idle. This short check cannot establish
+long-term memory stability or GPU decoder usage.
+
+Frames 20, 55 and 21 were still buffering at the rapid samples. In a
+second run, waited for the clock to clear buffering before moving on.
+All 15 seeks settled while paused. At frame 55 the first clear reading
+was 598–618 ms after seek over three cycles (160 ms initial wait, then
+20 ms polling). This measures readiness on one fixture. It does not
+establish the cause of transition noise. See the
+[paused seek comparison](#paused-seek-comparison).
+
+**Goal.** Keep continuous audio clean across short, overlapping visuals.
+Make starting, moving the playhead and replaying a cut responsive. Preserve
+the shared clock, exact paused frames and genuine buffering safeguards.
+Use the [ownership audit](25-system-ownership.md#preview-preparation-and-player-lifetime).
+No playback default has changed.
+
+If reopened after tester feedback, use the following investigation order.
+
+1. **Isolate one noisy cut.** Use the same short passage and starting
+   position with the candidate off and on. On a disposable copy, play
+   the continuous audio alone, then add the pictures with only their
+   embedded audio muted. Check cold play and immediate replay. Correlate any audible tick
+   with player pause, wait, seek, source change and overlapping audio.
+   Compare the same export only if needed. Record the first timestamp and
+   what actually changed. A clean synthetic sample cannot close this report.
+   If the cut is unavailable, leave it open and proceed with characterization.
+2. **First code change, behavior preserved.** Reuse existing Preview tests.
+   Cover the missing cases for upcoming selection and tied endings during
+   a near rewind and a far jump. Extract only the selection rules into a
+   pure function with deterministic ordering. Keep the same selected clips,
+   player counts, deadlines, experiment flags and fallback behavior.
+   Leave DOM ownership, audio and clock math in place.
+3. **Player lifetime.** Consolidate slot reuse and retirement behind one
+   project-scoped policy. Verify rapid seeks, invalidation, stale completions,
+   error recovery and project close before increasing retained work.
+   Repeated review must converge to bounded player and listener counts.
+4. **Preparation improvements, separate decision.** Compare preparation
+   while paused and rolling lookahead during playback. Prioritize the
+   requested frame and active audio, then incoming and outgoing frames
+   by deadline, then valid recent content. Evaluate expensive overlapping
+   layers and three simultaneous endings. Never wait for the entire
+   lookahead window. Compare time to first picture, sound, visible stalls
+   and player cost with the current candidate before selecting defaults.
+5. **Seek intent, separate decision.** Proposed behavior keeps paused
+   seeks paused. During playback, prioritize the newest scrub position
+   and resume once after release when required media is ready. A later
+   Pause, cancellation or project switch cancels pending resume. Play
+   during preparation requests one start. Check rapid jumps, lost pointer
+   capture, repeated short rewinds and a real readiness failure.
+
+**Acceptance and stopping rule.** After each user-visible change replay
+the same passage. Listen for clicks, skips and repeats. Check for stale
+pictures, frozen cuts and unwanted resume. Record any regressions separately.
+If the problem is resolved without a regression, stop expanding the fix.
+Keep unresolved correctness failures visible. Reopen broader synchronization
+work only for a reproducible issue that preparation cannot explain.
+
+#### Paused seek comparison
+
+December 27. Used the same isolated project and paused sequence
+20 → 55 → 21 → 2230 → 0 at 30 fps. At frame 55 measured seek request
+to clock release from state events, separately from polling and actual
+display time. Three passes per mode gave 258–279 ms with experiments
+off and 608–619 ms with conservative preparation. Audio sought to
+1.833 s in 5–9 ms. Visible videos sought to 4.500 and 4.833 s.
+
+In a second run kept conservative preparation on at all other frames.
+A temporary test transform varied only the speculative targets selected
+at paused frame 55. Ran the rows below in descending order of player
+count, then reversed the order. Verified the seek targets, player counts,
+transport state and absence of media errors.
+
+| Extra work at frame 55 | Attached videos | Clock release in ms |
+| --- | ---: | ---: |
+| Both | 4 | 616, 609 |
+| Final frame at 4.633 s | 3 | 452, 450 |
+| Upcoming clip at 7.833 s | 3 | 462, 463 |
+| Neither | 2 | 297, 297 |
+
+In all 14 observations the clock released within 1 ms of the last
+visible seek completing. Each extra seek slowed the required work.
+The measurements do not isolate a particular CPU, GPU or storage limit.
+The synthetic H.264 source has keyframes at 0 and 8.333 s. Results may
+differ with other media. This paused test cannot explain audible noise
+during playback.
+
+**Trial design.** On paused jumps, defer new
+speculative seeks while required picture seeks settle. Keep valid prepared
+players available, discard outdated requests and restart useful work for
+the newest position. Avoid fixed delays. Compare frame 55 and replay
+from frame 55 into the overlay ending at 60. Check immediate Play,
+settled Play, rapid reversals, explicit Pause, failure and cleanup.
+Measure first picture, preparation completion and audible continuity
+separately. Keep the existing player budget and running playback policy.
+
+#### Paused priority trial
+
+December 27, local. Only standalone conservative preparation defers new
+upcoming and final-frame work during a paused clock hold. Existing state
+notifications retry current assignments when the hold clears. No timer,
+new clock hold, forced startup delay or changes to resource limits.
+Pressing Play restores the existing running policy immediately.
+
+Two component checks reproduced early speculative work before the fix.
+They now cover paused readiness and immediate Play. A third checks that
+switching destinations discards obsolete work and leaves playback paused.
+189 focused Preview and timeline tests, client typecheck and targeted lint passed.
+
+Repeated the isolated Electron sequence above, allowing an extra 850 ms
+after frame 55 readiness to observe both hidden seeks. With experiments
+off the three clock releases took 283–291 ms. With conservative preparation
+on they took 283–299 ms, previously 608–619 ms. Both hidden seeks began
+after release and the last completed 704–710 ms after the request.
+This measures clock readiness, not the time the monitor showed a frame.
+
+**Playback check.** From frame 20, seek to 55 and play through 70,
+crossing the ending at 60. Both runs with Play requested after 1200 ms
+started audio in 15–18 ms with no audio pause events. Immediate Play
+started audio in 611–627 ms. In one of two immediate runs the visible
+base player entered waiting just after startup and audio paused for
+about 10 ms. All four reached frame 70. These are element events.
+No listening verdict or link to the owner's noise follows from them.
+
+#### Bounded startup trial
+
+December 27, standalone conservative mode only. On Play, check the nearest
+upcoming clip start or prepared final frame within 250 ms at playback speed.
+Wait for tied players together, up to 300 ms from Play. Ready players add
+no delay. Failed optional players fall back to ordinary playback. Pause,
+position changes and disabling the experiment cancel the optional hold.
+Required media can still take longer. No extra players or mid-play checks.
+
+Electron on a copy of Audio-Cuts-check, seeking from 20 to 55 and playing
+through 70 twice per condition. Audio playing events after Play arrived in
+550–554 ms immediately after seeking, 177–194 ms with a 350 ms head start,
+and 14–18 ms with 1200 ms preparation. All six crossed frame 60 without
+an audio pause event. One immediate run briefly reentered buffering after
+audio started. In both immediate runs required video outlasted the optional
+timer. These traces cannot establish an audible improvement or a causal
+fix. Repeat the original noisy cut by ear before considering promotion.
+
+#### Audio across cuts manual acceptance
+
+**December 27 startup retest — partial pass.** The owner heard improvement
+but still noticed brief apparent speedups. Whether these coincide with the
+same cuts on replay is unknown. Check audio rate, signed position jumps,
+mute and buffering events around one occurrence before changing timing.
+The sample's lack of pause events cannot rule out these other effects.
+
+**Owner result, December 26 — partial pass.** On the original project,
+the default still audibly changed the continuous audio at visual cuts.
+Conservative preparation sounded noticeably smoother and transitions
+looked good. Brief noise or clutter remained. A micro-pause is one
+hypothesis. Embedded audio status, the exact failing timestamp and
+the cause are unconfirmed. The owner has already compared the two modes.
+Keep the following kit for repeatable checks.
+
+December 26. Local, Git-ignored kit in `sample-projects/Audio-Cuts-check`.
+Open `Listen.html` in a browser. Compare both 17-second preview recordings
+at low volume, then reveal settings and play the export. Open the adjacent
+`Project` folder in the editor for live testing. Keep the kit together.
+It uses one two-minute tone with four ticks per second and two overlapping
+silent visual tracks with 112 clips lasting 0.5–5 seconds.
+
+1. In a development build enable Settings → Developer → Show developer
+   tools. Open Developer tools in the status bar → Experiments. Keep
+   other experiments off. Play from zero with **Conservative final-frame
+   candidate** off, then on. Pause before toggling.
+2. Repeat on a copy of the original edit from the same point. Listen for
+   skips, repeats and changes of pace. Watch the cuts for freezing or
+   incorrect pictures. Pause, seek back and resume. Turn the option off
+   when done.
+3. Record which version sounded better, whether the original problem
+   remains and the first timestamp of any regression. If both are fine,
+   retain the evidence and stop. If only the candidate works, review a
+   scoped default and resource cost. If neither works, isolate the first
+   failing cut on that footage. An export issue warrants separate review.
+
+**Measured baseline.** Same development shell with Preview, playback and
+clock sources substituted from Git for the historical comparisons.
+`d56d7f7` predates the ready-cut change. It is a reference point, with
+no confirmation that it was the owner's last satisfactory build.
+Used real editor media playback without the Web Audio prototype. One
+run each through 17.5 seconds of source audio. Counted process-output
+gaps over 5 ms below 3.5% of peak on the steady synthetic signal.
+
+| Playback sources | Audio pauses | Seeks | Detected gaps |
+| --- | ---: | ---: | ---: |
+| Earlier d56d7f7 | 30 | 2 | 18 |
+| Committed b418ba8 | 14 | 1 | 14 |
+| Working tree, default | 14 | 1 | 14 |
+| Working tree, conservative | 0 | 0 | 0 |
+
+The candidate repeated with zero pauses, seeks or detected gaps through
+35 seconds. Default gaps measured about 20–221 ms. These small runs show
+the symptom predates the local changes. They cannot rank builds under
+all workloads. The editor's separate 17-second H.264/AAC export of the
+opening sequence matched the source audio across all 1700 consecutive
+10 ms blocks (minimum normalized correlation 0.993). This verifies the
+sample only. The real project and visual quality still need acceptance.
+No default, saved project format or playback architecture changes.
+
+#### Phase 16 presentation timing
+
+December 26. Repeated the uninterrupted control and two eight-pause
+sequences with the Phase 15 single-start prototype. At active clock
+ticks sampled fractional position, video currentTime, Web Audio render
+position and getOutputTimestamp. For each uninterrupted section compared
+median wall time minus source time on the Phase 12 reference. Positive
+delay means later than the playhead. Excluded paused intervals and
+250 ms around transport changes. Used process loopback and expected
+frame display time, without device calibration or physical sensors.
+
+| Run | Steady frames | Audio output vs playhead (ms) | Picture vs playhead (ms) | Absolute A/V P95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 750 | +75.8 | +22.0 | 54.2 |
+| A | 632 | +71.3 to +94.4 | −21.8 to +26.9 | 113.6 |
+| B | 634 | +70.6 to +81.7 | −16.4 to +31.5 | 88.5 |
+
+The middle columns give ranges of section medians. The final column
+uses individual matched frames. All missed the provisional 33.3 ms gate.
+No missed callback counts or media waiting events. Verified source
+blocks correlated above 0.86. One settled audio start per resume.
+
+**Baseline delay.** Process audio followed the Web Audio render cursor
+by 76.2 ms in the control, 78.4–79.0 ms in A and 69.8–70.1 ms in B.
+The browser output timestamp estimate preceded measured output by
+about 18–27 ms. Neither is a portable device constant.
+
+**Restart variation.** On all 16 resumes the video element advanced
+4.0–5.9 ms while the playhead was stationary before the playing event.
+First newly submitted frames were expected on screen 32–88 ms after
+resume. The largest changes were on the picture side. At B's last
+restart the picture went from 16.4 ms early to 31.5 ms late while
+audio stayed 72.2 ms late. The A/V gap fell from 88.5 to 40.7 ms.
+
+Four pauses exceeded the half-frame paused tolerance in playback.ts
+(19.6–21.0 ms ahead at 30 fps). Video sought back to the playhead,
+finishing 19–224 ms after pause. These seeks coincided with both increases
+and decreases in the gap. Preserve paused precision. The traces do not
+establish that seeking alone causes the variation or that hardware limits
+explain it.
+
+**Next decision.** Compare the current readiness-based start with a
+shared presentation schedule in isolation. Account for media already
+advancing during startup, test both seek and no-seek resumes, and keep
+explicit stops and cancellation immediate. Check baseline and restart
+variation separately against the same continuity and response gates.
+No fixed offsets, production changes or hardware classification approved.
 
 **Frame 105 baseline before phase 1.** In components/preview.test.tsx, the "continuous
 audio across frame 105" fixture advances from frame 104 over the silent

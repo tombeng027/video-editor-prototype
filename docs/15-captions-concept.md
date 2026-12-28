@@ -150,7 +150,7 @@ An explicit frame edit clears the corresponding residual. Positive SRT-only
 intervals remain editable as text. New Dialogue tracks permit overlap.
 Original single-lane drag, split, merge, replacement and download remain.
 
-Add track offers Visual, Audio and Text. Import SRT in Properties defaults
+Add track offers Visual, Audio and Text. SRT placement from Assets defaults
 to fresh Text tracks, rendered when visible. The review shows
 how many titles and cues survive, proposed tracks, conflicts, concurrency,
 source span, frame rounding and subtitle-only cues. Optional grouping and

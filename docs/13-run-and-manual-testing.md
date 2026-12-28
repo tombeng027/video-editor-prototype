@@ -1,5 +1,51 @@
 # 13. Running and Manual Testing
 
+### Theme review
+
+Save your work and close the editor. From the repository root run
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1
+```
+
+This launches the regular development app with its usual profile and
+projects. Edits and autosave are live. Theme preferences are profile-local.
+
+- [ ] In Settings → Appearance select Light and a different accent. Check
+  Home and New Project, then cancel. Reopen normally to check
+  the loading screen, title bar and restored colors.
+- [ ] Open real footage. Switch between Light and Dark at desktop, compact
+  and portrait sizes. Check the picture, selected clip, Text & Subtitles,
+  drawers over light and dark footage, the Application menu and Help.
+- [ ] Check Follow system against Windows. Reset theme and accent should
+  restore Dark and Purple while retaining the startup window preference.
+
+No switch is required. The existing profile retains colors chosen during
+review. A new profile starts with Ube Dark and Purple.
+
+### Adaptive workspace
+
+- [ ] On Windows launch from the usual script. On Home and Editor drag
+  empty header space, double-click to maximize and restore, try Windows
+  snapping and check window buttons at 100% and 125% display scaling.
+  Tap Alt to open the native menu, dismiss with Escape and try Alt+Tab.
+- [ ] Resize with a long project name. Verify save state, Undo, Redo and
+  Export remain reachable without horizontal header scrolling. Open the
+  Application menu with Enter, navigate with arrows and return with Escape.
+  Verify Settings, Help, diagnostics and return to Projects with a draft.
+- [ ] In compact mode switch Assets and Properties above the right dock.
+  Collapse it and reopen either from the right of Preview.
+
+- [ ] Resize a landscape project from a wide desktop through 960×720 to
+  600×900, then back. Verify panel controls, timeline access, selection,
+  draft values, saved widths and normal editing during repeated switches.
+- [ ] Open Assets on the left and Properties on the right, one at a time.
+  Adjust opacity over bright and dark footage. Check readable inputs,
+  no click-through, drag from Assets to the timeline and stable Preview size.
+- [ ] Hold Peek with mouse or keyboard, release outside or switch windows.
+  Verify restoration. Reopen the editor to check each opacity, then Reset
+  layout for 95% Assets and 85% Properties. Verify export is unaffected.
+
 ### Crop selection
 
 Place a centered title across a smaller picture and overlap a second
@@ -25,7 +71,7 @@ root. It checks decoded MP4 colors and compares SRT bytes before and after.
 ### Timed text gestures and removal
 
 With two unlocked subtitle rows, select a cue in the second row and open
-Text list. Verify the destination follows selection. Click + Subtitle on
+Text & Subtitles. Verify the destination follows selection. Click + Subtitle on
 the first row. Confirm the new line appears there and the existing cue
 stays intact. Rename and lock the second row from its header. Check that
 only its editing actions are blocked. Expand Timing in Properties to edit
@@ -57,7 +103,7 @@ frames. Verify the three-dot menu targets just that row.
 
 Try [Harbor.srt](samples/Harbor.srt) with a 30 fps project and a video of
 at least 19 seconds. The lines are synthetic, independent of the audio.
-Use Properties > Import SRT > Text > New tracks as needed. Review eight
+Use Assets > SRT options > Import once without saving a copy > Text > New tracks as needed. Review eight
 clips in Harbor 1, 2 and 3 (6, 1 and 1). At 5.5 seconds three cues are
 active. At 6 seconds only Leo remains. Check the two-line cue at 10 seconds.
 Text may coincide in Preview until repositioned. Undo once to remove all
@@ -73,7 +119,7 @@ Use disposable data. Local checks on 2026-12-22 used Electron at 1152 × 720
 with synthetic media. Owner acceptance and packaged desktop testing are open.
 
 1. Verify only Visual, Audio and Text appear in Add track. In Properties
-   open Text list, select a text clip, edit it, then select a subtitle on the
+   open Text & Subtitles, select a text clip, edit it, then select a subtitle on the
    timeline. Verify a single save and one active editor. Delete the subtitle
    from the toolbar and Undo. Verify a locked subtitle cannot be deleted.
 2. Import a UTF-8 SRT with overlapping lines and existing edits. Check timing,
@@ -174,7 +220,9 @@ frame hashes. Only the portrait case also compares decoded MP4 luma.
 
 ### Settings acceptance
 
-- [ ] From Projects and the editor, open Settings; check Media, Timeline and Developer navigation at a small window size, Tab/Shift+Tab, Escape and focus restoration.
+- [ ] From Projects and the editor, open Settings and check Media, Timeline, Appearance and Developer navigation at a small window size, Tab/Shift+Tab, Escape and focus restoration.
+- [ ] In Remember last window, close normally on a secondary display and relaunch. Verify size, position and maximize/restore. Disconnect that display or change scaling and check the header stays reachable. Never reopen minimized.
+- [ ] Choose Automatic, Maximized and Custom size in turn. Save custom dimensions. Verify the current workspace stays put, the next launch honors the choice and the project resolution stays unchanged.
 - [ ] Choose Copy under Media, open a test project and check that Assets selects copying. Change the Assets checkbox and verify it does not change the saved default. Changing the default updates the Assets choice; an import already started retains its original choice.
 - [ ] In Settings > Timeline, turn Follow playhead by default off. The open timeline keeps its current choice; reopen a test project and confirm follow starts off. Enable the timeline button and confirm playback follows without changing the saved default.
 - [ ] Toggle Show developer tools in Settings and confirm the same value appears in Help and controls the editor status-bar button. Hiding it does not disable experiments or error recording.
@@ -233,7 +281,7 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
   in turn and undo each creation.
 - [ ] On a project with saved subtitle rows, open the three dots on a row,
   lock it, unlock it and remove an empty row. Confirm no timeline resizing.
-  Open Text list, select a text clip and verify its content stays in
+  Open Text & Subtitles, select a text clip and verify its content stays in
   Properties while toggling all six groups and closing the list.
 - [ ] Open Add track. Check arrow navigation, Escape and focus return.
 - [ ] Choose Add track > Text, move the playhead and choose + Text. A three-second text
@@ -939,6 +987,11 @@ do not relaunch the owner's app without permission.
   disabled. Check picture continuity, audio synchronization, pause and seek,
   and a source-contiguous split. If preparation is incomplete, normal buffering
   should still hold playback. This checkbox is experimental and resets on reload.
+- [ ] With only **Conservative final-frame candidate** enabled, seek just before
+  a noisy cut. Compare immediate Play and replay after a second of preparation.
+  Listen for changes in speech or music across the cut. Check that Pause during
+  startup stays paused and seeking elsewhere abandons the old wait. Record
+  the timecode and whether the visual clips also have audible sound.
 - [ ] To compare the **Conservative final-frame candidate**, first turn off both
   other experiments, then play the same real cut from the same starting point
   with the candidate off and on. Listen for audio pauses or sync changes and
@@ -1412,7 +1465,7 @@ Mark each as Pass, Fail or N/A with the date and build (`git rev-parse --short H
 
 Use a project copy, keeping the pre-upgrade original out of older app builds.
 
-- [ ] Open and close Text list in Properties. Timeline height and width
+- [ ] Open and close Text & Subtitles from the header or Application menu. Timeline height and width
   should stay fixed. Verify the ruler, subtitle rows and text clips scroll
   together. Resize the timeline manually and verify the height survives.
 - [ ] Mix a text clip with two subtitle cues. Check chronological order
@@ -1453,7 +1506,7 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
   and exclusive end; text follows without moving with clip transforms/crop.
   Literal markup stays text, not styled HTML. Test captions on media, gaps and
   after media ends; editor playback reaches the last cue.
-- [ ] Finish or cancel text drafts, then Import SRT from a small UTF-8 file with
+- [ ] Finish or cancel text drafts, then use Replace from SRT in Text & Subtitles with a small UTF-8 file with
   multiline text. With existing cues, Cancel replacement: nothing changes.
   Import again and confirm replacement: only captions change. One Undo restores
   the old lane; one Redo restores the import. Reopen to check persistence.
@@ -1672,10 +1725,10 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 - [ ] Stack two video clips with sound on separate visual tracks: Preview and Export both play both sounds. Mute the upper visual track: its picture stays, its sound stops in Preview and Export; Undo restores it.
 - [ ] Click empty timeline space: the selection and Properties stay. Press Escape (outside text fields): the clip is deselected.
 - [ ] Make a timeline edit, then use Undo and Redo toolbar buttons and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, or Ctrl+Y; confirm each restores/reapplies the same project state. Buttons should be disabled when their stack is empty, and typing in a text field must not trigger shortcuts.
-- [ ] Undo a clip drag/trim that changed a following clip, a cross-track move, a split, and a delete; confirm each compound edit is one history step and restores all affected clips. Make a new edit after Undo and confirm Redo is cleared.
+- [ ] Undo an explicit trim that changed a following clip, a cross-track move, a split and a delete. Confirm each compound edit restores all affected clips in one step. Make a new edit after Undo and confirm Redo is cleared.
 - [ ] Drag a visual clip horizontally and confirm its trim/source range remains unchanged. A click without dragging should still scrub to the clicked time.
-- [ ] Drag a visual clip vertically to another visual row; confirm it follows the pointer, keeps the same timeline position under the pointer and source range, and does not change track order. Drop over another visual clip and confirm overlap/compositing. Repeat for audio between audio rows; confirm cross-kind drops and audio overlaps are rejected.
-- [ ] Start playback, then drag or trim a clip; confirm preview playback pauses immediately. Move a clip backward so it overlaps the following clip; confirm the following clip's head is trimmed while its end stays fixed, and the edit completes without leaving command recovery locked.
+- [ ] Drag vertically between compatible rows into free space. Check start, source range, layer order and compositing across rows. Repeat for audio. Reject locked and cross-kind drops.
+- [ ] During playback, move clip 3 across 1 and 2 into a gap. Playback pauses and only 3 moves. Drop onto another clip and verify the nearest fitting edge matches the preview. A tie prefers the earlier edge. Block both sides, then check no move occurs. Escape and lost capture also cancel a move.
 - [ ] Drag a clip toward the timeline's right edge and hold it there; confirm the timeline auto-scrolls and grows so the clip can be moved beyond the previous end. Repeat with an extendable clip's right trim handle.
 - [ ] Drag either edge of a visual clip near time zero, the playhead, or another visual clip edge; confirm it snaps within the small screen-space threshold and shows a guide. Move farther away and confirm snapping releases.
 - [ ] Drag a video or image clip's trim handle; confirm the draft edge follows the pointer and releasing commits the new duration. Extending over part of the next clip on the same track trims its head while preserving its end; extending far enough to consume it moves it intact and ripples following clips. Scrub/play the result. The source media files are not modified.
@@ -1683,7 +1736,7 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 - [ ] Add a visual track and use its raise/lower controls; confirm track order changes which overlapping clip appears in front.
 - [ ] Seek to a point in the timeline, select a compatible track using its track-name button or by clicking its row, then add an asset. Confirm it starts at the playhead on that track. An overlapping clip moves intact after the new asset, and subsequent clips shift only as needed, preserving source ranges. Repeat with the insertion point inside an existing clip, and Undo/Redo the complete insertion. Incompatible or locked tracks report why placement cannot proceed; without a selected track, placement chooses a compatible free row or creates one.
 - [ ] Drag a video, image, or audio asset from Assets onto a compatible timeline row. The insertion guide should follow the pointer and the new clip should start at the drop time on that row, regardless of the playhead or previously selected track. Repeat after zooming/scrolling, including overlapping drops that ripple whole clips forward, then Undo/Redo. Incompatible or locked drops must show an error without changing clips; offline assets cannot be dragged. Dropping on an empty timeline creates a compatible row.
-- [ ] Remove an empty visual/audio track and confirm Undo restores it; confirm the remove button is disabled for tracks containing clips.
+- [ ] Remove an empty visual/audio track and Undo. On a populated row check the name, count, affected links and initial Cancel focus. Cancel, then confirm. Surviving clips retain timing, source and settings. Undo restores the track and links together. Redo repeats deletion. Check locked and stale reviews cannot change protected clips.
 - [ ] Right-click and remove an unused asset and confirm Undo restores it; confirm Remove asset is disabled while any timeline clip uses that asset.
 - [ ] Delete a timeline clip without removing its asset, then add that asset back to the timeline. Remove an empty track and add a track or asset that needs a new track; confirm track-order conflicts reconcile and the edit succeeds.
 - [ ] Place a still image above a video clip; confirm preview compositing while scrubbing and verify the exported MP4 shows the image over the video.
@@ -1691,7 +1744,7 @@ Relink validation uses the importer's sampled file fingerprint (size plus head/t
 ### Demo-media: audio tracks
 - [ ] Import an audio-only file. Add it to the timeline and confirm it appears on a dedicated audio row at the playhead with its natural source duration.
 - [ ] Add another audio asset at an overlapping playhead position; confirm it uses a separate row rather than overlapping the first row.
-- [ ] Drag an audio clip to another timeline position. When it extends into the next clip on the same row, confirm the next clip's head is trimmed while preserving its end; if consumed, it moves intact and following clips ripple.
+- [ ] Drag audio onto another clip. Check the closest fitting edge, unchanged neighbors and one-step Undo. Use a trim handle separately to verify intentional duration edits still work.
 - [ ] Drag an audio clip's right trim handle past the source duration; confirm the source loops to fill the extended clip. Trim either edge and confirm preview timing follows the new range.
 - [ ] With two audio rows, verify the menu offers only removal, disabled for occupied or locked rows. Mute/unmute an audio row and confirm preview output reflects the mute state and remains synchronized with the shared playhead.
 - [ ] Export with audio continuing beyond the last visual clip; confirm the output duration includes the audio and the audio starts at its timeline position. Mute the row and confirm it no longer contributes sound.

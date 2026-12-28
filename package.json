@@ -13,6 +13,8 @@
     "start:production": "pnpm --filter @ve/desktop start:production",
     "make:zip": "pnpm build:production && pnpm --filter @ve/desktop make:zip",
     "test": "vitest run",
+    "test:theme": "vitest run apps/client/theme-review/palette.test.ts apps/client/src/appearance.test.ts",
+    "test:theme:desktop": "node apps/client/theme-review/run.mjs",
     "typecheck": "pnpm -r --if-present typecheck",
     "lint": "eslint ."
   },

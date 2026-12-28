@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Ube Studio">
+<defs><linearGradient id="ube" x2=".6" y2="1"><stop stop-color="#b190ff"/><stop offset="1" stop-color="#783bf4"/></linearGradient></defs>
+<rect x="1" y="1" width="126" height="126" rx="25" fill="#191928" stroke="#383749" stroke-width="2"/>
+<path d="M31 25V70C31 113 93 113 93 70V25" fill="none" stroke="url(#ube)" stroke-width="22" stroke-linecap="round"/>
+<rect x="64" y="46" width="57" height="30" rx="7" fill="#1ce0eb"/>
+<path d="M75 59v4m8.7-8v12m8.8-16v20m8.8-16v12m8.7-8v4" stroke="#11182a" stroke-width="4" stroke-linecap="round"/>
+<path d="M52 99h12m6 0h3m-15 6h10" stroke="#ece0ff" stroke-width="3" stroke-linecap="round"/>
+</svg>

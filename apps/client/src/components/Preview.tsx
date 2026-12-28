@@ -2,7 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { animatedTransform, cropWindow, fittedSize, type Project, type ProxyState, type Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "@ve/timeline-core";
+import { activeKey, assignVisualSlots, releasePreviewPlayer, type VisualSlot } from "../previewPlayers.js";
+import { indexPreviewMedia, selectPreviewMedia, usesExpandedPreparation } from "../previewPreparation.js";
 import type { PlayheadClock } from "../clock.js";
+import { PreviewStartup } from "../previewStartup.js";
 import type { EngineConfig } from "../engine.js";
 import {
   activeAudioClipsAt, activeVisualClipsAt, audioSourceSeconds, audioUrl, clampToProxy, imageUrl, silentVisualCut,
@@ -112,11 +115,6 @@ export function PreviewExperiments({ clock, folder, experiments, regionalActive 
   </div>;
 }
 
-const EXPERIMENTAL_PREVIEW_BUDGET = 6;
-const EXPERIMENTAL_UPCOMING_LIMIT = 2;
-
-const activeKey = (layers: ActiveClip[]) => layers.map(({ clip, asset, track }) =>
-  `${track.id}:${clip.id}:${clip.timelineStart}:${clip.sourceIn}:${clip.sourceOut}:${clip.speed}:${track.muted}:${clip.audioLinked}:${clip.volume ?? 1}:${asset.id}:${asset.sourcePath}:${asset.contentHash}:${asset.proxyPath ?? asset.sourcePath}:${JSON.stringify([clip.transform, clip.crop, clip.animations, clip.regionalAnimation, clip.zoomRanges])}`).join("|");
 const sourceBase = (asset: ActiveClip["asset"]) => `${asset.id}|${asset.contentHash}|${asset.sourcePath}|${asset.proxyPath ?? ""}`;
 const playbackIdentity = (project: Project, { clip, asset }: ActiveClip) =>
   `${project.id}|${sourceBase(asset)}|${clip.id}|${clip.timelineStart}|${clip.sourceIn}|${clip.sourceOut}|${clip.speed}|${project.settings.fps.num}/${project.settings.fps.den}`;
@@ -169,7 +167,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
   const owner = useRef(Symbol("media readiness")).current;
   const starter = useRef(Symbol("media playback")).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const waiting = useRef(false);
+  const waiting = useRef<false | "frame" | "playback">(false);
   const pending = useRef(false);
   const request = useRef(0);
   const failed = useRef(false);
@@ -214,9 +212,10 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
       onError(previewProblem("PREVIEW_READY_TIMEOUT", `Preview ${kind} did not become ready to play within 5 seconds.`));
     }, 5000);
   }, [cancelStart, clock, finish, kind, onError, owner]);
-  const wait = useCallback((el: HTMLMediaElement) => {
+  const wait = useCallback((el: HTMLMediaElement, reason: "frame" | "playback" = "frame") => {
     if (failed.current) return;
-    waiting.current = true;
+    // A nested sync during a stall must not downgrade the playback hold.
+    if (waiting.current !== "playback") waiting.current = reason;
     begin("readiness");
     setLoading(true);
     clock.hold(owner);
@@ -224,7 +223,9 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     timeout(el);
   }, [begin, cancelStart, clock, owner, timeout]);
   const ready = useCallback((el: HTMLMediaElement) => {
-    if (failed.current || !waiting.current || el.readyState < 2 || el.seeking) return;
+    // HAVE_CURRENT_DATA can display a still but cannot resume a stalled stream.
+    const required = waiting.current === "playback" && clock.playing ? el.HAVE_FUTURE_DATA : el.HAVE_CURRENT_DATA;
+    if (failed.current || !waiting.current || el.readyState < required || el.seeking) return;
     waiting.current = false;
     finish("readiness");
     clearTimer();
@@ -278,6 +279,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
 }
 
 function PreviewLayer({
+  startup,
   localCut,
   config, project, clock, active, visible, preloading, retained, endTarget, retryToken, onError, segment, segmentIdentity, timingEnabled, timingRow, recordTrace, preparePlaybackEnd, warmPlayback, regionalPreview,
 }: {
@@ -298,6 +300,7 @@ function PreviewLayer({
   timingRow: number;
   recordTrace: RecordTrace;
   preparePlaybackEnd: boolean;
+  startup: PreviewStartup | undefined;
   warmPlayback: boolean;
   regionalPreview?: RegionalPreview | null;
 }) {
@@ -315,9 +318,7 @@ function PreviewLayer({
     const previous = warmVideo.current;
     if (previous && previous !== element) {
       if (video.current === previous) video.current = primaryVideo.current;
-      previous.pause();
-      previous.removeAttribute("src");
-      previous.load();
+      releasePreviewPlayer(previous);
     }
     warmVideo.current = element;
     if (!element) warmState.current = null;
@@ -378,6 +379,15 @@ function PreviewLayer({
   }, [active.asset.id, clock, config, preloading, segment, segmentIdentity]);
   const inactive = useRef(preloading || retained);
   useLayoutEffect(() => { inactive.current = preloading || retained; }, [preloading, retained]);
+  const deferPausedPreparation = Boolean(startup);
+  useLayoutEffect(() => {
+    if (!startup) return;
+    if (preloading) return startup.watch("next:" + active.clip.id, () =>
+      preloadFailed.current || Boolean(continuity.current && video.current &&
+        video.current.readyState >= 2 && !video.current.seeking));
+    if (endTarget) return startup.watch("end:" + endTarget.clip.id, () =>
+      Boolean(endState.current?.ready || endState.current?.failed));
+  }, [active.clip.id, endTarget, preloading, startup]);
   const reportMediaError = useCallback((problem: PreviewProblem) => {
     if (fallbackSegment()) return;
     playFailed.current = true;
@@ -389,6 +399,8 @@ function PreviewLayer({
   const prepareEnd = useCallback(() => {
     const el = endVideo.current;
     if (!el || !endTarget) return;
+    // The existing clock state subscription retries after the last required hold clears.
+    if (deferPausedPreparation && !clock.playing && clock.buffering) return;
     const { clip, asset } = endTarget;
     const selected = selectedSource.current;
     if (!selected || selected.base !== sourceBase(asset)) return;
@@ -417,14 +429,12 @@ function PreviewLayer({
       state.awaitingSeek = false;
     }
     state.ready = !state.awaitingSeek && el.readyState >= 2 && !el.seeking && Math.abs(el.currentTime - wanted) <= 0.000001;
-  }, [config, endTarget, preparePlaybackEnd, project.settings.fps]);
+  }, [clock, config, deferPausedPreparation, endTarget, preparePlaybackEnd, project.settings.fps]);
 
   const setEndVideo = useCallback((element: HTMLVideoElement | null) => {
     const previous = endVideo.current;
     if (previous && previous !== element) {
-      previous.pause();
-      previous.removeAttribute("src");
-      previous.load();
+      releasePreviewPlayer(previous);
     }
     endVideo.current = element;
     if (element) prepareEnd();
@@ -481,6 +491,7 @@ function PreviewLayer({
           continuity.current = null;
         }
         wasPreloading.current = true;
+        if (deferPausedPreparation && !clock.playing && clock.buffering) return;
         const source = selectSource(active.asset, sourceSeconds(active.clip, active.clip.timelineStart, project.settings.fps));
         const key = source.key;
         const identity = `${key}|${active.clip.id}|${active.clip.timelineStart}|${active.clip.sourceIn}|${active.clip.sourceOut}|${active.clip.speed}|${project.settings.fps.num}/${project.settings.fps.den}`;
@@ -669,9 +680,10 @@ function PreviewLayer({
       finally {
         for (const file of retiredSegments.current.splice(0)) file.release();
         syncing.current = false;
+        startup?.check();
       }
     }
-  }, [active, cancelStart, clock, endTarget, fallbackSegment, localCut, preloading, prepareEnd, prepareWarm, project, ready, reset, retained, selectSource, start, visible, wait]);
+  }, [active, cancelStart, clock, deferPausedPreparation, endTarget, fallbackSegment, localCut, preloading, prepareEnd, prepareWarm, project, ready, reset, retained, selectSource, start, startup, visible, wait]);
   useLayoutEffect(() => { syncRef.current = sync; }, [sync]);
 
   useEffect(() => {
@@ -686,9 +698,7 @@ function PreviewLayer({
     const el = video.current;
     return () => {
       if (!el) return;
-      el.pause();
-      el.removeAttribute("src");
-      el.load();
+      releasePreviewPlayer(el);
     };
   }, [active.asset.kind]);
   useEffect(() => () => {
@@ -705,6 +715,7 @@ function PreviewLayer({
     if (preloading || retained) {
       preloadFailed.current = true;
       continuity.current = null;
+      startup?.check();
       console.warn("Preview preloading failed; playback will retry when the clip is active.");
       return;
     }
@@ -712,7 +723,7 @@ function PreviewLayer({
     video.current?.pause();
     onError(mediaProblem(code));
     reset();
-  }, [fallbackSegment, onError, preloading, reset, retained]);
+  }, [fallbackSegment, onError, preloading, reset, retained, startup]);
 
   const transform = active.clip.transform;
   const style = transform ? {
@@ -748,7 +759,7 @@ function PreviewLayer({
       onCanPlay={(event) => { if (event.currentTarget === video.current) { ready(event.currentTarget); sync(); } }}
       onSeeking={(event) => { if (event.currentTarget === video.current) beginTiming("seek"); }}
       onSeeked={(event) => { if (event.currentTarget === video.current) { finishTiming("seek"); ready(event.currentTarget); sync(); } }}
-      onWaiting={(event) => { if (event.currentTarget === video.current && !preloading && !retained && clock.playing && !continuity.current?.holding) wait(event.currentTarget); }}
+      onWaiting={(event) => { if (event.currentTarget === video.current && !preloading && !retained && clock.playing && !continuity.current?.holding) wait(event.currentTarget, "playback"); }}
       onError={(event) => { if (event.currentTarget === video.current) mediaError(); }}
     />
     {warmPlayback && <video
@@ -772,7 +783,7 @@ function PreviewLayer({
           prepareWarm();
         }
       }}
-      onWaiting={(event) => { if (event.currentTarget === video.current && clock.playing && !continuity.current?.holding) wait(event.currentTarget); }}
+      onWaiting={(event) => { if (event.currentTarget === video.current && clock.playing && !continuity.current?.holding) wait(event.currentTarget, "playback"); }}
       onError={(event) => {
         if (event.currentTarget === video.current) mediaError();
         else {
@@ -912,8 +923,13 @@ function AudioPreviewLayer({
     audio.current?.removeAttribute("src");
   }, [reset, retryToken]);
   useEffect(() => sync(), [retryToken, sync]);
-  useEffect(() => () => {
-    audio.current?.pause();
+  useEffect(() => {
+    // React clears the ref before passive unmount cleanup runs.
+    const player = audio.current;
+    return () => {
+      if (!player) return;
+      releasePreviewPlayer(player);
+    };
   }, []);
   useClockTick(clock, sync);
   useEffect(() => clock.onState(sync), [clock, sync]);
@@ -930,7 +946,7 @@ function AudioPreviewLayer({
     onCanPlay={(event) => { ready(event.currentTarget); sync(); }}
     onSeeking={() => beginTiming("seek")}
     onSeeked={(event) => { finishTiming("seek"); ready(event.currentTarget); sync(); }}
-    onWaiting={(event) => { if (clock.playing && !active.track.muted) wait(event.currentTarget); }}
+    onWaiting={(event) => { if (clock.playing && !active.track.muted) wait(event.currentTarget, "playback"); }}
     onError={mediaError} aria-label={`Audio preview ${active.asset.name}`} />
     {loading && <span role="status" className="preview-loading">Loading audio...</span>}
     {timingEnabled && <PreviewTimings kind="audio" row={timingRow} values={timings} />}</>;
@@ -979,7 +995,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const conservativeEndFrame = experiments.conservativeEndFrame && !regionalPresent;
   const experimentalSegments = experiments.segments && !regionalPresent;
   const warmPlayback = import.meta.env.DEV && experiments.warmPlayback === true && conservativeEndFrame && experimentalSegments;
-  const expandedPreparation = experimentalEndFrame || (experimentalSegments && !conservativeEndFrame);
+  const expandedPreparation = usesExpandedPreparation({ experimentalEndFrame, experimentalSegments, conservativeEndFrame });
   const timingEnabled = import.meta.env.DEV && experiments.timings === true;
   const [traceEvents, setTraceEvents] = useState<TraceEvent[]>([]);
   const traceId = useRef(0);
@@ -1053,29 +1069,31 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const [previewError, setPreviewError] = useState<PreviewProblem | null>(null);
   const [audioError, setAudioError] = useState<PreviewProblem | null>(null);
   const [retryToken, setRetryToken] = useState(0);
-  const { groups, groupEnds, upcoming } = useMemo(() => {
-    const groups = new Map<string, string>();
-    const groupEnds = new Map<string, ActiveClip>();
-    const upcoming: ActiveClip[] = [];
-    for (const track of project.tracks) {
-      if (track.kind === "audio") continue;
-      const clips = [...track.clips].sort((a, b) => a.timelineStart - b.timelineStart);
-      let previous: typeof clips[number] | undefined;
-      for (const clip of clips) {
-        const asset = project.assets.find((item) => item.id === clip.assetId);
-        const contiguous = previous && clipEnd(previous) === clip.timelineStart &&
-          previous.assetId === clip.assetId && previous.sourceOut === clip.sourceIn && previous.speed === clip.speed;
-        const group = contiguous && previous ? groups.get(previous.id) : undefined;
-        const groupId = group ?? `${project.id}:${track.id}:${clip.id}`;
-        groups.set(clip.id, groupId);
-        if (asset?.kind === "video" && !offline?.has(asset.id)) groupEnds.set(groupId, { clip, track, asset });
-        if (asset?.kind === "video" && !offline?.has(asset.id) && !contiguous) upcoming.push({ clip, track, asset });
-        previous = clip;
-      }
-    }
-    upcoming.sort((a, b) => a.clip.timelineStart - b.clip.timelineStart);
-    return { groups, groupEnds, upcoming };
-  }, [offline, project]);
+  const preparation = useMemo(() => indexPreviewMedia(project, offline), [offline, project]);
+  const standalone = conservativeEndFrame && !experimentalSegments && !experimentalEndFrame;
+  const startup = useMemo(() => standalone ? new PreviewStartup(clock) : undefined, [clock, standalone]);
+  useLayoutEffect(() => {
+    if (!startup) return;
+    const state = clock.onState(startup.check);
+    const tick = clock.onTick(startup.check);
+    return () => { state(); tick(); startup.cancel(); };
+  }, [clock, startup, currentProject.id]);
+  useLayoutEffect(() => {
+    if (!startup) return;
+    return clock.onPlayRequest(() => {
+      const frame = clock.frame;
+      const fps = project.settings.fps;
+      const { candidates, targets } = selectPreviewMedia(preparation, activeVisualClipsAt(project, frame), {
+        frame, fps, playing: true, rate: clock.rate,
+        experimentalEndFrame: false, conservativeEndFrame: true, experimentalSegments: false,
+      });
+      startup.begin([
+        ...candidates.map(({ clip }) => ({ key: "next:" + clip.id, frame: clip.timelineStart })),
+        ...targets.map(({ clip }) => ({ key: "end:" + clip.id, frame: clipEnd(clip) - 1 })),
+      ], fps.num / fps.den);
+    });
+  }, [clock, preparation, project, startup]);
+  const { groups } = preparation;
   const mediaBoundaries = useMemo(() => {
     const boundaries = new Set<number>();
     for (const track of project.tracks) {
@@ -1116,40 +1134,20 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       setLayers(active);
       setPreviewError(null);
     }
-    const horizon = frame + 5 * project.settings.fps.num / project.settings.fps.den *
-      (clock.playing ? (experimentalEndFrame ? Math.max(1, clock.rate) : clock.rate) : 1);
-    const candidates: ActiveClip[] = [];
-    if (clock.playing || conservativeEndFrame || experimentalEndFrame || experimentalSegments) {
-      for (const candidate of upcoming) {
-        if (candidate.clip.timelineStart <= frame) continue;
-        if (candidate.clip.timelineStart > horizon) break;
-        candidates.push(candidate);
-        if (candidates.length === (expandedPreparation ? EXPERIMENTAL_UPCOMING_LIMIT : 1)) break;
-      }
-    }
+    const { candidates, candidateEnds, targets } = selectPreviewMedia(preparation, active, {
+      frame, fps: project.settings.fps, playing: clock.playing, rate: clock.rate,
+      experimentalEndFrame, conservativeEndFrame, experimentalSegments,
+    });
     const candidateKey = activeKey(candidates);
     if (candidateKey !== nextLayerKey.current) {
       nextLayerKey.current = candidateKey;
       setNextLayers(candidates);
     }
-    const candidateEnds = experimentalEndFrame ? candidates.flatMap(({ clip }) => {
-      const target = groupEnds.get(groups.get(clip.id) ?? "");
-      return target && clipEnd(target.clip) <= horizon ? [target] : [];
-    }) : [];
     const candidateEndsKey = activeKey(candidateEnds);
     if (candidateEndsKey !== nextEndLayerKey.current) {
       nextEndLayerKey.current = candidateEndsKey;
       setNextEndLayers(candidateEnds);
     }
-    const endings = experimentalEndFrame || conservativeEndFrame ? active.flatMap(({ clip }) => {
-      const target = groupEnds.get(groups.get(clip.id) ?? "");
-      return target && clipEnd(target.clip) <= horizon ? [target] : [];
-    }).sort((a, b) => clipEnd(a.clip) - clipEnd(b.clip) ||
-      a.track.order - b.track.order || a.track.id.localeCompare(b.track.id) || a.clip.id.localeCompare(b.clip.id)) : [];
-    // Only the standalone conservative experiment may spend a second slot on a tie.
-    const paired = conservativeEndFrame && !experimentalSegments && endings[0] && endings[1] &&
-      clipEnd(endings[0].clip) === clipEnd(endings[1].clip);
-    const targets = endings.slice(0, paired ? 2 : 1);
     const endKey = activeKey(targets);
     if (endKey !== endLayerKey.current) {
       endLayerKey.current = endKey;
@@ -1168,7 +1166,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     } else {
       setOverlay("none");
     }
-  }, [clock, conservativeEndFrame, experimentalEndFrame, experimentalSegments, expandedPreparation, groupEnds, groups, holdBoundary, offline, project, upcoming]);
+  }, [clock, conservativeEndFrame, experimentalEndFrame, experimentalSegments, groups, holdBoundary, offline, preparation, project]);
 
   useClockTick(clock, sync);
   useEffect(() => clock.onState(sync), [clock, sync]);
@@ -1217,13 +1215,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   const offlineLayers = [...layers, ...audioLayers].filter(({ asset }) => offline?.has(asset.id));
   const mediaUnavailable = offlineLayers.length > 0;
   const visibleOverlay = previewError ? "error" : overlay;
-  type VisualSlot = { active: ActiveClip; preloading: boolean; retained: boolean; group: string; key: string;
-    endTarget: ActiveClip | null; fpsKey: string; projectId: string };
   const previousSlots = useRef<VisualSlot[]>([]);
-  const slots: VisualSlot[] = [];
-  const usedKeys = new Set<string>();
-  const nextGroups = new Set(expandedPreparation ? nextLayers.map(({ clip }) => groups.get(clip.id)) : []);
-  const fpsKey = `${project.settings.fps.num}/${project.settings.fps.den}`;
   const warmGroup = useRef<string | null>(null);
   if (!warmPlayback) warmGroup.current = null;
   else if (!playing) {
@@ -1233,56 +1225,16 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     }
     if (!warmGroup.current) warmGroup.current = activeGroups.find((group) => group && segmentPreview.segments.get(group)?.pausedOnly) ?? null;
   }
-  const addSlot = (active: ActiveClip, preloading: boolean) => {
-    const group = groups.get(active.clip.id) ?? `${active.track.id}:${active.clip.id}`;
-    const available = (slot: VisualSlot) => !usedKeys.has(slot.key);
-    const matching = previousSlots.current.find((slot) => available(slot) && slot.group === group)
-      ?? (!preloading ? previousSlots.current.find((slot) =>
-        available(slot) && !slot.preloading && !slot.retained && !nextGroups.has(slot.group) &&
-        (!expandedPreparation || slot.projectId === project.id) &&
-        slot.active.track.id === active.track.id) : undefined);
-    let key = matching?.key ?? `video:${group}`;
-    if (!matching) {
-      while (previousSlots.current.some((slot) => slot.key === key) || usedKeys.has(key)) key += ":new";
-    }
-    usedKeys.add(key);
-    const target = (preloading ? nextEndLayers : endLayers).find((item) => groups.get(item.clip.id) === group) ?? null;
-    const previousTarget = matching?.endTarget;
-    const endTarget = target && previousTarget && matching.fpsKey === fpsKey && matching.projectId === project.id &&
-      activeKey([target]) === activeKey([previousTarget]) ? previousTarget : target;
-    slots.push({ active, preloading, retained: false, group, key, fpsKey, projectId: project.id, endTarget });
-  };
-  layers.filter(({ asset }) => !offline?.has(asset.id)).forEach((active) => addSlot(active, false));
-  nextLayers.filter(({ asset }) => !offline?.has(asset.id)).forEach((active) => addSlot(active, true));
-  if (expandedPreparation) {
-    const frame = Math.min(clock.frame, Math.max(0, timelineDuration(project) - 1));
-    const retained = previousSlots.current.filter((slot) => {
-      if (usedKeys.has(slot.key) || slot.preloading || slot.active.asset.kind !== "video" ||
-        slot.projectId !== project.id || slot.fpsKey !== fpsKey ||
-        offline?.has(slot.active.asset.id) || frame < clipEnd(slot.active.clip) ||
-        frame - clipEnd(slot.active.clip) > 5 * project.settings.fps.num / project.settings.fps.den) return false;
-      const track = project.tracks.find((item) => item.id === slot.active.track.id);
-      const clip = track?.clips.find((item) => item.id === slot.active.clip.id);
-      const asset = project.assets.find((item) => item.id === clip?.assetId);
-      return Boolean(track && clip && asset && clip.assetId === slot.active.clip.assetId &&
-        activeKey([{ track, clip, asset }]) === activeKey([slot.active]));
-    }).sort((a, b) => clipEnd(b.active.clip) - clipEnd(a.active.clip))[0];
-    if (retained) {
-      const usedBudget = slots.filter((slot) => slot.preloading).length +
-        slots.filter((slot) => slot.endTarget).length + 1;
-      slots.push({ ...retained, preloading: false, retained: true,
-        endTarget: usedBudget < EXPERIMENTAL_PREVIEW_BUDGET ? retained.endTarget : null });
-    }
-  }
+  const frame = Math.min(clock.frame, Math.max(0, timelineDuration(project) - 1));
+  const { slots, retentionWindow: nextWindow } = assignVisualSlots({
+    previous: previousSlots.current, project, frame, groups, layers, nextLayers,
+    endLayers, nextEndLayers, expandedPreparation, offline,
+  });
   useLayoutEffect(() => {
     previousSlots.current = slots;
-    const retained = slots.find((slot) => slot.retained);
-    retentionWindow.current = retained ? {
-      start: clipEnd(retained.active.clip),
-      end: clipEnd(retained.active.clip) + 5 * project.settings.fps.num / project.settings.fps.den,
-    } : null;
+    retentionWindow.current = nextWindow;
   });
-  const fitTarget = activeVisualClipsAt(project, Math.min(clock.frame, Math.max(0, timelineDuration(project) - 1)))
+  const fitTarget = activeVisualClipsAt(project, frame)
     .find(({ clip }) => clip.id === canvas?.selectedClipId);
   const fitDisabledReason = canvas?.disabledReason ?? (!fitTarget ? "Select a picture at the playhead to fit it to the canvas."
     : fitTarget.track.locked ? "Unlock the track before fitting this clip."
@@ -1348,7 +1300,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       {timingEnabled && <Diagnostic><output aria-label="preview boundary trace">
         {traceEvents.length ? [...traceEvents].reverse().map((event) => <div key={event.id}>{event.text}</div>) : "No playback boundary events yet."}
       </output></Diagnostic>}
-      {slots.sort((a, b) => a.active.track.order - b.active.track.order).map(({ active, preloading, retained, endTarget, key, group }) => (
+      {slots.map(({ active, preloading, retained, endTarget, key, group }) => (
         <PreviewLayer
           localCut={localCut}
           key={experimentalSegments ? `${key}:${group}` : key}
@@ -1368,6 +1320,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
           timingRow={layers.findIndex((layer) => layer.track.id === active.track.id)}
           recordTrace={recordTrace}
           preparePlaybackEnd={conservativeEndFrame && experimentalSegments}
+          startup={startup}
           warmPlayback={warmPlayback && warmGroup.current === group && !preloading && !retained}
           regionalPreview={import.meta.env.DEV && !preloading && !retained && regionalPreview?.clipId === active.clip.id ? regionalPreview : null}
         />

@@ -6,9 +6,167 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
-**2026-12-24 · M3 manual editor stabilization.** M1 and M2 are complete.
-The next proposed work is a deterministic test of fractional time lost
-at guarded cuts. Phase 4 timing changes await approval. Keep paired
+**December 28 · Local stabilization checkpoint after PR #11.**
+The owner accepted the Ube Studio appearance rollout and Animation creator
+styling. Theme controls are available in regular launches. Earlier review-only
+instructions are historical. The checkpoint includes playback preparation,
+media drop and deletion safeguards, the adaptive workspace and Windows startup.
+Workspace typecheck and lint passed. All 1,423 tests passed across 84 files.
+Client and desktop builds passed with the existing client bundle-size warning.
+The [brief preview speedups](10-future-features.md#brief-preview-speedups)
+remain deferred for tester feedback. Review the roadmap before starting
+new feature work. No push or PR is part of this local checkpoint.
+
+**December 28 · Animation creator theme follow-up implemented locally.**
+The creator inherits the active theme and accent. The [desktop checks](24-product-polish.md#theme-rollout-and-gates)
+passed with a selected still at desktop and portrait widths. Region 2
+stayed selected and sampled picture pixels matched across themes.
+35 focused tests, lint, typecheck and build passed. No animation logic,
+design persistence or project format changes.
+
+**December 28 - [B3.5f](24-product-polish.md#theme-rollout-and-gates) enabled locally.**
+Normal startup exposes Settings > Appearance alongside window sizing.
+The 36-case standard-mode Electron matrix, 168 tests, typecheck and build
+passed. A separate desktop restart with an isolated profile restored Light
+and the Windows frame color. The existing bundle warning remains.
+[Visual checks with personal footage](13-run-and-manual-testing.md#theme-review)
+remain open. Earlier review-only instructions below are historical.
+
+**December 28 · [B3.5e timeline states](24-product-polish.md#theme-rollout-and-gates) implemented locally.**
+Muted audio and hidden Text retain label and selection contrast. The
+locked audio lane keeps its stripes. Locked Text stays selectable without
+offering trim handles. All 36 theme combinations and 62 focused tests
+passed, along with client typecheck, lint and build.
+
+**December 28 · [B3.5d preview and playback controls](24-product-polish.md#theme-rollout-and-gates) implemented locally.**
+Speed fits beside Add track at 600 × 740 in the desktop fixture. Scroll
+for Follow playhead and timeline zoom. The 36-case matrix, focused lint
+and 187 tests passed. Theme selection
+remains in review mode through acceptance.
+
+**December 28 · [B3.5c header and panels](24-product-polish.md#theme-rollout-and-gates) implemented locally.**
+Normal launches retain Dark and Purple. The isolated theme matrix and
+231 focused tests passed. A separate Windows smoke check observed the real
+overlay calls switching Dark to Light and back and ignoring invalid input.
+The clipped Speed label at 600 × 740 was addressed in B3.5d.
+
+**December 28 · [B3.5b preferences](24-product-polish.md#theme-rollout-and-gates) implemented in isolated review.**
+Settings > Appearance has Dark, Light, Follow system, six accents and reset
+in the theme-review client. Normal launches still use Dark and Purple.
+154 focused tests, client typecheck, focused lint, build and the isolated
+desktop checks passed. The desktop check covers reload in one profile,
+not a full desktop restart. Retain B3.4 checks.
+
+**December 28 · B3.5a implemented locally.** [Theme rollout and gates](24-product-polish.md#theme-rollout-and-gates)
+now use the live client styles. Ube Dark with Purple applies before React
+mounts. Shared controls, preview surround and timeline state colors use the
+approved palette. Offline clips keep their warning and selection together.
+184 focused tests, client typecheck, focused lint, build and 36 isolated
+Electron combinations passed. Check native controls and real footage during
+the remaining passes. Keep the picker hidden until remaining surfaces are ready.
+
+**December 28 · [B3.4 New project](24-product-polish.md#ube-studio-visual-pass) implemented locally.**
+Canvas shortcuts use the existing resolution presets. The folder preview
+uses the same path builder as creation. Client typecheck, focused lint and
+137 modal tests passed. Edge checked four sizes with a simulated picker.
+Native folder selection and reopening a newly created project remain for
+manual acceptance.
+
+**December 28 · [B3.3 Home](24-product-polish.md#ube-studio-visual-pass) implemented locally.**
+Home now shows responsive recent project cards and distinct loading,
+empty and unavailable states. The artwork is decorative. Check a familiar
+project folder on the owner's desktop.
+
+**December 28 · B3.2a/b implemented locally.** [Startup window](12-testing-and-settings.md#app-settings)
+is under Settings > Appearance on Home and in the editor. Restart the
+desktop process once to pick up the new preload and main code. Five
+isolated Windows launches verified normal bounds after maximize, custom
+800 × 640, maximized and automatic. Scaled displays and monitor removal
+have simulated coverage. [Physical monitor checks](13-run-and-manual-testing.md#settings-acceptance)
+remain open.
+
+**December 28 · Launcher regression fixed locally.** The B3.1 title change
+left both readiness checks expecting the prototype name. The launcher now
+reads the client title and clears inherited Electron Node mode for desktop
+startup only. Verified the normal Windows script and a responding Ube Studio
+window after launch. Repeat that check on future title changes. The full
+launcher lifecycle suite was not run. Older session log cleanup skipped an
+unverifiable process and preserved its logs. Visual acceptance remains open.
+
+**December 28 · B3.2 revised locally.** The first native run was too fast
+to see Pao. The approved [startup minimum](24-product-polish.md#ube-studio-visual-pass)
+is now 800 ms on initial client launch only. The owner accepted the result.
+
+**December 28 · Ube Studio B3.1 implemented locally.** Home, the client
+title and About use Ube Studio. The client typecheck and all 130 modal
+tests passed. Headless Edge checked ready (sample data) and unavailable
+states at 1440×900, 900×680 and 390×800. Native window acceptance remains
+open alongside B1/B2.
+
+**December 28 · Phase B2.** [Text & Subtitles](24-product-polish.md#text-and-subtitles-panel)
+now opens from the header or View in the Application menu. Assets owns
+both SRT entry points. Review the placement and discoverability on actual
+footage. No further import model or timing work is planned for this pass.
+
+Owner accepted crop selection, subtitle color editing and
+fixed-neighbor moves. Resizing felt smooth. The [adaptive desktop workspace](24-product-polish.md#editor-priorities)
+and Phase B1 [application shell](24-product-polish.md#application-shell) are implemented locally.
+Next check [window behavior and panel usability](13-run-and-manual-testing.md#adaptive-workspace)
+on the owner's display, including drawer readability over real footage.
+Further investigation of [brief preview speedups](10-future-features.md#brief-preview-speedups)
+is deferred pending user or tester feedback.
+
+**Playback checkpoint.** [Manual acceptance](24-product-polish.md#audio-across-cuts-manual-acceptance)
+partially passed on the owner's footage. Conservative preparation reduced
+interruptions and cuts looked correct. Brief transition noise remains.
+Keep the shared clock and the candidate opt-in. Retain the
+[preparation and replay plan](24-product-polish.md#preparation-and-replay-plan)
+and [player ownership audit](25-system-ownership.md#preview-preparation-and-player-lifetime) for reference.
+Selection, visual slot reuse and player teardown are now isolated locally.
+Component tests cover rapid jumps and stale callbacks. Player and listener
+counts stayed bounded during 50 synthetic seeks in Electron. The
+[paused seek comparison](24-product-polish.md#paused-seek-comparison)
+found that simultaneous speculative seeks delayed both visible players.
+The local [paused priority trial](24-product-polish.md#paused-priority-trial)
+reduced frame 55 buffering to 283–299 ms in standalone conservative mode.
+Immediate Play still produced a brief startup interruption in one run.
+The local [startup trial](24-product-polish.md#bounded-startup-trial)
+crossed the sample cut six times without an audio pause event. The owner
+heard improvement but still noticed brief apparent speedups.
+Keep player limits and defaults unchanged. Seek separate
+approval for behavior or budget changes.
+
+### Playback evidence to date
+
+**2026-12-26 · M3 manual editor stabilization.** M1 and M2 are complete.
+PR #11 merged at `b418ba8`. Phase 4 on `fix/playback-clock-drift` now
+preserves elapsed time across ready cuts. The [three-minute repeat](24-product-polish.md#phase-4-clock-accuracy)
+showed stable audio timing. [Phase 5 memory checks](24-product-polish.md#phase-5-renderer-memory)
+showed substantial idle recovery, including with pictures still active.
+The [Phase 6 comparison](24-product-polish.md#phase-6-playback-benchmark)
+found shorter aggregate pauses at 1080p but rapid restarts. Upscaled 4K
+had longer worst-case stalls and more seeks with paired preparation.
+The [Phase 7 readiness change](24-product-polish.md#phase-7-playback-readiness)
+stopped rapid restart bursts in four local runs. [Phase 8](24-product-polish.md#phase-8-restart-timing)
+reproduced timing jumps with scripted holds on audio alone. [Phase 9](24-product-polish.md#phase-9-output-continuity)
+confirmed skipped and repeated audio in Windows process output.
+[Phase 10](24-product-polish.md#phase-10-direct-and-coordinated-restarts)
+reproduced larger skips with muted startup alone. Both coordinated
+runs replayed audio after corrective seeks. [Phase 11](24-product-polish.md#phase-11-web-audio-scheduling)
+preserved source continuity in isolation. Two short holds produced no
+silence. [Phase 12](24-product-polish.md#phase-12-output-latency)
+measured median process output lag of 61 and 81 ms against the playhead.
+[Phase 13](24-product-polish.md#phase-13-presentation-sync) missed the provisional
+one-frame target in both runs. [Phase 14](24-product-polish.md#phase-14-repeated-restarts)
+found variable restart offsets and two prototype scheduling attempts per
+resume. [Phase 15](24-product-polish.md#phase-15-single-start) eliminated
+duplicate scheduling in isolation. All runs still missed the sync target.
+[Phase 16](24-product-polish.md#phase-16-presentation-timing) found stable
+output delay within runs and larger restart shifts in video presentation.
+Shared presentation scheduling is deferred. Hardware attribution
+remains open under the [defect and hardware classification](ARCHITECTURE.md#distinguishing-defects-from-hardware-limits).
+[Playback preferences](10-future-features.md#playback-preferences)
+remain in the backlog. No production scheduling or settings changes approved. Keep paired
 preparation opt-in. See the [December review](16-review-plan-and-system-status.md#project-health-snapshot--2026-12-24)
 for the historical comparison, checkpoint groups and focused baseline.
 
@@ -20,13 +178,13 @@ deferral for remaining polish. Keep unresolved timing or data loss visible.
 - [ ] **M3A · Core editing, substantially delivered.** Reconfirm import,
   multitrack trim and split, Undo/Redo, save, reopen and verified MP4
   output together on the stabilization build.
-- [ ] **M3B · Editing workflow.** Record owner acceptance of crop and
-  subtitle color. Verify compact controls and Preview space in a small
-  window. Decide collision behavior and populated media deletion scope
-  against the [polish backlog](24-product-polish.md#editor-priorities).
-- [ ] **M3C · Playback correctness, highest priority.** Preserve exact
-  boundaries without accumulating drift. Repeat the dense three-minute
-  fixture and check audio continuity, pause, seek, resume and real stalls.
+- [ ] **M3B · Editing workflow.** Check the narrow workspace on real footage.
+  Compact controls, fixed-neighbor moves and confirmed media
+  track deletion have [local evidence](24-product-polish.md#editor-priorities).
+- [ ] **M3C · Playback correctness.** Residual speedups deferred for tester
+  feedback. When revisiting, verify repeated review, distant seeks, explicit
+  pause, stale work cancellation and real stalls. Repeat the dense three-minute
+  fixture when timing or lifecycle behavior changes.
 - [ ] **M3D · Performance scaling.** Compare sustained timing, memory and
   player counts on capable and constrained configurations. Check three-way
   endings and fallback behavior before choosing defaults.
@@ -69,7 +227,7 @@ rules are tested, with custom styling still gated. 72 focused checks,
 isolated Electron delivery including failure and cancellation, type checks,
 targeted lint and both builds passed. The client bundle size warning remains.
 
-**Visual checkpoint A2 — owner review pending.** On top of local checkpoint
+**Visual checkpoint A2 — color editing accepted December 28.** On top of local checkpoint
 `bebf03e`, Properties → Typography edits the selected saved subtitle’s color.
 Reset restores inheritance. Isolated Electron verified white to green, reset,
 Undo and Redo. Delivery verified green and white in the same decoded MP4
@@ -77,7 +235,7 @@ frame and byte-identical combined SRT. Existing project format unchanged.
 No track-wide color UI, placement changes or other custom burn-in effects.
 Pause further styling for owner review.
 
-**CROP-02 — implemented locally, owner acceptance pending.** The selected
+**CROP-02 — accepted December 28.** The selected
 crop rectangle and handles now receive pointer input over titles and other
 pictures. Normal selection outside the rectangle and after exit remains
 available. Isolated Electron reproduced the original selection jump, then
@@ -102,8 +260,7 @@ See the playback assessment for clock simulation and memory limitations.
 The [standing performance principle](ARCHITECTURE.md#performance-principle)
 applies across M3. Performance remains the proposed default and Balanced
 the optional lower-resource profile. Neither is a shipped setting.
-Next proposed step is a deterministic regression test for discarded
-fractional time at guarded cuts before any approved timing changes.
+Phase 4 results supersede the initial drift finding for this fixture only.
 
 Before broadening scope, record what the editor can do now, the remaining
 failure or limitation and the smallest next check. Avoid another full SRT
@@ -157,13 +314,13 @@ recovery in Preview. Isolated Electron at 1152 × 720 measured a constant
 Managed [SRT assets](24-product-polish.md#srt-files-in-assets) implemented.
 Isolated desktop checks passed for review, cancellation, ruler placement,
 removal, Undo, reopen and explicit Text row targeting. Next is owner UX
-acceptance. Import SRT remains available in Properties for one-time use.
+acceptance. Phase B2 later moved one-time import to Assets.
 Use a test project because saving an SRT asset requires disk format v10.
 
 ## Unified Text and Dialogue - 2026-12-22
 
 **Earlier interface checkpoint.**
-Add track offers Visual, Audio and Text. Properties houses Import SRT,
+Add track offers Visual, Audio and Text. At this checkpoint Properties housed Import SRT,
 the optional Text list and the selected editor. Subtitle rows share the
 timeline scroll area. No transcript split, extra strip or automatic height
 change. The stored Title and Dialogue types remain compatible.

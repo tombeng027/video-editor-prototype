@@ -192,7 +192,8 @@ try {
     Where-Object { $_.OwningProcess -eq $engine.ProcessId -and $_.LocalPort -gt 0 -and $_.RemotePort -eq 0 } |
     Select-Object -First 1
   Assert-True ([bool]$engineSocket) "Owned engine has a listening socket"
-  Assert-True ((Invoke-WebRequest "http://127.0.0.1:5173/" -UseBasicParsing).Content.Contains("<title>Video Editor Prototype</title>")) "Expected client responds"
+  Assert-True ((Invoke-WebRequest "http://127.0.0.1:5173/" -UseBasicParsing).Content.Contains("<title>Ube Studio</title>")) "Expected client responds"
+  Assert-True ((Find-OwnedProcess $testState.desktop).MainWindowTitle -eq "Ube Studio") "Expected desktop title"
   $wrong = @{ id = $testState.client.id; started = "0" }
   Assert-True (-not (Find-OwnedProcess $wrong)) "PID with mismatched creation time is not owned"
   Run-Launcher "start-app" 1

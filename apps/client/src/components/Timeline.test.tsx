@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Project } from "@ve/schema";
 import { createEmptyProject } from "@ve/timeline-core";
 import { PlayheadClock } from "../clock.js";
@@ -470,7 +470,19 @@ describe("Timeline visual editing", () => {
     clock.dispose();
   });
 
-  it("removes empty visual and audio tracks but disables removal for tracks containing clips", () => {
+  it("removes empty tracks directly and requires a cancel-first review for populated tracks", () => {
+    const dialogPrototype = HTMLDialogElement.prototype;
+    const original = Object.getOwnPropertyDescriptors(dialogPrototype);
+    Object.defineProperties(dialogPrototype, {
+      showModal: { configurable: true, value() { this.open = true; } },
+      close: { configurable: true, value() { this.open = false; } },
+    });
+    onTestFinished(() => {
+      for (const key of ["showModal", "close"] as const) {
+        if (original[key]) Object.defineProperty(dialogPrototype, key, original[key]);
+        else Reflect.deleteProperty(dialogPrototype, key);
+      }
+    });
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const withAudio: Project = {
       ...project,
@@ -497,10 +509,20 @@ describe("Timeline visual editing", () => {
     );
     const manage = screen.getByRole("button", { name: "Manage video track 2" });
     fireEvent.click(manage);
-    const occupied = screen.getByRole("menuitem", { name: "Remove video track 2" }) as HTMLButtonElement;
-    expect(occupied.disabled).toBe(true);
+    expect(screen.getByRole("menuitem", { name: "Delete video track 2…" })).toBeDefined();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(document.activeElement).toBe(manage);
+    fireEvent.click(manage);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete video track 2…" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(onRemoveTrack).not.toHaveBeenCalled();
+    fireEvent.click(manage);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete video track 2…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete track" }));
+    expect(onRemoveTrack).toHaveBeenCalledWith("base", withAudio);
+    onRemoveTrack.mockClear();
     for (const label of ["overlay track 1", "audio track 1"]) {
       fireEvent.click(screen.getByRole("button", { name: "Manage " + label }));
       if (label === "audio track 1") expect(screen.getAllByRole("menuitem")).toHaveLength(1);
@@ -614,7 +636,7 @@ describe("Timeline visual editing", () => {
     clock.dispose();
   });
 
-  it("moves an audio clip and previews same-row head trimming during the drag", () => {
+  it("keeps the following audio clip intact when its nearest edge is the original position", () => {
     Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const audioProject: Project = {
@@ -654,11 +676,20 @@ describe("Timeline visual editing", () => {
     const clip = view.container.querySelector<HTMLElement>('[data-clip-id="sound"]')!;
     fireEvent(clip, pointerEvent("pointerdown", { pointerId: 7, clientX: 170 }));
     fireEvent(clip, pointerEvent("pointermove", { pointerId: 7, clientX: 190 }));
-    expect(view.container.querySelector<HTMLElement>('[data-clip-id="sound"]')?.style.left).toBe("180px");
-    expect(view.container.querySelector<HTMLElement>('[data-clip-id="sound-next"]')?.style.left).toBe("240px");
+    expect(view.container.querySelector<HTMLElement>('[data-clip-id="sound"]')?.style.left).toBe("160px");
+    expect(view.container.querySelector<HTMLElement>('[data-clip-id="sound-next"]')?.style.left).toBe("220px");
     fireEvent(clip, pointerEvent("pointerup", { pointerId: 7, clientX: 190 }));
-    expect(onMoveClip).toHaveBeenCalledOnce();
-    expect(onMoveClip).toHaveBeenCalledWith("sound", 10, "audio-track");
+    expect(onMoveClip).not.toHaveBeenCalled();
+    for (const cancel of ["escape", "lostpointercapture", "commit"]) {
+      fireEvent(clip, pointerEvent("pointerdown", { pointerId: 7, clientX: 170 }));
+      fireEvent(clip, pointerEvent("pointermove", { pointerId: 7, clientX: 310 }));
+      expect(clip.style.left).toBe("340px");
+      if (cancel === "escape") fireEvent.keyDown(window, { key: "Escape" });
+      if (cancel === "lostpointercapture") fireEvent(content, pointerEvent(cancel, { pointerId: 7, clientX: 310 }));
+      fireEvent(clip, pointerEvent("pointerup", { pointerId: 7, clientX: 310 }));
+      if (cancel !== "commit") expect(onMoveClip).not.toHaveBeenCalled();
+    }
+    expect(onMoveClip.mock.calls).toEqual([["sound", 90, "audio-track"]]);
     clock.dispose();
   });
 
@@ -744,6 +775,11 @@ describe("Timeline visual editing", () => {
     expect(view.container.querySelector<HTMLElement>('[data-clip-id="c"]')?.style.left).toBe("180px");
     fireEvent(content, pointerEvent("pointerup", { pointerId: 12, clientX: 190, clientY: 50 }));
     expect(onMoveClip).toHaveBeenCalledWith("c", 10, "overlay");
+    const restored = view.container.querySelector<HTMLElement>('[data-clip-id="c"]')!;
+    fireEvent(restored, pointerEvent("pointerdown", { pointerId: 13, clientX: 170, clientY: 90 }));
+    fireEvent(content, pointerEvent("pointermove", { pointerId: 13, clientX: 170, clientY: 50 }));
+    fireEvent(content, pointerEvent("pointerup", { pointerId: 13, clientX: 170, clientY: 50 }));
+    expect(onMoveClip).toHaveBeenLastCalledWith("c", 0, "overlay");
     clock.dispose();
   });
 

@@ -125,6 +125,109 @@ afterEach(() => {
 });
 
 describe("shared modal input policy", () => {
+  it("moves secondary editor commands into one keyboard menu without duplicating actions", () => {
+    let fit: (() => void) | undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        if (target.classList.contains("shell-secondary")) fit = () => this.callback([], this as ResizeObserver);
+      }
+      disconnect() {}
+      unobserve() {}
+    });
+    try {
+      const view = render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+      const slot = view.container.querySelector(".shell-secondary")!;
+      let width = 90;
+      Object.defineProperty(slot, "clientWidth", { get: () => width });
+      Object.defineProperty(slot.querySelector(".shell-labels"), "offsetWidth", { value: 530 });
+      act(() => fit!());
+      const menu = screen.getByRole("button", { name: "Application menu" });
+      expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+      for (const name of ["← Projects", "Undo", "Redo", "Export"]) {
+        expect(within(screen.getByRole("banner")).getByRole("button", { name })).toBeDefined();
+      }
+      fireEvent.keyDown(menu, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Help" }));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Settings" }));
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      expect(document.activeElement).toBe(menu);
+      fireEvent.keyDown(menu, { key: "Enter" });
+      fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+      expect(screen.getByRole("dialog")).toBeDefined();
+      expect(screen.queryByRole("menu")).toBeNull();
+      fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+      width = 600;
+      act(() => fit!());
+      expect(screen.getByRole("button", { name: "Settings" })).toBeDefined();
+      expect(screen.queryByRole("button", { name: "Application menu" })).toBeNull();
+      expect(api.sendCommands).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("keeps editors mounted across layouts and restores independent drawer backgrounds after Peek", () => {
+    let resize: (width: number, height: number) => void = () => { throw Error("workspace not observed"); };
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        if (target.classList.contains("workspace")) resize = (width, height) =>
+          this.callback([{ target, contentRect: { width, height } } as ResizeObserverEntry], this as ResizeObserver);
+      }
+      disconnect() {}
+      unobserve() {}
+    });
+    try {
+      const view = render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
+      const toggle = (side: string) => fireEvent.click(document.getElementById("toggle-" + side)!);
+      const properties = screen.getByLabelText("Properties");
+      const assets = screen.getByLabelText("Assets");
+      const preview = screen.getByLabelText("Preview");
+      toggle("Assets");
+      act(() => resize(960, 580));
+      expect(view.container.querySelector(".workspace-compact")).toBeTruthy();
+      expect(view.container.querySelector(".workspace-compact > .compact-switches #toggle-Assets")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Collapse side panel" })).toBeDefined();
+      expect(assets.closest("[hidden]")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
+      expect(assets.closest("[hidden]")).toBeTruthy();
+      expect(screen.getByLabelText("Text entries").closest(".text-browser")).toBeTruthy();
+      toggle("Assets");
+      expect(screen.queryByLabelText("Text entries")).toBeNull();
+      expect(assets.closest("[hidden]")).toBeNull();
+      toggle("Properties");
+      expect(assets.closest("[hidden]")).toBeTruthy();
+      act(() => resize(680, 870));
+      expect(properties.closest("[hidden]")).toBeTruthy();
+      toggle("Properties");
+      const slider = screen.getByLabelText<HTMLInputElement>("Properties background opacity");
+      expect(slider.value).toBe("85");
+      fireEvent.change(slider, { target: { value: "60" } });
+      const eye = screen.getByLabelText("Hold to peek behind Properties");
+      const panel = document.getElementById("workspace-Properties")!;
+      fireEvent.keyDown(eye, { key: " " });
+      expect(panel.style.opacity).toBe("0");
+      fireEvent.blur(window);
+      expect(panel.style.opacity).toBe("1");
+      fireEvent.keyDown(eye, { key: "Enter" });
+      fireEvent.keyUp(eye, { key: "Enter" });
+      expect(panel.style.opacity).toBe("1");
+      toggle("Assets");
+      expect(screen.getByLabelText<HTMLInputElement>("Assets background opacity").value).toBe("95");
+      expect(JSON.parse(localStorage.getItem("ve.drawer-opacity.v1")!)).toEqual({ Assets: 95, Properties: 60 });
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(assets.closest("[hidden]")).toBeTruthy();
+      act(() => resize(1440, 800));
+      expect(assets.closest("[hidden]")).toBeTruthy();
+      expect(screen.getByLabelText("Properties")).toBe(properties);
+      expect(screen.getByLabelText("Preview")).toBe(preview);
+      fireEvent.click(screen.getByText("Reset layout"));
+      expect(screen.getByLabelText("Assets")).toBe(assets);
+      expect(JSON.parse(localStorage.getItem("ve.drawer-opacity.v1")!).Properties).toBe(85);
+      expect(api.sendCommands).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("opens and closes the animation creator without sending a project edit", () => {
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
@@ -305,7 +408,7 @@ describe("shared modal input policy", () => {
     const editor = screen.getByRole("form", { name: "Subtitle editor" });
     expect(within(editor).getByLabelText("Subtitle text")).toHaveProperty("value", "Words B");
     expect(within(editor).getByText("Timing").parentElement).toHaveProperty("open", false);
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     expect(screen.getByLabelText("Subtitle destination")).toHaveProperty("value", "B");
     fireEvent.click(screen.getByText("Close list"));
     fireEvent.click(row("Speaker A").getByText("+ Subtitle"));
@@ -410,8 +513,15 @@ describe("shared modal input policy", () => {
     });
     const timeline = screen.getByLabelText("Timeline");
     const properties = screen.getByLabelText("Properties");
-    expect(within(timeline).queryByText("Import SRT")).toBeNull();
-    expect(within(properties).getByText("Import SRT")).toBeTruthy();
+    expect(screen.getByLabelText("Import SRT once")).toBeDefined();
+    expect(within(properties).queryByText("Import SRT")).toBeNull();
+    expect(within(properties).queryByText("Text list")).toBeNull();
+    const assets = within(screen.getByLabelText("Assets"));
+    expect(assets.getByRole("button", { name: "Add SRT" })).toBeDefined();
+    const pick = vi.spyOn(assets.getByLabelText("Import SRT once"), "click").mockImplementation(() => undefined);
+    fireEvent.click(assets.getByRole("button", { name: "SRT options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Import once/ }));
+    expect(pick).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Add track" }));
     expect(screen.getAllByRole("menuitem").map(b => b.textContent)).toEqual(["Visual", "Audio", "Text"]);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
@@ -440,7 +550,7 @@ describe("shared modal input policy", () => {
       fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     };
     const view = render(<Editor {...props} />);
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     fireEvent.click(within(screen.getByLabelText("Text entries")).getByText("First"));
     expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
     expect(screen.getByText(/for 500 ms/)).toBeTruthy();
@@ -451,7 +561,7 @@ describe("shared modal input policy", () => {
     expect((screen.getByLabelText("Subtitle text") as HTMLTextAreaElement).value).toBe("First");
     view.unmount();
     render(<Editor {...props} project={{ ...project, id: "different" }} />);
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     expect(screen.queryByLabelText("Overlapping dialogue")).toBeNull();
     toggle(false);
     expect(screen.getAllByLabelText("Overlapping dialogue")).toHaveLength(2);
@@ -690,7 +800,7 @@ describe("shared modal input policy", () => {
     const open = () => render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const view = open();
     const timeline = () => screen.getByLabelText("Timeline").style.height;
-    const expand = () => fireEvent.click(screen.getByText("Text list"));
+    const expand = () => fireEvent.click(screen.getByText("Text & Subtitles"));
     expand();
     expect(timeline()).toBe(height + "px");
     fireEvent.click(screen.getByText("Close list"));
@@ -706,12 +816,12 @@ describe("shared modal input policy", () => {
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const height = () => screen.getByLabelText("Timeline").style.height;
     const splitter = screen.getByLabelText("Resize timeline");
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     fireEvent.keyDown(splitter, { key: "ArrowDown" });
     expect(height()).toBe("270px");
     fireEvent.click(screen.getByText("Close list"));
     expect(height()).toBe("270px");
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     Object.defineProperty(splitter, "setPointerCapture", { value: vi.fn() });
     fireEvent.pointerDown(splitter, { pointerId: 1, clientY: 100 });
     fireEvent.pointerMove(splitter, { pointerId: 1, clientY: 70 });
@@ -724,12 +834,12 @@ describe("shared modal input policy", () => {
     expect(height()).toBe("300px");
     expect(JSON.parse(localStorage.getItem("ve.layout.v1")!).timelineHeight).toBe(300);
     fireEvent.click(screen.getByText("Reset layout"));
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     expect(height()).toBe("280px");
     fireEvent.click(screen.getByText("Reset layout"));
     expect(height()).toBe("280px");
-    fireEvent.click(screen.getByText("Close list"));
-    expect(height()).toBe("280px");
+    expect(screen.queryByText("Close list")).toBeNull();
+    expect(screen.getByLabelText("Assets").closest("[hidden]")).toBeNull();
   });
 
   it("lists Text entries together in time order and routes each selection without writing", async () => {
@@ -740,7 +850,7 @@ describe("shared modal input policy", () => {
       { id: "next", start: 30, end: 45, text: "Closing" }];
     const user = userEvent.setup();
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Text list" }));
+    await user.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     const entries = within(screen.getByRole("group", { name: "Text entries" })).getAllByRole("button");
     expect(entries).toHaveLength(3);
     expect(entries[0]!.textContent).toMatch(/Subtitle.*Opening/);
@@ -784,7 +894,7 @@ describe("shared modal input policy", () => {
     });
     const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const selectTitle = () => fireEvent.click(within(view.getByLabelText("Text entries")).getByRole("button", { name: /Text/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     selectTitle();
     const cue = screen.getByRole("button", { name: "Select caption: Dialogue" });
     const size = screen.getByLabelText("Font size");
@@ -824,7 +934,7 @@ describe("shared modal input policy", () => {
     });
     const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Text list" }));
+    await user.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     fireEvent.keyDown(view.container.querySelector("[data-clip-id]")!, { key: "Enter" });
     const size = screen.getByLabelText("Font size");
     await user.click(size);
@@ -850,7 +960,7 @@ describe("shared modal input policy", () => {
     const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const selectTitle = () => fireEvent.keyDown(view.container.querySelector("[data-clip-id]")!, { key: "Enter" });
     selectTitle();
-    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     fireEvent.click(within(screen.getByLabelText("Text entries")).getByRole("button", { name: /Locked line/ }));
     expect(screen.getByLabelText("Subtitle text")).toHaveProperty("readOnly", true);
     expect(screen.queryByLabelText("Font size")).toBeNull();
@@ -866,7 +976,7 @@ describe("shared modal input policy", () => {
     const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     const selectTitle = () => fireEvent.keyDown(view.container.querySelector("[data-clip-id]")!, { key: "Enter" });
     selectTitle();
-    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
     fireEvent.change(screen.getByLabelText("Caption text"), { target: { value: "Unsaved" } });
     selectTitle();
@@ -1010,9 +1120,9 @@ describe("shared modal input policy", () => {
     const project = toStoredProject(clipboardProject());
     project.speakers = [{ id: "jo", name: "Jo" }];
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     expect(screen.getByText(/Preview stacks subtitles/)).toBeTruthy();
-    expect(screen.getByText("Import SRT")).toBeTruthy();
+    expect(screen.getByLabelText("Import SRT once")).toBeDefined();
     expect(screen.queryByText("New caption at playhead")).toBeNull();
     expect(screen.getByRole("button", { name: "Export" }).hasAttribute("disabled")).toBe(false);
   });
@@ -1029,7 +1139,7 @@ describe("shared modal input policy", () => {
     const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
     fireEvent.contextMenu(view.container.querySelector('[data-clip-id="copy-source"]')!);
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy clip" }));
-    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     const file = new File([], "captions.srt");
     Object.defineProperty(file, "arrayBuffer", {
       value: async () => new TextEncoder().encode("1\n00:00:01,000 --> 00:00:02,000\nImported").buffer,
@@ -1231,7 +1341,7 @@ describe("shared modal input policy", () => {
       return { ok: true, data: { project, inverse: result.inverse } };
     });
     render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={close} />);
-    fireEvent.click(screen.getByText("Text list"));
+    fireEvent.click(screen.getByText("Text & Subtitles"));
     fireEvent.click(screen.getByRole("button", { name: "Select caption: Saved" }));
     const text = screen.getByLabelText("Caption text");
     fireEvent.change(text, { target: { value: " " } });
@@ -1274,7 +1384,7 @@ describe("shared modal input policy", () => {
     Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
     fireEvent.pointerDown(view.container.querySelector(".tl-clip")!, { button: 0, clientX: 10, pointerId: 1 });
     fireEvent.pointerCancel(content);
-    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     fireEvent.click(screen.getByRole("button", { name: "New caption at playhead" }));
     const waitForCaptionReady = () => waitFor(() => {
       expect((screen.getByRole("button", { name: "Delete caption" }) as HTMLButtonElement).disabled).toBe(false);
@@ -1291,8 +1401,8 @@ describe("shared modal input policy", () => {
     expect(screen.getByText("Editing caption")).toBeDefined();
     expect(project.captionCues[0]?.text).toBe("Manual caption");
     fireEvent.click(screen.getByRole("button", { name: "Close list" }));
-    await screen.findByRole("button", { name: "Text list" });
-    fireEvent.click(screen.getByRole("button", { name: "Text list" }));
+    await screen.findByRole("button", { name: "Text & Subtitles" });
+    fireEvent.click(screen.getByRole("button", { name: "Text & Subtitles" }));
     await waitFor(() => expect(project.captionCues[0]?.text).toBe("Edited caption"));
     await waitForCaptionReady();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -1450,6 +1560,86 @@ describe("shared modal input policy", () => {
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(timecode.textContent).toBe("00:00:00:01");
     expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("preloads Recents during the launch minimum and skips it on returning Home", async () => {
+    vi.useFakeTimers();
+    const props = { config, onOpened: vi.fn() };
+    vi.mocked(api.listRecent).mockResolvedValueOnce({ ok: true, data: { projects: [
+      { folder: "C:\\Sample", name: "Sample", openedAt: "", exists: true },
+    ] } });
+    const view = render(<Landing {...props} health={null} />);
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    await act(async () => view.rerender(<Landing {...props} health={health} />));
+    expect(api.listRecent).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(599));
+    expect(screen.getByRole("status").textContent).toContain("Preparing workspace");
+    expect(screen.queryByRole("button", { name: /Sample/ })).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("button", { name: /Sample/ })).toBeDefined();
+    expect(api.listRecent).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => render(<Landing {...props} health={health} />));
+    expect(screen.getByRole("button", { name: "Create new project" })).toBeDefined();
+    expect(screen.getByRole("main").classList.contains("startup-reveal")).toBe(false);
+  });
+
+  it("waits for slow health without adding a second delay", async () => {
+    vi.useFakeTimers();
+    const props = { config, onOpened: vi.fn() };
+    const view = render(<Landing {...props} health={null} />);
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    expect(screen.getByRole("status").textContent).toContain("Checking the editing engine");
+    expect(api.listRecent).not.toHaveBeenCalled();
+    vi.mocked(api.listRecent).mockResolvedValueOnce({ ok: true, data: { projects: [] } });
+    await act(async () => view.rerender(<Landing {...props} health={health} />));
+    expect(screen.getByRole("button", { name: "Create new project" })).toBeDefined();
+  });
+
+  it("bypasses the launch minimum on error and recovers without replaying it", async () => {
+    vi.useFakeTimers();
+    const props = { config, onOpened: vi.fn() };
+    const view = render(<Landing {...props} health={null} />);
+    expect(screen.getByRole("status").textContent).toContain("Checking the editing engine");
+    expect(api.listRecent).not.toHaveBeenCalled();
+    view.rerender(<Landing {...props} health={{ state: "error", message: "Offline" }} />);
+    expect(screen.queryByText(/Checking the editing engine/)).toBeNull();
+    expect(screen.getByText(/Engine: Offline/)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Create new project" }).hasAttribute("disabled")).toBe(true);
+    expect(api.listRecent).not.toHaveBeenCalled();
+    vi.mocked(api.listRecent).mockResolvedValueOnce({ ok: true, data: { projects: [] } });
+    await act(async () => view.rerender(<Landing {...props} health={health} />));
+    expect(screen.getByRole("button", { name: "Create new project" }).hasAttribute("disabled")).toBe(false);
+    expect(api.listRecent).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Checking the editing engine/)).toBeNull();
+  });
+
+  it("validates startup sizes, persists a custom window and restores the last saved mode on failure", async () => {
+    const save = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    bridge({ getWindowPreference: async () => ({ mode: "remember", width: 1440, height: 900 }),
+      setWindowPreference: save });
+    await act(async () => render(<Landing config={config} health={health} onOpened={vi.fn()} />));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
+    const mode = await screen.findByLabelText("Startup window") as HTMLSelectElement;
+    const theme = screen.getByRole("combobox", { name: "Theme" });
+    expect(within(theme).getAllByRole("option").map(option => option.textContent))
+      .toEqual(["Ube Dark", "Ube Light", "Follow system"]);
+    expect(within(screen.getByRole("group", { name: "Accent color" })).getAllByRole("button")).toHaveLength(6);
+    expect(mode.value).toBe("remember");
+    fireEvent.change(mode, { target: { value: "custom" } });
+    const width = screen.getByLabelText("Width (px)");
+    fireEvent.change(width, { target: { value: "599" } });
+    const submit = screen.getByRole("button", { name: "Save custom size" });
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(width, { target: { value: "1024" } });
+    await act(async () => fireEvent.click(submit));
+    expect(save).toHaveBeenCalledWith({ mode: "custom", width: 1024, height: 900 });
+    expect(screen.getByText("Saved for the next launch.")).toBeDefined();
+    await act(async () => fireEvent.change(mode, { target: { value: "automatic" } }));
+    expect(mode.value).toBe("custom");
+    expect(screen.getByRole("alert").textContent).toContain("Could not save");
   });
 
   it("opens Help from Projects even offline without starting project operations", () => {
@@ -1611,7 +1801,8 @@ describe("shared modal input policy", () => {
     expect(JSON.parse(localStorage.getItem("ve.layout.v1")!).propertiesWidth).toBe(290);
     fireEvent.click(screen.getByRole("button", { name: "Show assistant" }));
     expect(screen.getByRole("region", { name: "AI Assistant" })).toBeDefined();
-    expect(view.container.querySelector(".upper")!.children[4]).toBe(pane.parentElement);
+    expect(view.container.querySelector(".upper")!.children[4]).toBe(pane.closest("#workspace-Properties"));
+    expect(screen.getByRole("region", { name: "Clip properties" })).toBe(pane);
     Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: () => undefined });
     try {
       const event = new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 180 });
@@ -2237,6 +2428,39 @@ describe("shared modal input policy", () => {
 });
 
 describe("creation owns its pending interaction", () => {
+  it("keeps canvas shortcuts and resolution in sync without changing the creation contract", async () => {
+    const user = userEvent.setup();
+    bridge({ pickFolder: async () => null });
+    vi.mocked(api.createProject).mockResolvedValueOnce({ ok: true, data: response });
+    const created = vi.fn();
+    render(<NewProjectDialog config={config} onCreated={created} onCancel={vi.fn()} />);
+    const location = await screen.findByDisplayValue("C:\\Samples");
+    expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+    await user.click(screen.getByRole("button", { name: /Browse/ }));
+    expect((location as HTMLInputElement).value).toBe("C:\\Samples");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Clip: 01" } });
+    expect(screen.getByText("Project folder · C:\\Samples\\Clip- 01")).toBeDefined();
+    const resolution = screen.getByLabelText("Resolution") as HTMLSelectElement;
+    const landscape = screen.getByRole("button", { name: /Landscape/ });
+    expect(landscape.getAttribute("aria-pressed")).toBe("true");
+    await user.selectOptions(resolution, "2");
+    await user.click(screen.getByRole("button", { name: /Portrait/ }));
+    expect(resolution.selectedOptions[0]?.textContent).toContain("1080 × 1920");
+    await user.selectOptions(resolution, "4");
+    expect(screen.getByRole("button", { name: /Square/ }).getAttribute("aria-pressed")).toBe("true");
+    await user.click(landscape);
+    expect(resolution.selectedOptions[0]?.textContent).toContain("3840 × 2160");
+    await user.selectOptions(screen.getByLabelText("Frame rate"), "3");
+    await user.click(screen.getByRole("checkbox", { name: /Match frame rate/ }));
+    expect(api.createProject).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(api.createProject).toHaveBeenCalledExactlyOnceWith(config, {
+      attemptId: expect.any(String), name: "Clip: 01", folder: "C:\\Samples\\Clip- 01",
+      width: 3840, height: 2160, fps: { num: 30000, den: 1001 }, fpsFromFirstImport: true,
+    });
+    expect(created).toHaveBeenCalledExactlyOnceWith(response);
+  });
+
   it("allows Projects navigation during media picking and discards selection while close is still pending", async () => {
     const picker = deferred<string[]>(), closed = deferred<Awaited<ReturnType<typeof api.closeProject>>>();
     bridge({ pickMedia: vi.fn().mockReturnValue(picker.promise) });
@@ -2254,7 +2478,7 @@ describe("creation owns its pending interaction", () => {
     await act(async () => picker.resolve(["C:\\Late.mp4"]));
     expect(api.importFiles).not.toHaveBeenCalled();
     await act(async () => closed.resolve({ ok: true, data: { ok: true } }));
-    expect(screen.getByRole("heading", { name: "Video Editor Prototype" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 1, name: "Ube Studio" })).toBeDefined();
   });
 
   it("restores focus to Create after cancelling the idle dialog", async () => {
@@ -2376,6 +2600,46 @@ describe("creation owns its pending interaction", () => {
     expect(api.getDefaultFolder).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps pending Recents distinct from an empty library", async () => {
+    const request = deferred<Awaited<ReturnType<typeof api.listRecent>>>();
+    vi.mocked(api.listRecent).mockReturnValueOnce(request.promise);
+    render(<Landing config={config} health={health} onOpened={vi.fn()} />);
+    expect(screen.getByText("Loading recent projects…")).toBeDefined();
+    expect(screen.queryByText("No recent projects yet.")).toBeNull();
+    await act(async () => request.resolve({ ok: true, data: { projects: [] } }));
+    expect(screen.getByText("No recent projects yet.")).toBeDefined();
+    expect(screen.queryByText("Loading recent projects…")).toBeNull();
+  });
+
+  it("returns focus after picker cancellation and opens an available card only once", async () => {
+    const picker = deferred<string | null>();
+    bridge({ pickFolder: () => picker.promise });
+    const folder = "D:/" + "nested/".repeat(45) + "Cut";
+    vi.mocked(api.listRecent).mockResolvedValueOnce({ ok: true, data: { projects: [
+      { folder: "D:/Lost", name: "Lost", openedAt: "bad", exists: false },
+      { folder, name: "Cut", openedAt: "2026-12-28T04:00:00Z", exists: true },
+    ] } });
+    const opened = deferred<Awaited<ReturnType<typeof api.openProject>>>();
+    vi.mocked(api.openProject).mockReturnValueOnce(opened.promise);
+    const onOpened = vi.fn();
+    render(<Landing config={config} health={health} onOpened={onOpened} />);
+    const lost = await screen.findByRole("button", { name: /Lost.*Unavailable/ });
+    expect(lost.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(lost);
+    const browse = screen.getByRole("button", { name: /Open project/ });
+    fireEvent.click(browse);
+    await act(async () => picker.resolve(null));
+    expect(document.activeElement).toBe(browse);
+    expect(api.openProject).not.toHaveBeenCalled();
+    const card = screen.getByRole("button", { name: /Cut.*Opened/ });
+    expect(card.querySelector("time")?.dateTime).toBe("2026-12-28T04:00:00Z");
+    fireEvent.click(card);
+    fireEvent.click(card);
+    expect(api.openProject).toHaveBeenCalledExactlyOnceWith(config, folder, undefined, expect.any(String));
+    await act(async () => opened.resolve({ ok: true, data: response }));
+    expect(onOpened).toHaveBeenCalledExactlyOnceWith(response);
+  });
+
   it("allows retry when the recent-project list request fails", async () => {
     vi.mocked(api.listRecent)
       .mockResolvedValueOnce({ ok: false, code: "REQUEST_TIMEOUT", message: "Timed out." })
@@ -2385,6 +2649,7 @@ describe("creation owns its pending interaction", () => {
     render(<Landing config={config} health={health} onOpened={vi.fn()} />);
     await screen.findByRole("button", { name: "Retry recent projects" });
     fireEvent.click(screen.getByRole("button", { name: "Retry recent projects" }));
+    expect(screen.queryByText(/Checking the editing engine/)).toBeNull();
     await screen.findByRole("button", { name: /Recovered/ });
     expect(api.listRecent).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -2793,7 +3058,7 @@ describe("export dialog input isolation", () => {
 
       vi.mocked(api.closeProject).mockResolvedValueOnce({ ok: true, data: { ok: true } });
       await act(async () => fireEvent.click(screen.getByRole("button", { name: /Projects/ })));
-      expect(screen.getByRole("heading", { name: "Video Editor Prototype" })).toBeDefined();
+      expect(screen.getByRole("heading", { level: 1, name: "Ube Studio" })).toBeDefined();
 
       vi.mocked(api.openProject).mockResolvedValueOnce({ ok: true, data: response });
       await act(async () => fireEvent.click(screen.getByRole("button", { name: /Recent/ })));

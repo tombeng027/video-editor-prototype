@@ -1,4 +1,4 @@
-param([switch]$Ollama)
+param([switch]$Ollama, [switch]$ThemeReview)
 
 . "$PSScriptRoot\launcher-common.ps1"
 trap {
@@ -75,7 +75,14 @@ try {
       } $state.ollama "Ollama"
     }
   }
-  $p = Start-Process node -ArgumentList "`"$vite`"" -WorkingDirectory "$root\apps\client" -WindowStyle Hidden -PassThru `
+  # The client document also supplies Electron's window title.
+  $html = Get-Content -LiteralPath "$root\apps\client\index.html" -Raw -Encoding UTF8
+  $titleTag = [regex]::Match($html, '<title>([^<>]+)</title>')
+  $windowTitle = $titleTag.Groups[1].Value.Trim()
+  if (-not $windowTitle) { Fail-Launcher "CONFIG_INVALID" "Missing client title in apps/client/index.html." }
+  $clientArguments = @("`"$vite`"")
+  if ($ThemeReview) { $clientArguments += @("--mode", "theme-review") }
+  $p = Start-Process node -ArgumentList $clientArguments -WorkingDirectory "$root\apps\client" -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput "$logFiles\client.log" -RedirectStandardError "$logFiles\client.err"
   $state.client = Get-Identity $p
   $started += $state.client
@@ -85,17 +92,24 @@ try {
     if (-not ($listener | Where-Object { $_.OwningProcess -eq $state.client.id })) { return $false }
     try {
       $response = Invoke-WebRequest "http://127.0.0.1:5173/" -UseBasicParsing -TimeoutSec 1
-      return $response.Content.Contains("<title>Video Editor Prototype</title>")
+      return $response.Content.Contains($titleTag.Value)
     } catch [System.Net.WebException] { return $false }
   } $state.client "Client"
-  $p = Start-Process $electron -ArgumentList "." -WorkingDirectory "$root\apps\desktop" -PassThru `
-    -RedirectStandardOutput "$logFiles\desktop.log" -RedirectStandardError "$logFiles\desktop.err"
+  # IDE terminals can inherit Node mode. Only the desktop launch needs GUI mode.
+  $previousNodeMode = $env:ELECTRON_RUN_AS_NODE
+  try {
+    $env:ELECTRON_RUN_AS_NODE = $null
+    $p = Start-Process $electron -ArgumentList "." -WorkingDirectory "$root\apps\desktop" -PassThru `
+      -RedirectStandardOutput "$logFiles\desktop.log" -RedirectStandardError "$logFiles\desktop.err"
+  } finally {
+    $env:ELECTRON_RUN_AS_NODE = $previousNodeMode
+  }
   $state.desktop = Get-Identity $p
   $started += $state.desktop
   Save-LauncherState $state
   Wait-Ready {
     $desktop = Find-OwnedProcess $state.desktop
-    return $desktop.MainWindowTitle -eq "Video Editor Prototype"
+    return $desktop.MainWindowTitle -eq $windowTitle
   } $state.desktop "Desktop"
   Write-Host "App launched (client responding and window open). Check component status in the app. Logs: $logs."
 } catch {

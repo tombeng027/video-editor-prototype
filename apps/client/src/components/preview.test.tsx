@@ -700,17 +700,55 @@ describe("continuous audio across frame 105", () => {
     await advance();
     expect(clock.frame).toBe(105);
     if (mute.mock.calls.some(([value]) => value)) trace.push("audio mute");
-    return { audio, trace, advance, ready() {
+    const video = view.container.querySelector<HTMLVideoElement>("video:not(.hidden)")!;
+    return { audio, video, trace, advance, ready() {
       stall = false;
       view.container.querySelectorAll("video").forEach(video => fireEvent.canPlay(video));
     } };
   }
+
+  it.each(["video", "audio"] as const)("holds a stalled %s through current-frame events until it can advance", async kind => {
+    const cut = await crossCut(false);
+    const player = cut[kind];
+    const state = vi.spyOn(player, "readyState", "get").mockReturnValue(2);
+    cut.trace.length = 0;
+    await act(async () => {
+      fireEvent.waiting(player);
+      fireEvent.loadedData(player);
+      fireEvent.seeked(player);
+      fireEvent.waiting(player);
+    });
+    expect(clock.buffering).toBe(true);
+    expect(cut.audio.paused).toBe(true);
+    expect(cut.trace).not.toContain("AUDIO start");
+    state.mockReturnValue(3);
+    await act(async () => fireEvent.canPlay(player));
+    expect(cut.trace.filter(event => event === "AUDIO start")).toHaveLength(1);
+    expect(cut.audio.paused || cut.audio.muted || clock.buffering || clock.starting).toBe(false);
+    await cut.advance();
+    expect(clock.frame).toBe(106);
+  });
+
+  it("does not restart the bed when a stalled picture recovers after user pause", async () => {
+    const { video, audio, trace } = await crossCut(false);
+    const state = vi.spyOn(video, "readyState", "get").mockReturnValue(2);
+    trace.length = 0;
+    fireEvent.waiting(video);
+    expect(clock.buffering).toBe(true);
+    act(() => clock.pause());
+    state.mockReturnValue(3);
+    await act(async () => { fireEvent.canPlay(video); });
+    expect(trace).not.toContain("AUDIO start");
+    expect(clock.playing || clock.buffering || clock.starting).toBe(false);
+    expect(audio.paused).toBe(true);
+  });
 
   it("crosses a prepared cut without decoder waits, audio drift correction or a stuck clock", async () => {
     const { audio, trace, advance } = await crossCut(false);
     expect(trace).toContain("VIDEO start");
     await advance();
     expect(clock.frame).toBe(106);
+    expect(clock.position).toBeCloseTo(104 + 0.068 * 30, 8);
     expect(trace).not.toContain("media readiness");
     expect(trace).not.toContain("audio seek");
     expect(clock.buffering || clock.starting || audio.paused || audio.muted).toBe(false);
@@ -735,6 +773,7 @@ describe("continuous audio across frame 105", () => {
     await act(async () => ready());
     await advance();
     expect(clock.frame).toBe(106);
+    expect(clock.position).toBeCloseTo(105 + 0.034 * 30, 8);
     expect(clock.playing).toBe(true);
     expect(clock.buffering || clock.starting || audio.paused || audio.muted).toBe(false);
   });
@@ -1173,6 +1212,39 @@ describe("preview clip boundary contract", () => {
     expect(screen.getByLabelText("Experimental prepared final frame")).toBe(prepared);
   });
 
+  function trackPlayerTimes() {
+    const times = new WeakMap<HTMLMediaElement, number>();
+    vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) {
+      return times.get(this) ?? 0;
+    });
+    return vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value: number) {
+      times.set(this, value);
+    });
+  }
+
+  it("reselects tied endings on rewind and replaces them with only the in-range upcoming clip after a jump", () => {
+    trackPlayerTimes();
+    const p = project(clip("first", 0, 0, 60), clip("next", 60, 90, 120), clip("far", 330, 30, 60));
+    p.tracks.push({ ...p.tracks[0]!, id: "overlay", order: 1, clips: [clip("overlay", 0, 30, 90)] });
+    const view = show(p, 360);
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    act(() => clock.seek(65));
+    expect(screen.getAllByLabelText("Experimental prepared final frame")).toHaveLength(1);
+    act(() => clock.seek(48));
+    const endings = screen.getAllByLabelText<HTMLVideoElement>("Experimental prepared final frame");
+    expect(endings.map(player => player.currentTime)).toEqual([59 / 30, 89 / 30]);
+    expect(view.container.querySelectorAll("video")).toHaveLength(5);
+    act(() => clock.seek(179));
+    expect(view.container.querySelectorAll("video")).toHaveLength(0);
+    for (const player of endings) expect(player.hasAttribute("src")).toBe(false);
+    act(() => clock.seek(180));
+    const players = view.container.querySelectorAll("video");
+    expect(players).toHaveLength(1);
+    expect(players[0]!.currentTime).toBe(1);
+    expect(players[0]!.muted).toBe(true);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
   it("adds a second conservative player only when the earliest endings coincide", () => {
     const p = project(clip("first", 0, 0, 30), clip("next", 30, 60, 90), clip("later", 60, 120, 150));
     p.tracks.push({ ...p.tracks[0]!, id: "other", order: 1, clips: [clip("other", 0, 0, 60)] });
@@ -1210,13 +1282,7 @@ describe("preview clip boundary contract", () => {
   });
 
   it("prepares two distinct final frames and seeks normally for a third simultaneous ending", () => {
-    const times = new WeakMap<HTMLMediaElement, number>();
-    vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) {
-      return times.get(this) ?? 0;
-    });
-    const seek = vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value) {
-      times.set(this, value);
-    });
+    const seek = trackPlayerTimes();
     const p = project(clip("base", 0, 0, 60));
     p.tracks.push({ ...p.tracks[0]!, id: "top", order: 1, clips: [clip("top", 30, 0, 30)] },
       { ...p.tracks[0]!, id: "third", order: 2, clips: [clip("third", 15, 0, 45)] });
@@ -1237,14 +1303,131 @@ describe("preview clip boundary contract", () => {
     expect(third.currentTime).toBeCloseTo(44 / 30);
   });
 
+  it.each([false, true])("defers conservative work through a paused wait (immediate Play: %s)", immediate => {
+    trackPlayerTimes();
+    const view = show(project(clip("first", 0, 0, 30), clip("next", 30, 60, 90)), 60);
+    const current = view.container.querySelector("video")!;
+    const ready = vi.spyOn(current, "readyState", "get").mockReturnValue(1);
+    act(() => clock.seek(10));
+    expect(clock.buffering).toBe(true);
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    const end = screen.getByLabelText<HTMLVideoElement>("Experimental prepared final frame");
+    const next = [...view.container.querySelectorAll("video")].find(el => el !== current && el !== end)!;
+    expect(end.hasAttribute("src")).toBe(false);
+    expect(next.hasAttribute("src")).toBe(false);
+    if (immediate) {
+      act(() => clock.play());
+      expect(clock.buffering).toBe(true);
+      expect(clock.frame).toBe(10);
+    }
+    ready.mockReturnValue(4);
+    fireEvent.canPlay(current);
+    expect(clock.buffering).toBe(false);
+    expect(clock.playing).toBe(immediate);
+    expect(end.currentTime).toBeCloseTo(29 / 30);
+    expect(next.currentTime).toBe(2);
+    expect(next.muted).toBe(true);
+    expect(end.muted).toBe(true);
+  });
+
+  it("abandons deferred preparation when the destination changes before readiness", () => {
+    trackPlayerTimes();
+    const view = show(project(clip("first", 0, 0, 30), clip("next", 30, 60, 90),
+      clip("far", 330, 30, 60)), 360);
+    const current = view.container.querySelector("video")!;
+    vi.spyOn(current, "readyState", "get").mockReturnValue(1);
+    act(() => clock.seek(10));
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    const stale = [...view.container.querySelectorAll("video")].filter(el => el !== current);
+    expect(stale).toHaveLength(2);
+    expect(clock.buffering).toBe(true);
+    act(() => clock.seek(180));
+    expect(clock.buffering).toBe(false);
+    fireEvent.canPlay(current);
+    const remaining = view.container.querySelectorAll("video");
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]!.currentTime).toBe(1);
+    for (const player of stale) {
+      expect(player.isConnected).toBe(false);
+      expect(player.hasAttribute("src")).toBe(false);
+    }
+    expect(clock.playing).toBe(false);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it("waits for both imminent conservative endings and starts before the timeout", async () => {
+    trackPlayerTimes();
+    const p = project(clip("base", 0, 0, 30));
+    p.tracks.push({ ...p.tracks[0]!, id: "overlay", order: 1, clips: [clip("overlay", 0, 30, 60)] });
+    const view = show(p, 30);
+    act(() => clock.seek(25));
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    const players = screen.getAllByLabelText<HTMLVideoElement>("Experimental prepared final frame");
+    const active = view.container.querySelector<HTMLVideoElement>("video:not(.hidden)")!;
+    vi.spyOn(active, "paused", "get").mockReturnValue(true);
+    const play = vi.spyOn(active, "play").mockImplementation(() => new Promise<void>(() => {}));
+    act(() => clock.play());
+    expect(clock.buffering).toBe(true);
+    expect(play).not.toHaveBeenCalled();
+    fireEvent.seeked(players[0]!);
+    expect(clock.buffering).toBe(true);
+    await act(async () => { fireEvent.seeked(players[1]!); });
+    expect(clock.buffering).toBe(false);
+    expect(play).toHaveBeenCalled();
+  });
+
+  it("skips distant preparation and never releases a required hold on startup timeout", () => {
+    vi.useFakeTimers();
+    try {
+      trackPlayerTimes();
+      show(project(clip("first", 0, 0, 30)), 30);
+      fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+      act(() => clock.play());
+      expect(clock.buffering).toBe(false);
+      act(() => { clock.pause(); clock.seek(25); clock.play(); });
+      expect(clock.buffering).toBe(true);
+      const required = Symbol("required");
+      act(() => { clock.hold(required); vi.advanceTimersByTime(300); });
+      expect(clock.buffering).toBe(true);
+      act(() => clock.release(required));
+      expect(clock.buffering).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["pause", "seek", "timeout", "error"])("clears optional startup work on %s", action => {
+    vi.useFakeTimers();
+    try {
+      trackPlayerTimes();
+      show(project(clip("first", 0, 0, 30), clip("next", 45, 60, 90)), 75);
+      act(() => clock.seek(25));
+      fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+      const prepared = screen.getByLabelText("Experimental prepared final frame");
+      act(() => clock.play());
+      expect(clock.buffering).toBe(true);
+      if (action === "pause") act(() => clock.pause());
+      if (action === "seek") act(() => clock.seek(5));
+      if (action === "error") {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        fireEvent.error(prepared);
+      }
+      if (action === "timeout") {
+        act(() => vi.advanceTimersByTime(299));
+        expect(clock.buffering).toBe(true);
+        act(() => vi.advanceTimersByTime(1));
+      }
+      expect(clock.buffering).toBe(false);
+      act(() => vi.advanceTimersByTime(500));
+      expect(clock.playing).toBe(action !== "pause");
+      expect(clock.frame).toBe(action === "seek" ? 5 : 25);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses paused conservative preparation on Play and releases it after seeking outside the horizon", () => {
-    const times = new WeakMap<HTMLMediaElement, number>();
-    vi.spyOn(HTMLMediaElement.prototype, "currentTime", "get").mockImplementation(function (this: HTMLMediaElement) {
-      return times.get(this) ?? 0;
-    });
-    const seek = vi.spyOn(HTMLMediaElement.prototype, "currentTime", "set").mockImplementation(function (this: HTMLMediaElement, value: number) {
-      times.set(this, value);
-    });
+    const seek = trackPlayerTimes();
     const p = project(clip("first", 0, 0, 30), clip("next", 45, 60, 90), clip("distant", 300, 0, 30));
     clock.configure(fps, 330);
     const view = render(<StrictMode><Preview project={p} clock={clock}
@@ -1556,6 +1739,93 @@ describe("preview clip boundary contract", () => {
     expect(original.hasAttribute("src")).toBe(false);
   });
 
+  it("keeps the newest start pending when older requests settle on the reused player", async () => {
+    let now = 0;
+    let tick: (() => void) | undefined;
+    clock.dispose();
+    clock = new PlayheadClock({
+      now: () => now,
+      request: callback => { tick = callback; return 1; },
+      cancel: () => { tick = undefined; },
+    });
+    const view = show(project(clip("first", 0, 0, 30), clip("far", 330, 60, 90)), 360);
+    const player = view.container.querySelector("video")!;
+    let paused = true;
+    vi.spyOn(player, "paused", "get").mockImplementation(() => paused);
+    vi.spyOn(player, "pause").mockImplementation(() => { paused = true; });
+    const starts: { resolve: () => void; reject: (error: Error) => void }[] = [];
+    vi.spyOn(player, "play").mockImplementation(() => new Promise<void>((resolve, reject) => {
+      paused = false;
+      starts.push({ resolve, reject });
+    }));
+    act(() => clock.play());
+    act(() => clock.seek(330));
+    act(() => clock.seek(0));
+    expect(view.container.querySelector("video")).toBe(player);
+    expect(starts).toHaveLength(3);
+    await act(async () => {
+      starts[1]!.reject(new Error("superseded start"));
+      starts[0]!.resolve();
+    });
+    expect(clock.starting).toBe(true);
+    expect(tick).toBeUndefined();
+    expect(player.paused).toBe(false);
+    expect(player.muted).toBe(true);
+    await act(async () => starts[2]!.resolve());
+    expect(clock.starting).toBe(false);
+    expect(clock.playing).toBe(true);
+    expect(player.muted).toBe(false);
+    expect(tick).toBeDefined();
+    now = 100;
+    act(() => tick!());
+    expect(clock.frame).toBe(3);
+  });
+
+  it("ignores readiness and error events from an evicted preloader during a new wait", () => {
+    const view = show(project(clip("near", 30, 0, 30), clip("far", 330, 60, 90)), 360);
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    const old = view.container.querySelector("video")!;
+    expect(old.hasAttribute("src")).toBe(true);
+    vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(0);
+    act(() => clock.seek(335));
+    const current = view.container.querySelector<HTMLVideoElement>("video:not(.hidden)")!;
+    expect(old.isConnected).toBe(false);
+    expect(old.hasAttribute("src")).toBe(false);
+    expect(clock.buffering).toBe(true);
+    vi.spyOn(old, "readyState", "get").mockReturnValue(4);
+    fireEvent.canPlay(old);
+    fireEvent.error(old);
+    expect(clock.buffering).toBe(true);
+    expect(recordUnknownEditError).not.toHaveBeenCalled();
+    expect(view.container.querySelector("video:not(.hidden)")).toBe(current);
+    vi.spyOn(current, "readyState", "get").mockReturnValue(4);
+    fireEvent.canPlay(current);
+    expect(clock.buffering).toBe(false);
+    expect(clock.frame).toBe(335);
+    expect(clock.playing).toBe(false);
+  });
+
+  it("releases superseded players across repeated distant jumps and short rewinds", () => {
+    trackPlayerTimes();
+    const view = show(project(clip("first", 0, 0, 30), clip("next", 30, 60, 90),
+      clip("far", 330, 30, 60)), 360);
+    fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
+    const seen = new Set<HTMLVideoElement>();
+    for (let cycle = 0; cycle < 8; cycle++) {
+      for (const [frame, count] of [[0, 3], [35, 2], [10, 3], [335, 2], [150, 0]] as const) {
+        act(() => clock.seek(frame));
+        const players = [...view.container.querySelectorAll("video")];
+        expect(players).toHaveLength(count);
+        for (const player of players) seen.add(player);
+        for (const player of seen) {
+          if (!player.isConnected) expect(player.hasAttribute("src")).toBe(false);
+        }
+        expect(clock.buffering || clock.starting).toBe(false);
+      }
+    }
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
   it("promotes a prepared clip at its exact boundary when the clock advances across a gap", () => {
     let now = 0;
     let next: (() => void) | undefined;
@@ -1671,7 +1941,18 @@ describe("preview clip boundary contract", () => {
     }));
     const view = show(project(clip("after-gap", 30, 60, 90)), 60);
     if (conservative) fireEvent.click(screen.getByLabelText("Conservative final-frame candidate"));
-    act(() => { clock.seek(28); clock.play(); });
+    vi.useFakeTimers();
+    try {
+      act(() => { clock.seek(28); clock.play(); });
+      expect(clock.buffering).toBe(conservative);
+      if (conservative) {
+        expect(next).toBeUndefined();
+        act(() => vi.advanceTimersByTime(300));
+        expect(clock.buffering).toBe(false);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
     act(() => { now = 200; next?.(); });
     expect(clock.position).toBe(30);
     expect(clock.buffering).toBe(true);
@@ -2185,6 +2466,29 @@ describe("preview clip boundary contract", () => {
     setTime.mockClear();
     act(() => clock.seek(30));
     expect(setTime).toHaveBeenCalledExactlyOnceWith(sourceIn / 30);
+  });
+
+  it("releases a dedicated audio player on unmount while its play request is pending", async () => {
+    const p = project(clip("bed", 0, 0, 60));
+    p.tracks[0]!.kind = "audio";
+    const view = show(p, 60);
+    const player = view.container.querySelector("audio")!;
+    expect(player.hasAttribute("src")).toBe(true);
+    vi.spyOn(player, "paused", "get").mockReturnValue(true);
+    let rejectPlay!: (reason: Error) => void;
+    vi.spyOn(player, "play").mockImplementation(() => new Promise<void>((_, reject) => { rejectPlay = reject; }));
+    const pause = vi.spyOn(player, "pause").mockClear();
+    const load = vi.spyOn(player, "load").mockClear();
+    act(() => clock.play());
+    expect(clock.starting).toBe(true);
+    view.unmount();
+    expect(clock.starting).toBe(false);
+    expect(pause).toHaveBeenCalled();
+    expect(player.hasAttribute("src")).toBe(false);
+    expect(load).toHaveBeenCalled();
+    await act(async () => rejectPlay(new Error("retired player")));
+    expect(clock.playing).toBe(true);
+    expect(clock.buffering).toBe(false);
   });
 
   it("keeps dedicated audio continuous across an unchanged source split", () => {

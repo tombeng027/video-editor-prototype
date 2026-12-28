@@ -199,12 +199,39 @@ export function planRemoveAsset(project: Project, assetId: string): Plan {
   return { ok: true, commands: [{ type: "RemoveAsset", assetId }] };
 }
 
-export function planRemoveTrack(project: Project, trackId: string): Plan {
+export function mediaTrackLinks(project: Project, track: Project["tracks"][number]) {
+  const removed = new Set(track.clips.map(clip => clip.id));
+  const outgoing = new Set(track.clips.map(clip => clip.linkedClipId));
+  return project.tracks.flatMap(other => {
+    if (other.id === track.id) return [];
+    const detach = other.clips.filter(clip => clip.linkedClipId && removed.has(clip.linkedClipId));
+    const affected = other.clips.filter(clip => outgoing.has(clip.id) ||
+      (clip.linkedClipId && removed.has(clip.linkedClipId)));
+    return affected.length ? [{ track: other, detach, count: affected.length }] : [];
+  });
+}
+
+export function planRemoveTrack(project: Project, trackId: string, confirmed?: Project): Plan {
   const track = project.tracks.find((candidate) => candidate.id === trackId);
   if (!track) return { ok: false, message: "Track not found." };
   if (track.locked) return { ok: false, message: "Unlock the track before removing it." };
-  if (track.clips.length > 0) return { ok: false, message: "Remove the track's clips first." };
-  return { ok: true, commands: [{ type: "RemoveTrack", trackId }] };
+  if ((confirmed || track.clips.length) && confirmed !== project) {
+    return { ok: false, message: "Review the track again before deleting it." };
+  }
+  const commands: Command[] = [];
+  for (const { track: other, detach } of mediaTrackLinks(project, track)) {
+    if (other.locked && detach.length) return { ok: false, message: "Unlock the linked track before deleting." };
+    for (const original of detach) {
+      const clip = { ...original };
+      delete clip.linkedClipId;
+      commands.push({ type: "RemoveClip", clipId: clip.id }, { type: "AddClip", trackId: other.id, clip });
+    }
+  }
+  return { ok: true, commands: [
+    ...commands,
+    ...track.clips.map(clip => ({ type: "RemoveClip" as const, clipId: clip.id })),
+    { type: "RemoveTrack", trackId },
+  ] };
 }
 
 export function planTrim(project: Project, clipId: string, sourceIn: number, sourceOut: number): Plan {
@@ -214,9 +241,28 @@ export function planTrim(project: Project, clipId: string, sourceIn: number, sou
   return { ok: true, commands: [{ type: "TrimClip", clipId, sourceIn, sourceOut }] };
 }
 
+// Ordinary drags only consider the two edges of the collision. Never
+// search past another obstacle or implicitly trim a neighboring clip.
+export function fitMediaDrop(clips: readonly Clip[], id: string, start: number, duration: number) {
+  const intersects = (clip: Clip, at: number) => clip.id !== id &&
+    clip.timelineStart < at + duration && clipEnd(clip) > at;
+  const hits = clips.filter(clip => intersects(clip, start));
+  if (!hits.length) return start;
+  const before = Math.min(...hits.map(clip => clip.timelineStart)) - duration;
+  const after = Math.max(...hits.map(clipEnd));
+  return [before, after].sort((a, b) => Math.abs(a - start) - Math.abs(b - start))
+    .find(at => at >= 0 && !clips.some(clip => intersects(clip, at))) ?? null;
+}
+
 export function planMove(project: Project, clipId: string, timelineStart: number, trackId?: string): Plan {
-  if (!project.tracks.some((track) => track.clips.some((clip) => clip.id === clipId))) {
+  const source = project.tracks.find(track => track.clips.some(clip => clip.id === clipId));
+  const clip = source?.clips.find(item => item.id === clipId);
+  if (!clip) {
     return { ok: false, message: "Select a clip first." };
+  }
+  const target = trackId ? project.tracks.find(track => track.id === trackId) : source;
+  if (!target || fitMediaDrop(target.clips, clipId, timelineStart, clipDuration(clip)) !== timelineStart) {
+    return { ok: false, message: "That space is unavailable. Move or trim the clip first." };
   }
   return { ok: true, commands: [{ type: "MoveClip", clipId, timelineStart, ...(trackId ? { trackId } : {}) }] };
 }

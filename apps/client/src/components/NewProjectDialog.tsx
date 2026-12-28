@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { FolderOpen, Monitor, Smartphone, Square, X } from "lucide-react";
 import type { ProjectResponse } from "@ve/schema";
 import { getBridge } from "../desktop.js";
 import type { EngineConfig } from "../engine.js";
@@ -20,6 +21,14 @@ type Props = {
   onCreated: (response: ProjectResponse) => void;
 };
 
+const canvasShapes = [
+  { label: "Landscape", ratio: "16:9", Icon: Monitor },
+  { label: "Portrait", ratio: "9:16", Icon: Smartphone },
+  { label: "Square", ratio: "1:1", Icon: Square },
+] as const;
+const shapeFor = ({ width, height }: typeof RESOLUTION_PRESETS[number]) =>
+  width === height ? "Square" : width > height ? "Landscape" : "Portrait";
+
 export function NewProjectDialog({ config, onCancel, onCreated }: Props) {
   const [form, setForm] = useState<NewProjectForm>({
     name: "Untitled project",
@@ -38,6 +47,8 @@ export function NewProjectDialog({ config, onCancel, onCreated }: Props) {
   const locationEdited = useRef(false);
   const locationRequest = useRef(0);
   const pickFolder = getBridge()?.pickFolder;
+  const lastResolution = useRef(new Map<string, number>());
+  const shape = shapeFor(RESOLUTION_PRESETS[form.resolutionIndex]!);
 
   // Start in the app's sample-projects folder unless the user already typed a location.
   const loadDefaultFolder = useCallback(async () => {
@@ -106,26 +117,42 @@ export function NewProjectDialog({ config, onCancel, onCreated }: Props) {
     if (!pending.current && !operation.locked.current) onCancel();
   };
 
+  const chooseShape = (label: string) => {
+    if (shape === label) return;
+    const index = lastResolution.current.get(label) ?? RESOLUTION_PRESETS.findIndex(r => shapeFor(r) === label);
+    if (index >= 0) update("resolutionIndex", index);
+  };
+
   return (
     <Modal label="New project" dismissible={!busy && !picking} onClose={cancel}>
-      <form className="modal-form" aria-busy={busy || picking} onSubmit={(e) => void submit(e)}>
-        <h2>New project</h2>
+      <form className="modal-form new-project" aria-busy={busy || picking} onSubmit={(e) => void submit(e)}>
+        <header>
+          <h2>New project</h2>
+          <button type="button" disabled={busy || picking} onClick={cancel} aria-label="Close new project">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
         <fieldset disabled={busy || picking}>
           <label>
             Name
             <input value={form.name} onChange={(e) => update("name", e.target.value)} data-modal-initial-focus />
           </label>
-          <label>
-            Location
-            <span className="row">
+          <div className="project-location">
+            <label htmlFor="project-location">Location</label>
+            <div className="row">
               <input
+                id="project-location"
                 value={form.folder}
                 placeholder="Parent folder, e.g. C:\Videos"
                 onChange={(e) => update("folder", e.target.value)}
               />
-              {pickFolder && <button type="button" onClick={() => void browse()}>Browse…</button>}
-            </span>
-          </label>
+              {pickFolder && <button type="button" onClick={() => void browse()}>
+                <FolderOpen size={16} aria-hidden="true" /> Browse…
+              </button>}
+            </div>
+            {form.folder.trim() && form.name.trim() &&
+              <span className="muted">Project folder · {projectFolderFor(form.folder, form.name)}</span>}
+          </div>
           {!form.folder.trim() && locationWarning && (
             <div role="status" className="error">
               {locationWarning}{" "}
@@ -134,29 +161,46 @@ export function NewProjectDialog({ config, onCancel, onCreated }: Props) {
               </button>
             </div>
           )}
-          <label>
-            Resolution
-            <select value={form.resolutionIndex} onChange={(e) => update("resolutionIndex", Number(e.target.value))}>
-              {RESOLUTION_PRESETS.map((r, i) => (
-                <option key={r.label} value={i}>{r.label}</option>
+          <div role="group" aria-labelledby="project-canvas">
+            <span id="project-canvas">Canvas</span>
+            <div className="canvas-shapes">
+              {canvasShapes.map(({ label, ratio, Icon }) => (
+                <button key={label} type="button" aria-pressed={shape === label} onClick={() => chooseShape(label)}>
+                  <Icon size={22} aria-hidden="true" />
+                  <span>{label} <small>{ratio}</small></span>
+                </button>
               ))}
-            </select>
-          </label>
-          <label>
-            Frame rate
-            <select value={form.fpsIndex} onChange={(e) => update("fpsIndex", Number(e.target.value))}>
-              {FPS_PRESETS.map((f, i) => (
-                <option key={f.label} value={i}>{f.label} fps</option>
-              ))}
-            </select>
-          </label>
+            </div>
+          </div>
+          <div className="project-video-settings">
+            <label>
+              Resolution
+              <select value={form.resolutionIndex} onChange={(e) => {
+                const index = Number(e.target.value);
+                lastResolution.current.set(shapeFor(RESOLUTION_PRESETS[index]!), index);
+                update("resolutionIndex", index);
+              }}>
+                {RESOLUTION_PRESETS.map((r, i) => (
+                  <option key={r.label} value={i}>{r.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Frame rate
+              <select value={form.fpsIndex} onChange={(e) => update("fpsIndex", Number(e.target.value))}>
+                {FPS_PRESETS.map((f, i) => (
+                  <option key={f.label} value={i}>{f.label} fps</option>
+                ))}
+              </select>
+            </label>
+          </div>
           <label className="check">
             <input
               type="checkbox"
               checked={form.matchFirstImport}
               onChange={(e) => update("matchFirstImport", e.target.checked)}
             />
-            Match the first imported video
+            Match frame rate to the first imported video
           </label>
         </fieldset>
         {operation.phase === "pending" && <p role="status">Creating project... Please wait. Creation cannot be cancelled once submitted.</p>}

@@ -11,12 +11,13 @@ type Props = {
   project: Project;
   config: EngineConfig;
   disabled: boolean;
-  review: (id: string) => void;
+  review: (source: string | File) => void;
   apply: (commands: Command[]) => Promise<boolean>;
 };
 
 export function SubtitleAssets({ project, config, disabled, review, apply }: Props) {
   const picker = useRef<HTMLInputElement>(null);
+  const once = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const blocked = disabled || busy;
@@ -45,8 +46,19 @@ export function SubtitleAssets({ project, config, disabled, review, apply }: Pro
       event.target.value = "";
       if (file) void update(file);
     }} />
+    <div className="row">
     <button type="button" disabled={blocked} onClick={() => picker.current?.click()}
       title="Save a copy in the project’s subtitles folder. Requires this version or newer.">Add SRT</button>
+    <TrackMenu disabled={blocked} manage="SRT options" actions={[
+      { label: "Import once without saving a copy…", run: () => once.current?.click() },
+    ]} />
+    <input hidden type="file" ref={once} accept=".srt,application/x-subrip" aria-label="Import SRT once"
+      disabled={blocked} onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (file && !blocked) review(file);
+      }} />
+    </div>
     {!project.subtitleSources?.length && <p className="muted">SRTs are copied. Older builds can’t open projects with SRT assets.</p>}
     {error && <p role="alert">{error}</p>}
     {project.subtitleSources?.map(source => <div key={source.id} className="subtitle-asset"

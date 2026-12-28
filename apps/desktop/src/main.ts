@@ -3,18 +3,20 @@ import { bindDialogueWorker } from "./dialogueWorker.js";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, screen, shell } from "electron";
 import { PRODUCTION_CLIENT_URL } from "./clientOrigin.js";
 import { productionPaths, resolveClientFile } from "./production.js";
 import { safeErrorDetails } from "./safeError.js";
 import { encodeEngineArg } from "./engineArg.js";
+import { windowState } from "./windowState.js";
 import {
   buildEngineLaunch,
   generateToken,
   getFreePort,
   waitForEngine,
 } from "./engineLaunch.js";
-import { IPC_PICK_FOLDER, IPC_PICK_MEDIA, IPC_REVEAL, MEDIA_EXTENSIONS, isRevealablePath, isTrustedSender, sanitizeTitle } from "./ipc.js";
+import { IPC_FRAME_MODE, IPC_PICK_FOLDER, IPC_PICK_MEDIA, IPC_REVEAL, IPC_WINDOW_PREFERENCE, MEDIA_EXTENSIONS, isRevealablePath, isTrustedSender, sanitizeTitle } from "./ipc.js";
+import { titleBarColors, windowColors } from "../../shared/windowColors.js";
 
 const production = app.isPackaged || app.commandLine.hasSwitch("ve-production");
 const paths = production ? productionPaths(
@@ -104,16 +106,15 @@ ipcMain.handle(IPC_REVEAL, (event, file: unknown) => {
 
 async function createWindow() {
   const info = await startEngine();
-  const work = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  const width = Math.min(work.width, Math.max(1440, Math.round(work.width * 0.9)));
-  const height = Math.min(work.height, Math.max(900, Math.round(work.height * 0.9)));
+  const placement = windowState(path.join(app.getPath("userData"), "window-state.json"), screen);
   const win = new BrowserWindow({
-    width, height,
-    x: work.x + Math.floor((work.width - width) / 2),
-    y: work.y + Math.floor((work.height - height) / 2),
-    minWidth: Math.min(width, 960),
-    minHeight: Math.min(height, 620),
-    backgroundColor: "#14161a",
+    ...placement.bounds,
+    ...(process.platform === "win32" ? {
+      titleBarStyle: "hidden" as const,
+      titleBarOverlay: titleBarColors("dark"),
+      autoHideMenuBar: true,
+    } : {}),
+    backgroundColor: windowColors.dark.bg,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -122,6 +123,30 @@ async function createWindow() {
       additionalArguments: [encodeEngineArg(info)],
     },
   });
+  placement.attach(win);
+  ipcMain.handle(IPC_WINDOW_PREFERENCE, (event, value?: unknown) => {
+    if (event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+        !isTrustedSender(event.senderFrame?.url, CLIENT_URL)) return null;
+    return value === undefined ? placement.get() : placement.set(value);
+  });
+  if (process.platform === "win32") {
+    win.webContents.ipc.on(IPC_FRAME_MODE, (event, mode: unknown) => {
+      if (event.senderFrame !== win.webContents.mainFrame || !isTrustedSender(event.senderFrame?.url, CLIENT_URL)) return;
+      if (mode === "dark" || mode === "light") win.setTitleBarOverlay(titleBarColors(mode));
+    });
+    // A hidden Windows title bar cannot display Electron's menu bar.
+    // Keep native roles and accelerators, and expose the menu on a lone Alt.
+    let pendingAlt = false;
+    const cancelAlt = () => { pendingAlt = false; };
+    win.on("blur", cancelAlt);
+    win.webContents.on("before-mouse-event", cancelAlt);
+    win.webContents.on("before-input-event", (_event, input) => {
+      const alt = input.key === "Alt" && !input.control && !input.shift && !input.meta;
+      const open = pendingAlt && alt && input.type === "keyUp";
+      pendingAlt = alt && input.type === "keyDown" && !input.isAutoRepeat;
+      if (open) Menu.getApplicationMenu()?.popup({ window: win, x: 8, y: 44 });
+    });
+  }
   // Keep the app on the client origin; open everything else in the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url);

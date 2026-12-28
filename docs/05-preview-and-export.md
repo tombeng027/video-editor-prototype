@@ -220,6 +220,9 @@ the bounded investigation.
 
 Apply the [editor performance principle](ARCHITECTURE.md#performance-principle)
 to both profiles. Experimental player limits remain subject to measurement.
+The [Phase 6 benchmark](24-product-polish.md#phase-6-playback-benchmark)
+shows why promotion must consider worst-case stalls, audio restarts and
+synchronization alongside aggregate wait time.
 
 These are a design direction, not implemented settings or established device
 limits. Offer a simple choice independently of export settings:

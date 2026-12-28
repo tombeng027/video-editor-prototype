@@ -24,12 +24,29 @@ Modal tests explicitly shim jsdom's missing native dialog methods; they verify R
 
 ## App settings
 
+The [theme review](24-product-polish.md#theme-rollout-and-gates) additionally
+exercises theme and accent preferences in an isolated client profile under
+`ube-studio.appearance.v1` in localStorage. These controls are hidden in
+ordinary builds. A failed save keeps the active preference. Reset preserves
+the independent startup window configuration.
+
+Settings > Appearance > Startup window applies at the next desktop launch.
+Remember last window saves normal dimensions, display-relative position
+and maximized state on normal close. A missing monitor recenters the
+window on the display under the pointer. Automatic retains the original
+centered sizing. Maximized starts expanded. Custom size requires Save
+custom size and uses logical pixels (minimum 600 × 620). All modes fit
+the available work area. On first use or invalid data the app starts with
+automatic sizing. The desktop profile owns `window-state.json`. Reset
+layout, project resolution and export settings are independent.
+
 Settings is available from Projects and the editor. Media saves the default import mode locally, initially Reference; changing it updates the Assets choice for future imports, while the Assets checkbox can override it without changing the default. In-flight imports retain the mode selected when started. Timeline saves whether Follow playhead starts on when a project opens (on by default); the timeline button changes only the current session. Changing the default does not alter an already-open timeline. Developer shares the existing Show developer tools preference with Help. Settings report storage failures and do not claim failed writes succeeded. Development and production profiles remain separate; these preferences do not change project data.
 
 The following table includes planned settings as well as current behavior. Other configuration uses engine environment variables, project creation/import controls, and localStorage for layout. Autosave currently runs after every successful command batch, not on a debounce.
 
 | Setting | Default |
 |---------|---------|
+| Startup window | Remember last window (Settings > Appearance) |
 | Ollama base URL | `http://127.0.0.1:11434` |
 | Ollama model | `qwen3:8b` (fallback `llama3.1:8b`) |
 | Default import mode | Reference (Settings > Media; Assets can override) |

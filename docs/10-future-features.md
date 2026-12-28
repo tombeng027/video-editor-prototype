@@ -11,6 +11,16 @@ start trim and Alt+drag for end trim. Keep plain dragging available for moves.
 If revisited, check shortcut conflicts, remapping and Help across zoom levels.
 No modifier trim shortcuts are active.
 
+## Brief preview speedups
+
+Deferred December 27 after a [partial listening pass](24-product-polish.md#audio-across-cuts-manual-acceptance).
+Continuous audio can sound briefly faster near visual cuts. Conservative
+preparation helped. The cause remains unknown. Resume investigation when
+users or testers identify a repeatable passage or a pattern across projects.
+Useful details include the timecode, whether replay reproduces it, preview
+mode, hardware and whether the exported file sounds the same. Treat any
+confirmed export defect separately.
+
 ## Known limitations backlog
 
 Found during foundation and later slices. Review their acceptance gates before expanding or distributing the prototype.
@@ -113,6 +123,28 @@ earlier stabilization publication records as current release approval.
 - **Standalone on-device editing:** run `timeline-core` on-device with a native media backend; consider a Capacitor or Tauri wrapper. The pure command layer and shared schema are designed for this.
 - Cloud sync and project sharing.
 - Collaboration.
+
+## Playback preferences
+
+Planned for Settings > Playback. No settings implementation approved.
+Follow the [performance principle](ARCHITECTURE.md#performance-principle)
+and [local settings conventions](12-testing-and-settings.md#app-settings).
+Start with automatic operation. Keep advanced choices optional and expose
+only controls with a measurable effect and a clear way to reset them.
+
+| Candidate | Proposed default | What to verify before implementation |
+| --- | --- | --- |
+| Performance | Automatic | Compare High Performance, Balanced and Efficiency for responsiveness, fidelity and resource use. |
+| Audio latency | Automatic | Compare Low Latency, Balanced and Stable for response time and dropouts. Confirm which requests the device honors. |
+| Preview resolution | Full | Test Half and Quarter for reduced rendering cost. Keep proxy generation and export resolution independent. |
+| Output compensation | Automatic | Defer manual calibration until a controlled device comparison isolates a repeatable hardware delay and application timing passes independently. Explain the sign, support reset and keep any adjustment local to that device. |
+| Playback diagnostics | Off | Reuse existing diagnostic controls where possible. Keep overlays out of exports. |
+
+Resolve interactions between presets and individual overrides before UI
+work. Show users the effective choice and any fallback. Verify local
+persistence, failed writes, reset and output-device changes. Switching
+preferences must preserve paused frames, edits, undo history and exported
+timing. Review impact separately before implementation.
 
 ## Editing
 - [Unified Text and subtitle organization](./15-captions-concept.md) starts with local SRT label analysis and non-destructive import planning. Future speech recognition and speaker diarization should use the same review and mapping workflow.
