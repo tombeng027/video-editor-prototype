@@ -15,7 +15,14 @@ import { captionAppearance } from "../dialogueLayout.js";
 
 export type CaptionEdit = { openSubtitle: OpenSubtitle; deleteSelection: () => boolean; dirty: () => boolean; finish: () => Promise<boolean>; clearSelection: () => void };
 export type CaptionDraft = { cue: CaptionCue; problem: string | null; failed: boolean };
+export type TextTools = {
+  host: HTMLDivElement | null;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  inspect: () => void;
+};
 type Props = {
+  textTools?: TextTools | undefined;
   inspector?: HTMLDivElement | null;
   laneHost?: HTMLDivElement | null;
   onCueSelection?: (active: boolean, canDelete: boolean) => void;
@@ -73,12 +80,14 @@ function SubtitleColor({ value, disabled, overridden, onCommit }: {
 const fieldsFor = (cue: CaptionCue): Fields => ({ start: String(cue.start), end: String(cue.end), text: cue.text });
 
 export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, ref, onDraft, project, clock, zoom, width, labelWidth, scrollLeft, onScroll, onCommands,
-  disabled = false, onExpand, fromTitle, selectedTitleId, onTitle }: Props) {
+  disabled = false, onExpand, fromTitle, selectedTitleId, onTitle, textTools }: Props) {
   const openSubtitle = useRef<OpenSubtitle>(null);
-  const [expanded, setOpen] = useState(false);
+  const [localOpen, setOpen] = useState(false);
+  const expanded = textTools?.open ?? localOpen;
   const setExpanded = (open: boolean) => {
     if (open === expanded) return;
-    setOpen(open);
+    if (textTools) textTools.setOpen(open);
+    else setOpen(open);
     onExpand?.(open);
   };
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -133,8 +142,8 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
   const activeClip = activeRow?.clips.find(clip => clip.id === selected?.id);
   const editingCue = Boolean(selected || newId);
   useEffect(() => {
-    if (inspector?.parentElement && (selectedId || newId || expanded)) inspector.parentElement.scrollTop = 0;
-  }, [selectedId, newId, inspector, expanded]);
+    if (inspector?.parentElement && (selectedId || newId)) inspector.parentElement.scrollTop = 0;
+  }, [selectedId, newId, inspector]);
 
   const matches = useMemo(() => selected && overlaps ? overlaps.details(selected.id) : [], [selected, overlaps]);
   const speaker = (name: string) => <strong>{name} <span role="img" aria-label="Speaker unconfirmed" title="Speaker unconfirmed">?</span></strong>;
@@ -278,7 +287,8 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
     finish: () => {
       if (!newId) return finish();
       setError("Add the new caption or cancel its draft before switching.");
-      setExpanded(true);
+      if (textTools) textTools.inspect();
+      else setExpanded(true);
       return Promise.resolve(false);
     },
     clearSelection: () => { cancelDrag(); setSelectedId(null); },
@@ -291,10 +301,11 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
   const confirmedCues = () => draft
     ? cues.map(cue => cue.id === draft.cue.id ? draft.cue : cue).sort((a, b) => a.start - b.start)
     : cues;
-  const choose = (cue: CaptionCue) => {
-    if (fromTitle) fromTitle(() => select(cue));
-    else if (keyFor(cue) === selectedId) select(cue);
-    else afterEdit(() => select(cue));
+  const choose = (cue: CaptionCue, inspect = false) => {
+    const activate = () => { select(cue); if (inspect) textTools?.inspect(); };
+    if (fromTitle) fromTitle(activate);
+    else if (keyFor(cue) === selectedId) activate();
+    else afterEdit(activate);
   };
   const newCue = () => {
     const confirmed = confirmedCues();
@@ -309,6 +320,7 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
     beginNew(start, next);
   };
   const beginNew = (start: number, next?: CaptionCue) => {
+    textTools?.inspect();
     const end = Math.min(start + Math.max(1, Math.round(2 * fps.num / fps.den)), next?.start ?? Number.MAX_SAFE_INTEGER);
     setSelectedId(null);
     setNewId(crypto.randomUUID());
@@ -535,9 +547,13 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
         </div>;
       })}
     </div>) : legacyRow;
-  const panel = <section className={`caption-workspace${expanded ? " expanded" : ""}`} aria-label="Text tools"
+  // Keep selection and draft handling in one place even when the browser
+  // and inspector are mounted in different workspace panels.
+  const browse = (content: React.ReactNode) => !textTools ? content :
+    expanded && textTools.host ? createPortal(content, textTools.host) : null;
+  const panel = <section className={`caption-workspace${expanded && !textTools ? " expanded" : ""}`} aria-label="Text tools"
     onBlur={event => {
-      if (!draft || locked || (event.relatedTarget instanceof Node && (event.currentTarget.contains(event.relatedTarget) || laneHost?.contains(event.relatedTarget)))) return;
+      if (!draft || locked || (event.relatedTarget instanceof Node && (event.currentTarget.contains(event.relatedTarget) || laneHost?.contains(event.relatedTarget) || textTools?.host?.contains(event.relatedTarget)))) return;
       void finish();
     }}
     onKeyDown={(event) => {
@@ -545,8 +561,9 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
       if (!event.ctrlKey && !event.metaKey && ["s", "S", "Delete", "Backspace", "Escape"].includes(event.key)) event.stopPropagation();
       if (event.key === "Escape") { cancelDrag(); if (!failed) setError(null); }
     }}>
-    <div className="caption-heading">
-      <button disabled={Boolean(expanded && draft && (locked || blocked))} aria-expanded={expanded} aria-controls={expanded ? "caption-workspace-body" : undefined} onClick={() => {
+    {browse(<div className="caption-heading">
+      {textTools && <h2>Text &amp; Subtitles</h2>}
+      <button disabled={Boolean(expanded && draft && (locked || blocked))} aria-expanded={expanded} aria-controls={expanded && !textTools ? "caption-workspace-body" : undefined} onClick={() => {
         if (!expanded) setExpanded(true);
         else afterEdit(() => setExpanded(false));
       }}>{expanded ? "Close list" : "Text list"}</button>
@@ -554,7 +571,6 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
       {expanded && <span>{cues.length} {cues.length === 1 ? "cue" : "cues"}</span>}
       {native && expanded && <span role="status">Preview stacks subtitles automatically. Choose outputs in Export.</span>}
 
-      {config && <DialogueImport ref={openSubtitle} config={config} project={project} disabled={locked || dirty} onCommands={onCommands} />}
       {native && expanded && rows.size > 0 && <>
         <label>Destination<select aria-label="Subtitle destination" disabled={locked || dirty} value={target?.id ?? ""}
           onChange={event => setDestination(event.target.value)}>
@@ -582,10 +598,8 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
             : "Leaving Text or switching entries saves caption text and timing together."}</span>
           : <span className="muted">Video export: enable Burn in captions to include saved cues.</span>}
       </>}
-    </div>
-
-    {(expanded || selected || newId || error) && <div id="caption-workspace-body" className="caption-body">
-      {expanded && <div className="caption-list" role="group" aria-label="Text entries">
+    </div>)}
+    {expanded && browse(<div className="caption-list" role="group" aria-label="Text entries">
         {!transcript.length && <p className="muted">{native ? "No text or subtitles." : "Add text or a caption at the playhead."}</p>}
         {transcript.map(entry => {
           const key = JSON.stringify([entry.kind, entry.trackId, entry.id]);
@@ -603,7 +617,7 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
           }
           const cue = byKey.get(native ? keyFor(entry) : entry.id)!;
           return <button key={key} disabled={selectionDisabled(cue)} aria-pressed={selectedId === keyFor(cue)}
-            onMouseDown={preserveTitleFocus} onClick={() => choose(cue)}>
+            onMouseDown={preserveTitleFocus} onClick={() => choose(cue, true)}>
             <span className="text-entry-meta">
               <span className="text-entry-kind">Subtitle</span>
               {native ? dialogueLabel(cue, true) : <span className="muted">{formatTimecode(cue.start, fps)} - {formatTimecode(cue.end, fps)}</span>}
@@ -611,7 +625,8 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
             <span>{cue.text}</span>
           </button>;
         })}
-      </div>}
+      </div>)}
+    {((expanded && !textTools) || selected || newId || error || reading || notice) && <div id="caption-workspace-body" className="caption-body">
       <form className="caption-editor" aria-label={native ? "Subtitle editor" : "Caption editor"} noValidate onSubmit={(event) => { event.preventDefault(); if (!locked) apply(); }}>
         {selected || newId ? <>
           {native && selected ? <>
@@ -677,8 +692,10 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
     </Modal>}
     {!integrated && legacyRow}
   </section>;
-  if (!integrated) return panel;
+  const review = config && <DialogueImport ref={openSubtitle} config={config} project={project} disabled={locked || dirty} onCommands={onCommands} />;
+  if (!integrated) return <>{review}{panel}</>;
   return <>
+    {review && createPortal(review, document.body)}
     {inspector && createPortal(panel, inspector)}
     {laneHost && createPortal(timelineRows, laneHost)}
   </>;

@@ -21,7 +21,9 @@ import { Timeline } from "./Timeline.js";
 import { useProxyStatus } from "../useProxyStatus.js";
 import { AssetsPane } from "./AssetsPane.js";
 import { SubtitleAssets } from "./SubtitleAssets.js";
-import { DEFAULT_SIZES, clampSize, fitPaneWidths, fitTimelineHeight, loadSizes, saveSizes, type PaneSizes } from "../layout.js";
+import { DEFAULT_SIZES, clampSize, fitPaneWidths, fitTimelineHeight, loadSizes, saveSizes,
+  workspaceMode, defaultOpacity, opacityKey, readOpacity, type Side, type PaneSizes } from "../layout.js";
+import { WorkspacePanel } from "./WorkspacePanel.js";
 import type { HealthResult } from "../engine.js";
 import { ExportDialog } from "./ExportDialog.js";
 import { dialogueRows } from "@ve/schema";
@@ -30,8 +32,8 @@ import { TooltipButton } from "./TooltipButton.js";
 import { Splitter } from "./Splitter.js";
 import { StatusArea } from "./StatusArea.js";
 import { ClipProperties, type PropertyDraftStatus, type PropertyEditHandle } from "./ClipProperties.js";
-import { HelpDialog } from "./HelpDialog.js";
-import { SettingsDialog } from "./SettingsDialog.js";
+import { Undo2, Redo2 } from "lucide-react";
+import { ApplicationHeader } from "./ApplicationHeader.js";
 import { AnimationCreator } from "./AnimationCreator.js";
 import type { CreatorClipSelection } from "./CreatorClipSnapshot.js";
 import type { RegionalPreview } from "./RegionalClipPreview.js";
@@ -135,6 +137,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [copiedText, setCopiedText] = useState<CopiedTextClip | null>(null);
   const captionEditor = useRef<CaptionEdit>(null);
   const [textInspector, setTextInspector] = useState<HTMLDivElement | null>(null);
+  const [textBrowser, setTextBrowser] = useState<HTMLDivElement | null>(null);
+  const [browseText, setBrowseText] = useState(false);
   const [cueSelected, setCueSelected] = useState(false);
   const [canDeleteCue, setCanDeleteCue] = useState(false);
   const updateCueSelection = useCallback((active: boolean, canDelete: boolean) => {
@@ -237,8 +241,6 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [failedSave, setFailedSave] = useState<{ plan: Plan; action: HistoryAction; project: Project } | null>(null);
   const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus; directSave: boolean } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [animationCreatorOpen, setAnimationCreatorOpen] = useState(false);
   const [creatorSelection, setCreatorSelection] = useState<CreatorClipSelection | undefined>();
   const [commandPhase, setCommandPhase] = useState<"idle" | "pending" | "checking" | "refreshing" | "unknown" | "reconciled">("idle");
@@ -267,6 +269,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     historyAction.current = null;
     setHistoryRevision((revision) => revision + 1);
     setSelectedTrackId((trackId) => trackId && [...nextProject.tracks, ...nextProject.textTracks].some((track) => track.id === trackId) ? trackId : null);
+    setSelectedClipId(id => id && [...nextProject.tracks, ...nextProject.textTracks]
+      .some(track => track.clips.some(clip => clip.id === id)) ? id : null);
     setProject(nextProject);
   }, [config]);
 
@@ -564,7 +568,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       if (ok) refreshMediaAndProxies();
     });
   }, [run, refreshMediaAndProxies]);
-  const removeTrack = useCallback((trackId: string) => void run(planRemoveTrack(projectRef.current, trackId)), [run]);
+  const removeTrack = useCallback((trackId: string, confirmed?: Project) =>
+    void run(planRemoveTrack(projectRef.current, trackId, confirmed)), [run]);
   const renameTrack = useCallback((trackId: string, name: string) =>
     void run({ ok: true, commands: [{ type: "SetTrackName", trackId, name }] }), [run]);
   const lockTrack = useCallback((trackId: string, locked: boolean) =>
@@ -722,11 +727,52 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const applyText = useCallback((trackId: string, clip: TextClip) =>
     run({ ok: true, commands: [{ type: "SetTextClip", trackId, clip }] }, "record", { directSave: true }), [run]);
 
+  const [upperWidth, setUpperWidth] = useState<number | null>(null);
+  const [availableHeight, setAvailableHeight] = useState(0);
+  const mode = workspaceMode(upperWidth, availableHeight);
+  const standard = mode === "standard";
+  const overlay = mode === "portrait";
+  const [desktop, setDesktop] = useState({ Assets: true, Properties: true });
+  type Panel = Side | "Assistant";
+  const [panels, setPanels] = useState<Record<"compact" | "portrait", Panel | null>>({ compact: "Assets", portrait: null });
+  const activePanel = mode === "standard" ? null : browseText ? "Assets" : panels[mode];
+  function inspectEntry() {
+    if (standard) setDesktop(prev => ({ ...prev, Properties: true }));
+    else {
+      setBrowseText(false);
+      setPanels(prev => ({ ...prev, [mode]: "Properties" }));
+    }
+  }
+  const [opacity, setOpacity] = useState(() => readOpacity(localStorage));
+  useEffect(() => {
+    try { localStorage.setItem(opacityKey, JSON.stringify(opacity)); } catch { /* Session only. */ }
+  }, [opacity]);
+  const togglePanel = useCallback((side: Panel) => {
+    if (browseText && (side === "Assets" || mode !== "standard")) {
+      setBrowseText(false);
+      if (mode === "standard") setDesktop(prev => ({ ...prev, Assets: true }));
+      else setPanels(prev => ({ ...prev, [mode]: side }));
+      return;
+    }
+    if (mode === "standard") {
+      if (side !== "Assistant") setDesktop(prev => ({ ...prev, [side]: !prev[side] }));
+    } else setPanels(prev => ({ ...prev, [mode]: prev[mode] === side ? null : side }));
+  }, [mode, browseText]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (exportOpen || helpOpen || pasteConflict || document.querySelector("dialog[open]") || e.defaultPrevented) return;
+      if (exportOpen || pasteConflict || document.querySelector("dialog[open]") || e.defaultPrevented) return;
       if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
       const action = resolveShortcut(e, (e.target as HTMLElement).tagName);
+      if (action === "deselect" && overlay && activePanel && !cropActive && !canvasTextEditing &&
+        !propertyEditor.current?.dirty() && !captionEditor.current?.dirty() && !document.querySelector('[role="menu"]')) {
+        e.preventDefault();
+        if (browseText) {
+          setBrowseText(false);
+          setPanels(prev => ({ ...prev, portrait: null }));
+        } else togglePanel(activePanel);
+        (document.getElementById(`toggle-${activePanel}`) ?? document.querySelector<HTMLButtonElement>(".shell-menu"))?.focus();
+        return;
+      }
       if (action === "copy" || action === "paste") {
         e.preventDefault();
         if (e.repeat) return;
@@ -750,15 +796,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [clock, split, remove, undo, redo, exportOpen, helpOpen, pasteConflict, copyClip, pasteClip, selectedClipId, selectClip]);
+  }, [clock, split, remove, undo, redo, exportOpen, pasteConflict, copyClip, pasteClip, selectedClipId, selectClip,
+    overlay, activePanel, cropActive, canvasTextEditing, togglePanel, browseText]);
 
   const [sizes, setSizes] = useState<PaneSizes>(() => loadSizes(localStorage));
   // Only explicit splitter changes belong in the saved layout.
 
   const workspace = useRef<HTMLDivElement>(null);
-  const [availableHeight, setAvailableHeight] = useState(0);
   const timelineHeight = fitTimelineHeight(sizes.timelineHeight, availableHeight, false);
-  const [upperWidth, setUpperWidth] = useState<number | null>(null);
   useEffect(() => {
     if (!workspace.current || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
@@ -786,15 +831,24 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   };
 
   const { assetsWidth, assistantWidth, propertiesWidth } = fitted;
-  const { assistantOpen } = sizes;
+  const assistantOpen = standard ? sizes.assistantOpen : activePanel === "Assistant";
+  const assetsOpen = standard ? desktop.Assets || browseText : activePanel === "Assets";
+  const propertiesOpen = standard ? desktop.Properties : activePanel === "Properties";
+  const columns = standard ? [
+    assetsOpen && `${assetsWidth}px 6px`, "minmax(200px, 1fr)",
+    propertiesOpen && `6px ${propertiesWidth}px`, assistantOpen && `6px ${assistantWidth}px`,
+  ].filter(Boolean).join(" ") : !overlay && activePanel ? "minmax(0, 1fr) clamp(260px, 33%, 360px)" : "minmax(0, 1fr)";
+  const panelButton = (side: Side, open: boolean) =>
+    <button id={`toggle-${side}`} aria-expanded={open} aria-controls={`workspace-${side}`}
+      title={`${open ? "Hide" : "Show"} ${side}`} onClick={() => togglePanel(side)}>{side}</button>;
   const canUndo = commandHistory.current.canUndo;
   const canRedo = commandHistory.current.canRedo;
   const captionStatus = !captionDraft ? null : captionDraft.problem || captionDraft.failed ? "invalid" : "editing";
   const activeStatus = captionStatus ?? directStatus;
   const exportReason = activeStatus === "invalid" ? "Finish or correct the current edit before exporting." : exportDisabledReason(project, offline);
   const commandLocked = commandPhase !== "idle";
-  function reviewSubtitle(id: string, trackId?: string) {
-    const source = project.subtitleSources?.find(item => item.id === id);
+  function reviewSubtitle(id: string | File, trackId?: string) {
+    const source = typeof id === "string" ? project.subtitleSources?.find(item => item.id === id) : id;
     if (trackId !== undefined && !project.textTracks.some(track => track.id === trackId && !track.locked)) {
       setEditMessage("Drop the SRT on an unlocked Text track or the ruler for new tracks.");
       return;
@@ -815,37 +869,48 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
   return (
     <div className="editor">
-      <header className="topbar">
-        <button onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(onClose)} disabled={commandLocked || activeStatus === "invalid"} title={activeStatus === "invalid" ? "Finish or correct the current edit first" : commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>
-        <strong>{project.name}</strong>
+      <ApplicationHeader health={health}
+        navigation={<button onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(onClose)} disabled={commandLocked || activeStatus === "invalid"} title={activeStatus === "invalid" ? "Finish or correct the current edit first" : commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>}
+        identity={<>
+          <strong title={project.name}>{project.name}</strong>
         <span className={projectStatus === "error" || (projectStatus === "saved" && draftStatus === "invalid") ? "error" : "muted"}
           title={folder} role="status">{projectStatus === "saved" && draftStatus ? draftLabel : saveLabel(projectStatus)}</span>
-        <span className="spacer" />
-        <button onClick={undo} disabled={!canUndo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}>Undo</button>
-        <button onClick={redo} disabled={!canRedo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}>Redo</button>
+        </>}
+        primary={<div className="history-buttons">
+        <button aria-label="Undo" onClick={undo} disabled={!canUndo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}><Undo2 size={17} aria-hidden="true" /></button>
+        <button aria-label="Redo" onClick={redo} disabled={!canRedo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}><Redo2 size={17} aria-hidden="true" /></button>
+        </div>}
+        output={
         <TooltipButton label="Export" description="Export the timeline to MP4. Audio-only timelines use a black picture."
           onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(() => setExportOpen(true))} disabled={exportReason !== null || commandLocked}
           disabledReason={commandLocked ? "Resolve the pending edit before exporting" : exportReason ?? ""}>
           Export
         </TooltipButton>
-        <button title="Refresh offline media and proxy status from the engine" onClick={refreshMediaAndProxies} disabled={refreshingMedia || proxyStatus.refreshing}>
-          {refreshingMedia || proxyStatus.refreshing ? "Refreshing status..." : "Refresh status"}
-        </button>
-        <button onClick={() => setSizes((s) => ({ ...s, assistantOpen: !s.assistantOpen }))}>
-          {assistantOpen ? "Hide assistant" : "Show assistant"}
-        </button>
-        <button onClick={() => { setSizes({ ...DEFAULT_SIZES, assistantOpen }); }}>Reset layout</button>
-        <button onClick={() => {
-          const found = selectedClipId ? findClip(projectRef.current, selectedClipId) : undefined;
-          const asset = found && projectRef.current.assets.find((item) => item.id === found.clip.assetId);
-          setCreatorSelection(found && found.track.kind !== "audio" && asset && asset.kind !== "audio"
-            ? { config, project: projectRef.current, clip: found.clip, asset, frame: clock.frame, offline: offline.has(asset.id) }
-            : undefined);
-          setAnimationCreatorOpen(true);
-        }}>Animation creator</button>
-        <button onClick={() => setSettingsOpen(true)}>Settings</button>
-        <button onClick={() => setHelpOpen(true)}>Help</button>
-      </header>
+        }
+        commands={[
+          { id: "refresh", group: "Tools", title: "Refresh offline media and proxy status from the engine",
+            label: refreshingMedia || proxyStatus.refreshing ? "Refreshing status..." : "Refresh status",
+            disabled: refreshingMedia || proxyStatus.refreshing, run: refreshMediaAndProxies },
+          { id: "animation", group: "Tools", label: "Animation creator", run: () => {
+              const found = selectedClipId ? findClip(projectRef.current, selectedClipId) : undefined;
+              const asset = found && projectRef.current.assets.find((item) => item.id === found.clip.assetId);
+              setCreatorSelection(found && found.track.kind !== "audio" && asset && asset.kind !== "audio"
+                ? { config, project: projectRef.current, clip: found.clip, asset, frame: clock.frame, offline: offline.has(asset.id) }
+                : undefined);
+              setAnimationCreatorOpen(true);
+          } },
+          { id: "text-browser", group: "View", label: "Text & Subtitles", run: () => setBrowseText(true) },
+          { id: "Assistant", group: "View", label: assistantOpen ? "Hide assistant" : "Show assistant",
+            run: () => standard ? setSizes(s => ({ ...s, assistantOpen: !s.assistantOpen })) : togglePanel("Assistant") },
+          { id: "reset", group: "View", label: "Reset layout", run: () => {
+              setSizes({ ...DEFAULT_SIZES, assistantOpen: sizes.assistantOpen });
+              setDesktop({ Assets: true, Properties: true });
+              setPanels({ compact: "Assets", portrait: null });
+              setOpacity(defaultOpacity);
+              setBrowseText(false);
+          } },
+        ]}
+      />
       {warnings?.map((warning) => warning.code === "PROJECT_MIGRATED"
         ? !migrationDismissed && (
           <div key={warning.code} role="status" className="recovery-notice">
@@ -936,7 +1001,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       )}
 
       <div ref={workspace} className={`workspace${developerTools.enabled && developerToolsOpen ? " developer-tools-open" : ""}`}>
-        <div className="upper" style={{ gridTemplateColumns: `${assetsWidth}px 6px minmax(200px, 1fr) 6px ${propertiesWidth}px ${assistantOpen ? `6px ${assistantWidth}px` : ""}` }}>
+        <div className={`upper workspace-${mode}`} style={{ gridTemplateColumns: columns }}>
+          <WorkspacePanel side="Assets" open={assetsOpen} overlay={overlay} opacity={opacity.Assets}
+            change={Assets => setOpacity(prev => ({ ...prev, Assets }))}>
+          <div className="text-browser" ref={setTextBrowser} hidden={!browseText} />
+          <div className="asset-browser" hidden={browseText}>
           <AssetsPane
             subtitleTools={blocked => <SubtitleAssets key={project.id} config={config} project={project}
               disabled={blocked || !!activeStatus || !!importSaveStatus} review={reviewSubtitle}
@@ -964,15 +1033,24 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             disabledReason={commandLocked ? "Resolve the pending edit using the recovery controls before importing or changing assets."
               : !importEnabled ? "Asset changes are paused while this project is closing." : undefined}
           />
-          <Splitter
+          </div>
+          </WorkspacePanel>
+          {standard && assetsOpen && <Splitter
             orientation="vertical"
             label="Resize assets pane"
             onDragStart={beginDrag}
             onDrag={(d) => setNumeric("assetsWidth", dragStart.current.assetsWidth + d)}
             onNudge={(d) => setNumeric("assetsWidth", assetsWidth + d)}
-          />
+          />}
           <section className="pane preview-pane" aria-label="Preview">
-            <h2>Preview</h2>
+            <div className="panel-switches">
+              {mode !== "compact" && panelButton("Assets", assetsOpen && !browseText)}
+              <h2>Preview</h2>
+              {mode !== "compact" && panelButton("Properties", propertiesOpen)}
+              {mode === "compact" && !activePanel && <div className="compact-switches">
+                {panelButton("Assets", false)}{panelButton("Properties", false)}
+              </div>}
+            </div>
             <label className="canvas-aspect">Canvas aspect ratio
               <select aria-label="Canvas aspect ratio" disabled={commandLocked || !importEnabled || canvasLive}
                 title="Changes the project canvas and export shape. Existing clips refit without changing their saved edits."
@@ -1019,11 +1097,20 @@ export function Editor({ config, project: initialProject, folder, health, warnin
                   : !importEnabled ? "Canvas editing is disabled while this project is closing." : undefined,
               }} />
           </section>
-          <Splitter
+          {mode === "compact" && activePanel && <div className="compact-switches panel-switches">
+            {panelButton("Assets", assetsOpen && !browseText)}{panelButton("Properties", propertiesOpen)}
+            <button aria-label="Collapse side panel" title="Collapse side panel" onClick={() => {
+              setBrowseText(false);
+              setPanels(prev => ({ ...prev, compact: null }));
+            }}>×</button>
+          </div>}
+          {standard && propertiesOpen && <Splitter
             orientation="vertical" label="Resize properties pane" onDragStart={beginDrag}
             onDrag={(d) => setNumeric("propertiesWidth", dragStart.current.propertiesWidth - d)}
             onNudge={(d) => setNumeric("propertiesWidth", propertiesWidth - d)}
-          />
+          />}
+          <WorkspacePanel side="Properties" open={propertiesOpen} overlay={overlay} opacity={opacity.Properties}
+            change={Properties => setOpacity(prev => ({ ...prev, Properties }))}>
           <aside aria-label="Properties" className="properties-host">
             <div ref={setTextInspector} className="text-inspector" />
           {cueSelected ? null : selectedText ? <TextProperties ref={propertyEditor} onStatus={setDirectStatus} key={selectedText.clip.id} project={project} track={selectedText.track} clip={selectedText.clip}
@@ -1040,16 +1127,17 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             cropControls={{ ...cropControls, onCommit: saveNumericCrop }} cropEditor={propertyEditor} onCropStatus={setDirectStatus}
             liveTransform={canvasLive && appearanceDraft?.clipId === selectedClipId ? appearanceDraft.transform : null} />}
           </aside>
+          </WorkspacePanel>
           {assistantOpen && (
             <>
-              <Splitter
+              {standard && <Splitter
                 orientation="vertical"
                 label="Resize assistant pane"
                 onDragStart={beginDrag}
                 onDrag={(d) => setNumeric("assistantWidth", dragStart.current.assistantWidth - d)}
                 onNudge={(d) => setNumeric("assistantWidth", assistantWidth - d)}
-              />
-              <section className="pane" aria-label="AI Assistant">
+              />}
+              <section className="pane assistant-panel" aria-label="AI Assistant">
                 <h2>AI Assistant</h2>
                 <p className="placeholder">Chat and quick actions arrive in M4-M6.</p>
               </section>
@@ -1105,12 +1193,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             mutationsDisabled={commandLocked || !importEnabled || Boolean(directStatus)}
             captionEditor={captionEditor} onCaptionDraft={setCaptionDraft}
             textInspector={textInspector} onCueSelection={updateCueSelection} canDeleteCue={canDeleteCue}
+            textTools={{ host: textBrowser, open: browseText, setOpen: setBrowseText, inspect: inspectEntry }}
             onTitle={(trackId, id) => afterDirectEdit(() => {
               const target = findTextClip(projectRef.current, id);
               if (!target || target.track.id !== trackId) return;
               clock.pause();
               clock.seek(target.clip.timelineStart);
               selectSavedClip(id);
+              inspectEntry();
             })}
             fromTitle={selectedClipId && !commandLocked && importEnabled && !canvasTextEditing ? select =>
               afterDirectEdit(() => { selectSavedClip(null); setSelectedTrackId(null); select(); }) : undefined}
@@ -1138,8 +1228,6 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
       {exportOpen && <ExportDialog config={config} project={project} folder={folder}
         projectSettings={project.settings} videoReason={videoDisabledReason(project, offline)} captionCount={dialogueRows(project).reduce((sum, row) => sum + row.cues.length, 0)} onClose={() => setExportOpen(false)} />}
-      {helpOpen && <HelpDialog health={health} onClose={() => setHelpOpen(false)} />}
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection}
         showTransparencyPrototype={import.meta.env.DEV && developerTools.enabled} onClose={() => {
         setAnimationCreatorOpen(false);

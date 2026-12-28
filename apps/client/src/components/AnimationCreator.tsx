@@ -327,7 +327,7 @@ export function AnimationCreator({ config, onClose, clipPreview, showTransparenc
               }}><span>{index + 1}</span></button>)}
           </div>
           <div className="animation-preview-controls">
-            <button type="button" disabled={picture === "clip" && !snapshot} onClick={() => {
+            <button type="button" className="primary" disabled={picture === "clip" && !snapshot} onClick={() => {
               if (!playing && frameRef.current === FRAMES - 1) updateFrame(0);
               setPlaying(!playing);
             }}>{playing ? "Pause preview" : "Play preview"}</button>

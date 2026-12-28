@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { appearance } from "../appearance.js";
 import { ANIMATION_CATALOG, EDIT_ERROR_DEFINITIONS, OPERATION_LABELS } from "@ve/schema";
 import type { HealthResult } from "../engine.js";
 import { APP_VERSION, CREDIT_NAME, FEATURE_GROUPS, HELP_GUIDES, OPEN_SOURCE_CREDITS, SUPPORT_LINKS } from "../helpContent.js";
@@ -37,7 +38,8 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
       <section id="help-panel" role="tabpanel" aria-labelledby={`help-tab-${TABS.indexOf(tab)}`} tabIndex={0} className="help-panel">
         {tab === "Report a problem" && <ProblemReportPanel health={health} />}
         {tab === "About" && <>
-          <h2>Video Editor Prototype</h2>
+          <h2>Ube Studio</h2>
+          {appearance && <p>Choose Settings → Appearance to change theme and accent. These preferences apply to this profile and leave footage and exports unchanged.</p>}
           <p>Client version: {APP_VERSION}. Development prototype.</p>
           <p>Editing engine version: {health?.state === "ok" ? health.health.version : "Unavailable - engine connection not confirmed."}</p>
           <p>A Windows-first local video editor with manual timeline editing and a planned AI assistant.</p>

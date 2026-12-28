@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useState } from "react";
 import type { SubtitleSource } from "@ve/schema";
 import { dialogueRows, type Command, type DialogueReviewResponse, type Project } from "@ve/schema";
 import { formatSrtTime, MAX_SRT_BYTES } from "@ve/timeline-core";
@@ -6,7 +6,7 @@ import type { EngineConfig } from "../engine.js";
 import { cancelDialogue, reviewDialogue } from "../projectApi.js";
 import { Modal } from "./Modal.js";
 
-export type OpenSubtitle = (source: SubtitleSource, trackId?: string) => boolean;
+export type OpenSubtitle = (source: SubtitleSource | File, trackId?: string) => boolean;
 type Props = {
   ref?: React.Ref<OpenSubtitle>;
   config: EngineConfig;
@@ -16,7 +16,6 @@ type Props = {
 };
 
 export function DialogueImport({ config, project, disabled, onCommands, ref }: Props) {
-  const input = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState<{ file: File | SubtitleSource; owner: Project }>();
   const [preview, setPreview] = useState<DialogueReviewResponse>();
   const [error, setError] = useState("");
@@ -74,14 +73,6 @@ export function DialogueImport({ config, project, disabled, onCommands, ref }: P
     } finally { setSaving(false); }
   };
   return <>
-    <button disabled={disabled} onClick={() => input.current?.click()}>Import SRT</button>
-    <input hidden type="file" ref={input} accept=".srt,application/x-subrip" aria-label="Add SRT file"
-      disabled={disabled} onChange={event => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file || disabled) return;
-        open(file);
-      }} />
     {source && <Modal label="Review SRT import" dismissible={!saving} onClose={() => setSource(undefined)}>
       <h2>Review SRT import</h2>
       <p>{source.file.name}</p>

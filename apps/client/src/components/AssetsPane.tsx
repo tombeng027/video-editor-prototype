@@ -385,7 +385,7 @@ export function AssetsPane({
       <h2>Assets</h2>
       {disabledReason && (!enabled || mutationsDisabled) && <p className="muted">{disabledReason}</p>}
       {bridge?.pickMedia ? (
-        <button onClick={() => void pick()} disabled={!enabled || pending.current || picking}
+        <button className="primary" onClick={() => void pick()} disabled={!enabled || pending.current || picking}
           title={!enabled ? disabledReason : pending.current ? "Wait for import completion or check its status before another import" : undefined}>
           {picking ? "Choosing media..." : busy ? "Importing…" : "Import media"}
         </button>
@@ -404,7 +404,7 @@ export function AssetsPane({
             disabled={!enabled || pending.current || picking}
             onChange={(e) => setTypedPath(e.target.value)}
           />
-          <button type="submit" disabled={!enabled || pending.current || picking || !typedPath.trim()}>Import</button>
+          <button type="submit" className="primary" disabled={!enabled || pending.current || picking || !typedPath.trim()}>Import</button>
         </form>
       )}
       <label className="check">

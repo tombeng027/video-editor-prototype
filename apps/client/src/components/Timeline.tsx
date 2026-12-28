@@ -9,9 +9,11 @@ import { DEFAULT_ZOOM, MAX_ZOOM, MIN_ZOOM, clampZoom, framesToPx, pxToFrame, rul
 import { useClockState, useClockTick } from "../useClock.js";
 import { ASSET_DRAG_TYPE } from "../assets.js";
 import { SUBTITLE_DRAG_TYPE } from "./SubtitleAssets.js";
-import { CaptionWorkspace, type CaptionEdit, type CaptionDraft } from "./CaptionWorkspace.js";
+import { CaptionWorkspace, type CaptionEdit, type CaptionDraft, type TextTools } from "./CaptionWorkspace.js";
 import { Volume2, VolumeX } from "lucide-react";
 import { TrackMenu } from "./AddTrackMenu.js";
+import { TrackDeletionDialog } from "./TrackDeletion.js";
+import { fitMediaDrop, mediaTrackLinks } from "../timelineOps.js";
 import { resolveShortcut } from "../shortcuts.js";
 import { TextTimelineRows } from "./TextTimelineRows.js";
 import { useFollowPreference } from "../useFollowPreference.js";
@@ -42,7 +44,7 @@ type Props = {
   onMoveClip?: (clipId: string, timelineStart: number, trackId: string) => void;
   onAddVisualTrack: () => void;
   onAddAudioTrack?: () => void;
-  onRemoveTrack?: (trackId: string) => void;
+  onRemoveTrack?: (trackId: string, confirmed?: Project) => void;
   onRenameTrack?: (trackId: string, name: string) => void;
   onLockTrack?: (trackId: string, locked: boolean) => void;
   onReorderVisualTrack: (trackId: string, direction: -1 | 1) => void;
@@ -50,6 +52,7 @@ type Props = {
   mutationsDisabled?: boolean;
   captionEditor?: React.Ref<CaptionEdit>;
   textInspector?: HTMLDivElement | null;
+  textTools?: TextTools | undefined;
   onCueSelection?: (active: boolean, canDelete: boolean) => void;
   canDeleteCue?: boolean;
   fromTitle?: (select: () => void) => void;
@@ -116,7 +119,7 @@ export function Timeline({
   onRenameTrack = () => undefined, onLockTrack = () => undefined,
   onReorderVisualTrack, onToggleTrackMuted = () => undefined,
   mutationsDisabled = false,
-  dialogueConfig, captionEditor, fromTitle, onTitle, onCaptionDraft, onCaptionCommands, textInspector, onCueSelection, canDeleteCue, onTextCommands, onAddTextTrack,
+  dialogueConfig, captionEditor, fromTitle, onTitle, onCaptionDraft, onCaptionCommands, textInspector, textTools, onCueSelection, canDeleteCue, onTextCommands, onAddTextTrack,
 }: Props) {
   const fps = project.settings.fps;
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -138,6 +141,7 @@ export function Timeline({
   const edgeScrollFrame = useRef<number | null>(null);
   const [trimDraftProject, setTrimDraftProject] = useState<Project | null>(null);
   const [snapGuideFrame, setSnapGuideFrame] = useState<number | null>(null);
+  const [blockedDrop, setBlockedDrop] = useState(false);
   const [assetDropFrame, setAssetDropFrame] = useState<number | null>(null);
   const [context, setContext] = useState<{ clipId: string | null; x: number; y: number } | null>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -290,20 +294,21 @@ export function Timeline({
     gesture.current = null;
     setTrimDraftProject(null);
     setSnapGuideFrame(null);
+    setBlockedDrop(false);
   }, [stopEdgeScroll]);
 
   useEffect(() => {
-    const cancelTrim = (event: KeyboardEvent) => {
+    const cancelEdit = (event: KeyboardEvent) => {
       const current = gesture.current;
-      if (event.key !== "Escape" || current?.kind !== "trim") return;
+      if (event.key !== "Escape" || !current || current.kind === "scrub") return;
       event.preventDefault();
       event.stopPropagation();
       clearGesture();
       const element = content.current;
       if (element?.hasPointerCapture?.(current.pointerId)) element.releasePointerCapture(current.pointerId);
     };
-    window.addEventListener("keydown", cancelTrim, true);
-    return () => window.removeEventListener("keydown", cancelTrim, true);
+    window.addEventListener("keydown", cancelEdit, true);
+    return () => window.removeEventListener("keydown", cancelEdit, true);
   }, [clearGesture]);
 
   const updateTrim = (clientX: number) => {
@@ -354,11 +359,13 @@ export function Timeline({
     const current = gesture.current;
     const rect = content.current?.getBoundingClientRect();
     if (current?.kind !== "move" || !rect) return;
-    if (!current.dragging && Math.abs(clientX - current.pointerStartX) < 3) return;
+    const destinationTrackId = trackAtPointer(clientY, current.initialTrackId);
+    if (!current.dragging && Math.abs(clientX - current.pointerStartX) < 3 &&
+      (!destinationTrackId || destinationTrackId === current.initialTrackId)) return;
     current.dragging = true;
+    setBlockedDrop(false);
     let timelineStart = Math.max(0, current.initialStart +
       pxToFrame(clientX - rect.left - TRACK_LABEL_WIDTH, fps, zoom) - current.pointerStartFrame);
-    const destinationTrackId = trackAtPointer(clientY, current.initialTrackId);
     const destinationTrack = destinationTrackId && project.tracks.find((track) => track.id === destinationTrackId);
     let guideFrame: number | null = null;
     if (!destinationTrack || destinationTrack.locked ||
@@ -384,6 +391,18 @@ export function Timeline({
         timelineStart = snapped.startFrame;
         guideFrame = snapped.guideFrame;
       }
+    }
+    const fitted = fitMediaDrop(destinationTrack.clips, current.clipId, timelineStart, current.durationFrames);
+    if (fitted === null) {
+      current.draftTrackId = null;
+      setBlockedDrop(true);
+      setSnapGuideFrame(null);
+      setTrimDraftProject(null);
+      return;
+    }
+    if (fitted !== timelineStart) {
+      guideFrame = fitted < timelineStart ? fitted + current.durationFrames : fitted;
+      timelineStart = fitted;
     }
     current.draftStart = timelineStart;
     current.draftTrackId = destinationTrackId;
@@ -456,6 +475,8 @@ export function Timeline({
     }
   };
 
+  const [deletion, setDeletion] = useState<{ owner: Project; track: Project["tracks"][number]; name: string }>();
+  const links = deletion ? mediaTrackLinks(deletion.owner, deletion.track) : [];
   const mediaHeader = (track: (typeof laneTracks)[number]) => {
     const audio = track.kind === "audio";
     const group = audio ? audioTracks : visualTracks;
@@ -480,15 +501,23 @@ export function Timeline({
           { label: `Lower ${description}`, disabled: index === group.length - 1,
             title: "Send this track behind", run: () => onReorderVisualTrack(track.id, -1) },
         ]),
-        { label: `Remove ${description}`, disabled: track.locked || track.clips.length > 0,
-          title: track.locked ? "Unlock the track before removing it" : track.clips.length ? "Remove the track's clips before removing it" : "Remove this empty track",
-          run: () => onRemoveTrack(track.id) },
+        { label: track.clips.length ? `Delete ${description}…` : `Remove ${description}`, disabled: track.locked,
+          title: track.locked ? "Unlock the track before removing it" : track.clips.length ? "Review track deletion" : "Remove this empty track",
+          run: () => track.clips.length ? setDeletion({ owner: project, track, name }) : onRemoveTrack(track.id) },
       ]} />
     </div>;
   };
 
   return (
     <>
+      {deletion && <TrackDeletionDialog name={deletion.name} count={deletion.track.clips.length}
+        kind={deletion.track.kind} stale={deletion.owner !== project} disabled={mutationsDisabled}
+        links={links.map(({ track, count, detach }) => {
+          const group = track.kind === "audio" ? audioTracks : visualTracks;
+          const number = group.findIndex(other => other.id === track.id) + 1;
+          return { name: track.name ?? `${track.kind} ${number}`, count, blocked: track.locked && detach.length > 0 };
+        })}
+        close={() => setDeletion(undefined)} confirm={() => onRemoveTrack(deletion.track.id, deletion.owner)} />}
       {selectedTrack && (
         <form className="track-controls" aria-label="Selected track settings" onSubmit={(event) => {
           event.preventDefault();
@@ -559,7 +588,7 @@ export function Timeline({
           ...(onAddTextTrack ? [{ label: "Text", run: onAddTextTrack }] : []),
 
         ]} />
-        <label className="inline">
+        <label className="inline playback-rate">
           Speed
           <select value={rate} onChange={(e) => clock.setRate(Number(e.target.value))} aria-label="Playback speed">
             {RATES.map((r) => (
@@ -568,6 +597,7 @@ export function Timeline({
           </select>
         </label>
         <span className="spacer" />
+        {blockedDrop && <span role="status">No room on either side. Move or trim first.</span>}
         {message && <span role="alert" className="error">{message}</span>}
         <button aria-pressed={following} title="Manual horizontal scrolling turns follow off; enable to return to the playhead"
           onClick={() => {
@@ -750,7 +780,7 @@ export function Timeline({
           }}
           onLostPointerCapture={(event) => {
             const current = gesture.current;
-            if (current?.kind === "trim" && current.pointerId === event.pointerId) clearGesture();
+            if (current && current.kind !== "scrub" && current.pointerId === event.pointerId) clearGesture();
           }}
           onPointerCancel={(event) => {
             if (zoomMarkerDrag.current?.pointerId === event.pointerId) {
@@ -860,7 +890,7 @@ export function Timeline({
         </div>
       </div>
       {onCaptionCommands && <CaptionWorkspace config={dialogueConfig} ref={captionEditor} fromTitle={fromTitle} onDraft={onCaptionDraft} project={project} clock={clock} zoom={zoom} width={width}
-        selectedTitleId={selectedClipId ?? undefined} onTitle={onTitle}
+        selectedTitleId={selectedClipId ?? undefined} onTitle={onTitle} textTools={textTools}
         labelWidth={TRACK_LABEL_WIDTH} scrollLeft={captionScrollLeft}
         onScroll={(delta) => { suspendFollow(); scrollTo(scrollLeft.current + delta); }}
         onCommands={onCaptionCommands} disabled={mutationsDisabled} inspector={textInspector} laneHost={cueHost} onCueSelection={onCueSelection} />}

@@ -75,15 +75,16 @@ export function TextTimelineRows({ project, clock, zoom, labelWidth, selectedCli
         onAdd={() => { clock.pause(); void onCommands([{ type: "AddTextClip", trackId: track.id, clip: newTextClip(project, clock.frame) }]); }} />}
       {clips.map(clip => {
         return <div key={clip.id} role="button" tabIndex={0} data-clip-id={clip.id} data-track-locked={track.locked}
-          aria-label={`Text clip: ${clip.text}`} title={`${clip.text}\nDrag to move; drag the edges to trim. Properties provides exact frame edits.`}
+          aria-label={`Text clip: ${clip.text}`} title={track.locked ? `${clip.text}\nTrack locked` :
+            `${clip.text}\nDrag to move; drag the edges to trim. Properties provides exact frame edits.`}
           className={`tl-clip text-clip${selectedClipId === clip.id ? " selected" : ""}`}
           style={{ left: labelWidth + framesToPx(clip.timelineStart, project.settings.fps, zoom),
             width: Math.max(2, framesToPx(clip.durationFrames, project.settings.fps, zoom)),
             ...(count > 1 && { top: 2 + positions.get(clip.id)! * 28, height: 24, bottom: "auto" }) }}
           onKeyDown={(event) => { if (event.key === "Enter") { onSelect(clip.id); onSelectTrack(track.id); } }}>
-          <span data-text-trim="left" className="text-trim left" />
+          {!track.locked && <span data-text-trim="left" className="text-trim left" />}
           {clip.text}
-          <span data-text-trim="right" className="text-trim right" />
+          {!track.locked && <span data-text-trim="right" className="text-trim right" />}
         </div>;
       })}
     </div>)}

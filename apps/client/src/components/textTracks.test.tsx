@@ -317,6 +317,21 @@ describe("text editing gestures", () => {
     clock.dispose();
   });
 
+  it("keeps locked Text selectable without offering trim or move", () => {
+    const { project, clip, track, clock } = fixture();
+    const onSelect = vi.fn(), onCommands = vi.fn();
+    const view = render(<TextTimelineRows project={{ ...project, textTracks: [{ ...track, locked: true }] }}
+      clock={clock} zoom={DEFAULT_ZOOM} labelWidth={160} selectedClipId={clip.id} selectedTrackId={track.id}
+      disabled={false} onSelect={onSelect} onSelectTrack={vi.fn()} onCommands={onCommands} />);
+    const item = view.container.querySelector(".text-clip")!;
+    expect(item.getAttribute("title")).toContain("Track locked");
+    expect(item.querySelector("[data-text-trim]")).toBeNull();
+    fireEvent.keyDown(item, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(clip.id);
+    expect(onCommands).not.toHaveBeenCalled();
+    clock.dispose();
+  });
+
   it("trims text in shared project frames and cancels an unfinished gesture when editing becomes disabled", () => {
     const { project, clip, track, clock } = fixture(), onCommands = vi.fn().mockResolvedValue(true);
     const props = { project, clock, zoom: DEFAULT_ZOOM, labelWidth: 160, selectedClipId: clip.id, selectedTrackId: track.id,

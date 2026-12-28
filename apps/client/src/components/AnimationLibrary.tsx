@@ -225,7 +225,7 @@ export function AnimationLibraryPanel({ config, layout, regions, onLoad, onDirty
     </Modal>}
     {confirmDelete && selected && <div>
       <p>Delete {selected.name} from this library? This cannot be undone. Your current draft will remain open.</p>
-      <button type="button" disabled={busy} onClick={() => void remove(selected)}>Confirm design deletion</button>
+      <button type="button" className="discard-action" disabled={busy} onClick={() => void remove(selected)}>Confirm design deletion</button>
       <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep design</button>
     </div>}
     {busy && <p role="status">Updating the local library...</p>}

@@ -4,9 +4,12 @@ import { useImportPreference } from "../useImportPreference.js";
 import { useFollowPreference } from "../useFollowPreference.js";
 import { useDialogueOverlapPreference } from "../useDialogueOverlapPreference.js";
 import { Modal } from "./Modal.js";
+import { WindowSettings } from "./WindowSettings.js";
+import { appearance } from "../appearance.js";
+import { ThemeSettings } from "./ThemeSettings.js";
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const [section, setSection] = useState<"media" | "timeline" | "developer">("media");
+  const [section, setSection] = useState<"media" | "timeline" | "appearance" | "developer">("media");
   const importPreference = useImportPreference();
   const followPreference = useFollowPreference();
   const overlaps = useDialogueOverlapPreference();
@@ -24,6 +27,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             onClick={() => setSection("media")}>Media</button>
           <button type="button" aria-current={section === "timeline" ? "page" : undefined}
             onClick={() => setSection("timeline")}>Timeline</button>
+          <button type="button" aria-current={section === "appearance" ? "page" : undefined}
+            onClick={() => setSection("appearance")}>Appearance</button>
           <button type="button" aria-current={section === "developer" ? "page" : undefined}
             onClick={() => setSection("developer")}>Developer</button>
         </nav>
@@ -72,6 +77,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             </button>
             <p id="overlap-help">Show ⇄ markers and overlap details in Dialogue. Applies immediately to all projects in this profile. These guides never appear in exports.</p>
             {overlaps.error && <p role="alert" className="error">{overlaps.error}</p>}
+          </> : section === "appearance" ? <>
+            <h2 id="settings-section-title">Appearance</h2>
+            {appearance && <ThemeSettings owner={appearance} />}
+            <WindowSettings />
           </> : <>
             <h2 id="settings-section-title">Developer</h2>
             <h3>Developer tools</h3>
