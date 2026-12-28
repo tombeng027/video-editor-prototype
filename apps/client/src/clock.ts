@@ -27,11 +27,14 @@ export class PlayheadClock {
   private fps: Rational = { num: 30, den: 1 };
   private duration = 0;
   private lastTime = 0;
+  // Land on a ready cut, then include the unused project frames in the next tick.
+  private deferredFrames = 0;
   private handle: number | null = null;
   private holds = new Set<symbol>();
   private starts = new Set<symbol>();
   private advanceGuards = new Set<AdvanceGuard>();
   private tickListeners = new Set<Listener>();
+  private playRequests = new Set<Listener>();
   private stateListeners = new Set<Listener>();
 
   constructor(private scheduler: Scheduler = browserScheduler) {}
@@ -59,6 +62,7 @@ export class PlayheadClock {
   }
 
   configure(fps: Rational, duration: number): void {
+    this.deferredFrames = 0;
     this.fps = fps;
     this.duration = Math.max(0, duration);
     if (this.pos > this.duration) this.pos = this.duration;
@@ -67,6 +71,7 @@ export class PlayheadClock {
   }
 
   seek(frame: number): void {
+    this.deferredFrames = 0;
     this.pos = Math.min(Math.max(0, frame), this.duration);
     this.emitTick();
   }
@@ -81,6 +86,7 @@ export class PlayheadClock {
     if (this.pos >= this.duration) this.pos = 0;
     this.isPlaying = true;
     this.lastTime = this.scheduler.now();
+    this.playRequests.forEach(listener => listener());
     this.schedule();
     this.emitState();
     this.emitTick();
@@ -89,8 +95,7 @@ export class PlayheadClock {
   pause(): void {
     if (!this.isPlaying) return;
     this.isPlaying = false;
-    if (this.handle !== null) this.scheduler.cancel(this.handle);
-    this.handle = null;
+    this.cancelScheduled();
     this.emitState();
     this.emitTick();
   }
@@ -124,6 +129,12 @@ export class PlayheadClock {
     }
   }
 
+  // Before media receives playing state. Resuming a hold never repeats preparation.
+  onPlayRequest(listener: Listener): () => void {
+    this.playRequests.add(listener);
+    return () => this.playRequests.delete(listener);
+  }
+
   onAdvance(guard: AdvanceGuard): () => void {
     this.advanceGuards.add(guard);
     return () => this.advanceGuards.delete(guard);
@@ -152,13 +163,13 @@ export class PlayheadClock {
   }
 
   dispose(): void {
-    if (this.handle !== null) this.scheduler.cancel(this.handle);
-    this.handle = null;
+    this.cancelScheduled();
     this.isPlaying = false;
     this.holds.clear();
     this.starts.clear();
     this.advanceGuards.clear();
     this.tickListeners.clear();
+    this.playRequests.clear();
     this.stateListeners.clear();
   }
 
@@ -168,6 +179,7 @@ export class PlayheadClock {
   }
 
   private cancelScheduled(): void {
+    this.deferredFrames = 0;
     if (this.handle !== null) this.scheduler.cancel(this.handle);
     this.handle = null;
   }
@@ -185,8 +197,11 @@ export class PlayheadClock {
     const seconds = Math.max(0, now - this.lastTime) / 1000;
     this.lastTime = now;
     const previous = this.pos;
-    let target = previous + seconds * (this.fps.num / this.fps.den) * this.rateValue;
+    const elapsedTarget = previous + this.deferredFrames + seconds * (this.fps.num / this.fps.den) * this.rateValue;
+    let target = elapsedTarget;
     this.advanceGuards.forEach((guard) => { target = Math.min(target, Math.max(previous, guard(previous, target))); });
+    // Guards can acquire a blocking hold before returning the boundary.
+    this.deferredFrames = this.isPlaying && !this.buffering && !this.starting ? elapsedTarget - target : 0;
     this.pos = target;
     if (this.pos >= this.duration) {
       this.pos = this.duration;
