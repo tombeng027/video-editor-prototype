@@ -46,8 +46,16 @@ the new state only after a successful write. The same transaction owner
 handles reversible Dialogue track changes and reviewed Title imports.
 Abandoning redo releases unused handles. Closing the session drops all handles.
 
-**Playback.** [PlayheadClock](../apps/client/src/clock.ts) advances fractional
-project frames from elapsed time on animation ticks. Preview resolves layers,
+**Playback.** See the [preparation and player lifetime audit](25-system-ownership.md#preview-preparation-and-player-lifetime)
+for current responsibilities and planned boundaries.
+[PlayheadClock](../apps/client/src/clock.ts) advances fractional
+project frames from elapsed time on animation ticks. When a ready cut
+shortens a tick, the next tick includes the remaining project frames and
+checks boundaries again. Pause, seek, reconfiguration, blocking waits and
+pending coordinated starts clear that remainder. After a media waiting
+event during playback, the player must have future data and finish seeking
+before releasing its hold. Paused frame display still needs only current
+data. Preview resolves layers,
 transforms, animations, Text and captions. Native Dialogue preview measures
 default-style wrapped boxes in project pixels and indexes stack changes by
 frame boundary outside clock ticks. Browser players follow the clock
@@ -102,6 +110,24 @@ same project semantics, frame accuracy when paused or stepping, audio sync,
 undo and redo, save compatibility and final output at the same export settings.
 Keep performance preferences separate from creative edits.
 
+Prioritize the requested picture during paused seeks. On Play, prefer
+a short, bounded readiness wait over interrupting playback mid-cut.
+Start promptly when ready. Never require the entire lookahead window
+or add a mandatory delay. Preserve explicit pause and cancellation.
+Explain longer preview waits without resizing the picture or implying
+that buffering is part of the export. Evaluate startup time and continuous
+playback separately.
+
+Playback preferences belong to the local application profile. Provide an
+automatic path that maintains synchronization without manual calibration.
+The playback system owns drift recovery, source continuity and readiness.
+Explicit pause, stop, mute and seek commands take priority in every mode.
+Preview compensation may adjust presentation only. It must leave timeline
+positions, trim points, project files, history and exports unchanged.
+Scope any calibration to the output device where reliably identifiable.
+Fall back to automatic on an unknown device. See the
+[playback settings backlog](10-future-features.md#playback-preferences).
+
 When reviewing a limit, identify what it protects.
 
 - **Correctness and safety.** Preserve time conversions, cut boundaries,
@@ -111,6 +137,25 @@ When reviewing a limit, identify what it protects.
   background concurrency can vary with workload and resources. The experimental
   two-ending cap is a tested configuration. It sets no permanent hardware ceiling.
   Keep bounded fallbacks while testing changes.
+
+### Distinguishing defects from hardware limits
+
+Correctness is required at every supported setting. Establish the default
+result with manual compensation disabled. Classify each failed check
+separately, including failures that occur only under load.
+
+- **Application defect.** Fix broken timing, state handling or data integrity
+  at its source. Reproduce the failure and add a regression check that fails
+  before the fix and passes afterward. A preset cannot close the defect.
+- **Demonstrated hardware limit.** Hold the build, project and test sequence
+  constant. Vary the suspected resource or device, measure the constraint
+  and verify the effect reverses when the constraint is removed. A slower
+  machine alone does not establish the cause. Offer controls for the
+  measured trade-off and verify correctness with and without the fallback.
+- **Unresolved or mixed.** Keep the failed check open. Separate any measured
+  resource limit from the editor's response. For example, slow decoding
+  may explain a wait while replaying audio on recovery still needs a fix.
+  A single-device offset cannot establish a device-specific delay.
 
 Before promoting an optimization, compare the same representative edit on
 capable and constrained configurations. Record the visible benefit, resource

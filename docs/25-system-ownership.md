@@ -86,7 +86,8 @@ Media tracks need a separate decision on references across tracks.
 
 ### Managed SRT sources
 
-`SubtitleAssets` requests a copy or removal. `Timeline` reports the drop
+`SubtitleAssets` owns file selection for managed copies and one-time review.
+It also requests removal of a managed source. `Timeline` reports the drop
 destination and `Editor` validates the row. `DialogueImport` owns review.
 Engine `subtitleSources.ts` owns file validation, hashing and storage.
 `DialogueImports` owns approval and history for source changes and placement.
@@ -159,14 +160,70 @@ See the [import plan](15-captions-concept.md#unified-text-import-plan).
 | --- | --- | --- |
 | Confirmed project | [ProjectSession](../apps/engine/src/session.ts) queues mutations and saves before adopting the result. [ProjectStore](../apps/engine/src/projectStore.ts) handles files and backup recovery. | Established. Keep persistence out of UI controls and pure reducers. |
 | Commands and history | [Reducer](../packages/timeline-core/src/reducer.ts) validates and produces inverses. [Editor](../apps/client/src/components/Editor.tsx) coordinates responses. [CommandHistory](../apps/client/src/commandHistory.ts) owns session stacks. | Established. One confirmed batch advances history once. Preserve reconciliation of unknown outcomes. |
-| Input and action routing | [Shortcuts](../apps/client/src/shortcuts.ts) resolves keys. Editor routes actions. [Timeline](../apps/client/src/components/Timeline.tsx) exposes buttons and menu actions. | Shared execution exists. Check availability separately. Defer a command registry until key mapping needs it. |
+| Workspace | [Layout](../apps/client/src/layout.ts) selects mode and validates preferences. Editor owns visible panels. [WorkspacePanel](../apps/client/src/components/WorkspacePanel.tsx) owns temporary Peek. | Keep editors mounted. Panel visibility and opacity never enter project commands, playback or export. |
+| Appearance | [Client theme](../apps/client/src/theme.ts) supplies colors before React mounts. The [preference owner](../apps/client/src/appearance.ts) validates profile values and follows the system when selected. Home and editor share the same Settings controls. [Frame colors](../apps/shared/windowColors.ts) supply the header and Windows overlay. The main process accepts only Dark or Light from its trusted main frame. | Accent changes preserve editing and warning indicators. No project, footage or export writes. [Desktop checks](../apps/client/theme-review/check.cjs) use the live renderer. |
+| Startup window | [Window state](../apps/desktop/src/windowState.ts) owns placement and desktop profile writes. [Appearance](../apps/client/src/components/WindowSettings.tsx) uses the same validated bridge from Home and the editor. | Only the main window records normal bounds. Fit the current work area. Invalid state falls back to automatic placement. No project writes. |
+| Application shell | [Desktop](../apps/desktop/src/main.ts) owns the Windows frame, system controls and native menu. [ApplicationHeader](../apps/client/src/components/ApplicationHeader.tsx) owns global dialogs and distributes registered secondary commands between inline and overflow placement. | Workspaces supply handlers and availability. Keep draft, close and export decisions with their original owners. No project state in the frame. |
+| Text browser | Editor provides the optional panel and Properties host. CaptionWorkspace renders the chronological list and coordinates cue drafts and selection. | Keep the same selection across hosts. Opening the list must not alter history or timeline dimensions. |
+| Input and action routing | [Shortcuts](../apps/client/src/shortcuts.ts) resolves editing keys. [CommandMenu](../apps/client/src/components/CommandMenu.tsx) handles menu focus and navigation for header and track actions. | Keep the header registry scoped to application actions. Preserve timeline shortcut semantics and text input behavior. |
 | Selection and draft handoff | Editor coordinates clip and cue changes through `afterDirectEdit`. [CaptionWorkspace](../apps/client/src/components/CaptionWorkspace.tsx) owns subtitle drafts and selection. | Finish before switching, preserve invalid drafts, and route Delete to the active selection. Keep locked and unsaved cues protected. |
 | Paste | Editor holds clipboard and conflict state. [Destination policy](../apps/client/src/pasteDestination.ts) resolves selection and locks for [media](../apps/client/src/timelineOps.ts) and [Text](../apps/client/src/textOps.ts). | Planners own compatibility, messages, asset lookup, duration, collision checks and row creation. |
-| Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. | Compare cancellation and commit paths. Media snapping and neighbor-constrained caption timing have different semantics. |
+| Gesture lifecycle | Timeline, [TextTimelineRows](../apps/client/src/components/TextTimelineRows.tsx) and CaptionWorkspace own different gestures. [Timeline math](../apps/client/src/timelineMath.ts) provides conversion and snapping. [Timeline operations](../apps/client/src/timelineOps.ts) resolves ordinary media drops for preview and submission. | Keep neighbors fixed during moves. Explicit trims and insertion retain distinct behavior. |
+| Media track deletion | Timeline and timed text share the Cancel-first TrackDeletionDialog. Timeline operations identifies affected links and plans one media command batch. | Check project identity and locks again before submission. Preserve surviving clips and restore links with Undo. |
 | Properties | [ClipProperties](../apps/client/src/components/ClipProperties.tsx) settles grouped inputs. [TextProperties](../apps/client/src/components/TextProperties.tsx) holds formatting drafts. CaptionWorkspace distinguishes new and existing cues. | Share a finish/cancel contract where useful. Keep control-specific validation, explicit Add and grouped Undo. |
 | Dialogue data | [Storage schema](../packages/schema/src/dialogueStorage.ts) validates v9. Live snapshots use v8 for lossless single-lane data and v9 otherwise. [Transcript](../packages/timeline-core/src/transcript.ts) derives ordered entries. | Block legacy replacements of advanced rows. Never persist a second transcript. |
 | Playback and output | [Clock](../apps/client/src/clock.ts) drives preview. [Playback](../apps/client/src/playback.ts) computes editor duration. [Render plan](../packages/timeline-core/src/renderPlan.ts) chooses exported layers and duration. | Intentional differences. The editor includes trailing captions. Video duration includes them only with burn-in. Preserve these rules during consolidation. |
 | Feedback and background work | [Error catalog](../packages/schema/src/errorCatalog.ts) maps edit context to recovery. [Exporter](../apps/engine/src/exporter.ts) owns output work. | Reuse current definitions and lifecycle rules. No evidence here justifies a global notification or job manager. |
+
+### Preview preparation and player lifetime
+
+December 26 audit for [M3 playback](24-product-polish.md#preparation-and-replay-plan).
+Scope is one open editor session. The proposed managers describe ownership
+boundaries. They need no background service or application-wide collector.
+
+| Responsibility | Current implementation | Planned owner |
+| --- | --- | --- |
+| Time and transport | [PlayheadClock](../apps/client/src/clock.ts) owns position, holds and pending starts. [Timeline](../apps/client/src/components/Timeline.tsx) seeks directly on scrub down and move. | Keep one clock. Editor transport owns user intent. A prepared player cannot independently resume the timeline. |
+| Selection | [Preview preparation](../apps/client/src/previewPreparation.ts) groups source-contiguous clips and selects upcoming and final frames. [Playback](../apps/client/src/playback.ts) supplies active layers and silent cut rules. | Keep selection independent of React, player lifecycle and transport commands. |
+| Player lifetime | [Preview players](../apps/client/src/previewPlayers.ts) assigns visual slots, checks retention eligibility and provides shared element teardown. [Preview](../apps/client/src/components/Preview.tsx) commits assignments per instance. Its layers own elements, events, start cancellation and segment handles. | Keep resource decisions local to a session. Only the owning layer retires a player. A retained player keeps its source. |
+| Readiness | Preview boundary guards and media listeners coordinate with the shared clock. [Preview startup](../apps/client/src/previewStartup.ts) owns the standalone conservative experiment's bounded Play hold. | Required media may hold playback. Optional preparation may wait only at Play within the trial budget. Each owner releases only its own hold. |
+
+**Existing behavior to preserve during extraction**
+
+- At normal speed the default looks ahead five seconds while playing
+  and selects at most one upcoming candidate. Conservative mode also
+  prepares while paused and can prepare two active groups tied for the
+  earliest ending when segments are off.
+- Expanded preparation can select two upcoming candidates and retain
+  one eligible recent group within five timeline seconds. Its experimental
+  budget check does not define a global decoder cap. Retention is separate
+  from the standalone conservative option. Reuse the existing tests in
+  [preview.test.tsx](../apps/client/src/components/preview.test.tsx).
+- Preview pauses and detaches video sources in cleanup paths, resets
+  readiness and releases segment references. Dedicated audio cleanup
+  captures the mounted player so it can pause, detach and reload it after
+  React clears the ref. [Idle memory recovery](24-product-polish.md#phase-5-renderer-memory)
+  gives no evidence of unbounded growth in those runs.
+
+**Proposed resource contract**
+
+1. Track each assignment by session, media identity, timeline mapping
+   and request generation. Reuse valid ready work. Invalidate changed
+   mappings, source/proxy changes, offline media and removed clips.
+   An old completion must never replace a newer frame or resume playback.
+2. Protect active and required players. Retained players stay hidden,
+   paused and muted. Evict obsolete speculative work and low-priority
+   retained resources before requesting more capacity. Fall back to
+   normal readiness when preparation misses a deadline.
+3. On cancellation, failure, eviction or project close, release only the
+   retiring assignment's holds, pending starts, listeners, timers and
+   segment handles. Detach unused sources safely. Repeated cleanup must
+   be harmless. A reused player must survive a late callback from its
+   old assignment. No project asset deletion or forced garbage collection.
+4. Verify bounded reuse through repeated nearby review, far jumps,
+   edits and project switches. Check player counts and pending work
+   alongside memory recovery. Include a failed load and a delayed play
+   promise. Keep disk caches, export jobs and logs with their own owners.
 
 ### Text integration, 2026-12-22
 

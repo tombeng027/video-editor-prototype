@@ -55,7 +55,7 @@ It fits content rather than filling the configured Text box width, and wraps
 each text line in a rectangular box. Saved format 6 preserves this optional
 whole-object style.
 
-1. **Landing:** recent projects list, Create New Project, Open Project. Shows a missing-project state for moved folders. The create dialog sets name, location, resolution and frame rate (a preset, or "use the first imported video's frame rate").
+1. **Landing** shows recent project cards, Create new project and Open project. Missing or unreadable folders are marked unavailable. New project previews the destination under the chosen parent folder. Landscape, Portrait and Square use the same presets as Resolution. Matching the first imported video changes the frame rate only.
 2. **Editor:** four panes plus a top bar (project name, save status, export).
 
 The **Settings** dialog is reachable from both screens. Media provides an import default; Timeline sets the initial follow-playhead behavior for newly opened projects; Developer shares the existing tools visibility preference with Help. Other settings in [Testing and Settings](./12-testing-and-settings.md) remain planned.

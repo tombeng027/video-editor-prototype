@@ -50,10 +50,27 @@ when an invariant changes.
 
 ## 2. Implement and maintain the related surfaces
 
+- [ ] Before expanding a performance investigation, restate the reported
+  symptom and user impact. Compare a relevant baseline on the same edit,
+  separate preview from export and define a short acceptance check.
+  If the original workflow passes and no confirmed correctness defect
+  remains in scope, document secondary observations and stop. Keep
+  independently confirmed defects visible.
+
 - [ ] For performance-sensitive work, apply the [performance principle](ARCHITECTURE.md#performance-principle).
   Identify the benefit on capable hardware, the user-controlled fallback,
   and which limits protect correctness. At handoff record measured gains,
   costs and untested configurations alongside the affected checks.
+- [ ] Apply the [defect and hardware classification](ARCHITECTURE.md#distinguishing-defects-from-hardware-limits)
+  to each performance failure. Record the raw default result, expected
+  behavior, controlled comparison and remaining uncertainty. Keep fallback
+  and calibrated results separate. Missing telemetry, invalid controls
+  and untested cases cannot count as passes.
+- [ ] Before promotion, require a failing-case regression and a passing
+  unaffected control for correctness fixes. Check that the test detects a
+  known failure. Report continuity, synchronization and transport response
+  independently. Do not average away a failure at a cut or restart, widen
+  a tolerance to pass a run, or close an unresolved failure with a setting.
 
 | Review every session | Update when affected | Source of truth |
 |---|---|---|
