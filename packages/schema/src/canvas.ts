@@ -1,3 +1,4 @@
+import type { CreatorRegion } from "./animationLibrary.js";
 import { NORMAL_TRANSFORM } from "./animations.js";
 import type { ClipCrop, Transform } from "./project.js";
 
@@ -38,9 +39,16 @@ export function fittedSize(frame: { width: number; height: number }, media?: Siz
   return { width: media.width * fit / frame.width * window.width, height: media.height * fit / frame.height * window.height };
 }
 
-/**
- * The transform stays anchored to the original source center; asymmetric crop only trims visible bounds.
- */
+/** Zoom uses the original source. Object-relative scaling also needs the cropped center offset. */
+export function motionGeometry(frame: { width: number; height: number }, media: Size, crop?: ClipCrop) {
+  const fit = fittedSize(frame, media);
+  if (!crop) return fit;
+  const window = cropWindow(crop, media);
+  return { ...fit, objectWidth: window.width * fit.width, objectHeight: window.height * fit.height, pivotX: (window.left + window.width / 2 - 0.5) * fit.width,
+    pivotY: (window.top + window.height / 2 - 0.5) * fit.height };
+}
+
+/** The transform stays anchored to the original source center. */
 export function clipCanvasRect(transform: Transform | undefined, frame: { width: number; height: number }, media?: Size, crop?: ClipCrop): CanvasRect {
   const t = transform ?? NORMAL_TRANSFORM;
   const fitted = fittedSize(frame, media, crop);
@@ -49,4 +57,14 @@ export function clipCanvasRect(transform: Transform | undefined, frame: { width:
   const window = crop ? cropWindow(crop, media) : { left: 0, top: 0 };
   return { left: t.x + (window.left - 0.5) * source.width * t.scale,
     top: t.y + (window.top - 0.5) * source.height * t.scale, width, height };
+}
+
+/** Split the edited object before clipping to the viewport. Round shared edges only at rasterization. */
+export function regionCanvasRect(object: CanvasRect, region: CreatorRegion): CanvasRect {
+  return {
+    left: object.left + region.x * object.width,
+    top: object.top + region.y * object.height,
+    width: region.width * object.width,
+    height: region.height * object.height,
+  };
 }

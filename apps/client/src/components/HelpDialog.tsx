@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { appearance } from "../appearance.js";
-import { ANIMATION_CATALOG, EDIT_ERROR_DEFINITIONS, OPERATION_LABELS } from "@ve/schema";
+import { CLIP_ANIMATION_OPTIONS, EDIT_ERROR_DEFINITIONS, findErrorDefinition, type ErrorContext, OPERATION_LABELS } from "@ve/schema";
 import type { HealthResult } from "../engine.js";
 import { APP_VERSION, CREDIT_NAME, FEATURE_GROUPS, HELP_GUIDES, OPEN_SOURCE_CREDITS, SUPPORT_LINKS } from "../helpContent.js";
 import { Modal } from "./Modal.js";
@@ -10,13 +10,15 @@ import { ProblemReportPanel } from "./ProblemReportPanel.js";
 const TABS = ["About", "How to use", "Current features", "Animation catalog", "Errors & troubleshooting", "Report a problem"] as const;
 type Tab = typeof TABS[number];
 
-export function HelpDialog({ health, onClose }: { health: HealthResult | null; onClose: () => void }) {
+export function HelpDialog({ health, onClose, initialError }: { initialError?: ErrorContext; health: HealthResult | null; onClose: () => void }) {
   const developerTools = useDeveloperTools();
-  const [tab, setTab] = useState<Tab>("About");
-  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<Tab>(initialError ? "Errors & troubleshooting" : "About");
+  const [query, setQuery] = useState(initialError?.code ?? "");
+  const [exact, setExact] = useState(Boolean(initialError));
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const search = query.trim().toLowerCase();
-  const definitions = EDIT_ERROR_DEFINITIONS.filter((item) =>
+  const match = initialError && findErrorDefinition(initialError);
+  const definitions = exact ? (match ? [match] : []) : EDIT_ERROR_DEFINITIONS.filter((item) =>
     [item.code, item.title, item.explanation, item.next, ...(item.operations?.map((op) => OPERATION_LABELS[op]) ?? [])]
       .join(" ").toLowerCase().includes(search));
   return <Modal label="Help" dismissible onClose={onClose}>
@@ -60,15 +62,16 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
         {tab === "Animation catalog" && <>
           <h2>Entrance and exit animation catalog</h2>
           <p>Choose an animation in Properties, set its length with the slider or − / + buttons and Apply animations. None removes that end's effect. Length is a percentage of the clip (default about 0.5 seconds) with smooth start/stop.</p>
-          <p>Entrance and exit together can use up to 100% of the clip, and lengths rescale when you trim or change speed. Split keeps entrance on the left and exit on the right at the same on-screen length. Visual animations do not fade audio or move neighboring clips.</p>
+          <p>If the engine does not support a selected animation, restart the app after updating or choose another preset. A warning that support is unconfirmed still lets you apply.</p>
+          <p>Entrance and exit together can use up to 100% of the clip, and lengths rescale when you trim or change speed. When you split a clip with the scissors in the timeline toolbar, the first part keeps the entrance and the second keeps the exit. Each effect keeps its duration unless the new clip is too short. Visual animations do not fade audio or move neighboring clips.</p>
           {(["entrance", "exit"] as const).map((phase) => <section key={phase}>
             <h3>{phase === "entrance" ? "Entrance presets" : "Exit presets"}</h3>
-            {ANIMATION_CATALOG.filter((item) => item.phase === phase).map((item) => <article key={item.id}>
+            {CLIP_ANIMATION_OPTIONS.filter((item) => item.phase === phase).map((item) => <article key={item.id}>
               <h4>{item.name}</h4><p>{item.description}</p>
               <p className="muted">{item.id}, version {item.version}; default about {item.defaultSeconds} seconds of the clip.</p>
             </article>)}
           </section>)}
-          <p>The Animation creator previews region animations on a selected clip still or a sample and saves designs locally. Applying custom regional animations and neighboring crossfades are not available yet.</p>
+          <p>Motion Lab saves designs locally. Select a video or image clip and choose Properties → Animations → Custom animations to apply a copy. Crossfades between clips are unavailable.</p>
         </>}
         {tab === "Errors & troubleshooting" && <>
           <h2>Developer tools</h2>
@@ -85,7 +88,9 @@ export function HelpDialog({ health, onClose }: { health: HealthResult | null; o
           {developerTools.error && <p role="alert" className="error">{developerTools.error}</p>}
           <h2>Edit/save, import, preview and export error catalog</h2>
           <p>Match the code, operation and outcome in Error details. For imports, a file failure does not mean other selected files failed. A code alone never proves whether an operation completed.</p>
-          <label>Search errors<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Code, cause or next step" /></label>
+          <p>Copy code copies the identifier. Copy error details gives you a summary without raw diagnostics or file names. Check manually selected text for private details before sharing.</p>
+          <label>Search errors<input type="search" value={query} onChange={(event) => { setExact(false); setQuery(event.target.value); }} placeholder="Code, cause or next step" /></label>
+          {exact && <button type="button" onClick={() => setExact(false)}>Show all matches for this code</button>}
           <p role="status">{definitions.length} matching definitions</p>
           {definitions.length === 0 && <p>No catalog match. Follow the actual notice's safe actions. An unknown edit, import, preview or export error creates a temporary local development follow-up when recording is available.</p>}
           {definitions.map((item) => <article key={`${item.code}:${item.outcomes.join()}:${item.operations?.join()}`} className="help-error">

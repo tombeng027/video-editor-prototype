@@ -1,12 +1,13 @@
+import { configuredSettings, MotionControls, optionId, readMotion } from "./MotionControls.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ANIMATION_CATALOG, animationDurationError, ClipAnimationsSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, ClipZoomsSchema, RegionalAnimationSchema,
+import { regionalDurationError, ANIMATION_CATALOG, bounceCurve, CLIP_ANIMATION_OPTIONS, animationFrames, animationDurationError, ClipAnimationsSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomSchema, ClipZoomsSchema, tryRegionalAnimation,
   TransformSchema, ZoomEasingSchema, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN, type ClipAnimations, type ClipZoom, type Asset, type Clip, type Project, type Track,
   type AnimationLibrary, type RegionalAnimation, type Transform } from "@ve/schema";
 import { clipDuration, findClip, formatTimecode } from "@ve/timeline-core";
 import { CropProperties } from "./CropProperties.js";
 import type { CropControls } from "../cropEdit.js";
-import type { EngineConfig } from "../engine.js";
+import type { EngineConfig, HealthResult } from "../engine.js";
 import { getAnimationLibrary } from "../projectApi.js";
 import { RangeBar, type BarHandle } from "./RangeBar.js";
 export { pickBarHandle } from "./RangeBar.js";
@@ -21,6 +22,8 @@ const parseSpeed = (raw: string) => ClipSpeedSchema.safeParse(raw.trim() === "" 
 type Props = {
   onDraftStatus?: (status: PropertyDraftStatus) => void;
   config?: EngineConfig;
+  health?: HealthResult | null;
+  creatorOpen?: boolean;
   project: Project;
   selectedClipId: string | null;
   disabledReason?: string;
@@ -30,6 +33,8 @@ type Props = {
   onSpeed: (clipId: string, speed: number) => void;
   /** Saves the clip's own sound level; undefined resets it to 100%. */
   onVolume?: (clipId: string, volume?: number) => void;
+  onMotionPreview?: (clipId: string, animation?: RegionalAnimation, frame?: number) => void;
+  motionPreviewActive?: boolean;
   onAnimations: (clipId: string, animations?: ClipAnimations, regionalAnimation?: RegionalAnimation) => void;
   onZoom?: (clipId: string, zoomRanges?: ClipZoom[]) => void;
   /** Unsaved zoom ranges shown in Preview; null previews no ranges and undefined restores saved ranges. */
@@ -95,7 +100,7 @@ function SliderField({ label, value, min, max, sliderMin = min, sliderMax = max,
       onChange={(event) => onValue(event.target.value, "type")} onBlur={onSettle} /></label>
     <div className="slider-row">
       <button type="button" aria-label={`Decrease ${label}`} onClick={() => nudge(-1)}>−</button>
-      {slider ? <input type="range" aria-label={`${label} slider`} min={sliderMin} max={sliderMax} step={step}
+      {slider ? <input type="range" data-hint={`${label}. Drag or use the arrow keys to adjust.`} aria-label={`${label} slider`} min={sliderMin} max={sliderMax} step={step}
         value={Number.isFinite(numeric) ? clamp(numeric, sliderMin, sliderMax) : sliderMin}
         onChange={(event) => onValue(event.target.value, "drag")}
         onPointerUp={onSettle} onKeyUp={onSettle} onBlur={onSettle} /> : <span className="slider-spacer" />}
@@ -137,7 +142,7 @@ function Section({ name, sections, children }: { name: string; sections: Section
   </details>;
 }
 
-function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, disabledReason, onTransform, onAppearancePreview, onSpeed, onVolume, onAnimations,
+function PropertiesForm({ health, onMotionPreview, motionPreviewActive, onDraftStatus, config, creatorOpen, clip, track, asset, project, disabledReason, onTransform, onAppearancePreview, onSpeed, onVolume, onAnimations,
   onZoom, onZoomPreview, selectedZoomRangeId, onSelectZoomRange, focusEditRangeId, onFocusEdit,
   playheadFrame, liveTransform, cropControls, sections, noticeArea }:
   Omit<Props, "selectedClipId"> & { clip: Clip; track: Track; asset: Asset; sections: SectionState; noticeArea: HTMLDivElement | null }) {
@@ -161,11 +166,25 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
   const clipFrames = clipDuration(clip);
   const savedPercent = (saved: ClipAnimations["entrance"] | ClipAnimations["exit"]) => !saved ? undefined
     : "durationPercent" in saved ? saved.durationPercent : Number((saved.durationFrames / clipFrames * 100).toFixed(2));
-  const defaultPercent = Math.min(50, Math.max(1, Math.round(ANIMATION_CATALOG[0]!.defaultSeconds * fps / clipFrames * 100)));
-  const [animationDraft, setAnimationDraft] = useState(() => ({
-    entrance: { id: clip.animations?.entrance?.id ?? "none", percent: String(savedPercent(clip.animations?.entrance) ?? defaultPercent) },
-    exit: { id: clip.animations?.exit?.id ?? "none", percent: String(savedPercent(clip.animations?.exit) ?? defaultPercent) },
-  }));
+  const defaultPercent = Math.min(50, Math.max(1, Math.round(CLIP_ANIMATION_OPTIONS[0]!.defaultSeconds * fps / clipFrames * 100)));
+  const savedBounce = clip.animations?.entrance?.id === "entrance.bounce" ? clip.animations.entrance : undefined;
+  const initialBounce = { heightPercent: savedBounce?.heightPercent ?? 20, bounciness: savedBounce?.bounciness ?? 50 };
+  const [bounce, setBounce] = useState(initialBounce);
+  const [automaticLength, setAutomaticLength] = useState(!savedBounce);
+  const curve = bounceCurve(bounce.heightPercent, bounce.bounciness);
+  const bouncePercent = (settings: typeof bounce, remaining: number) => {
+    const path = bounceCurve(settings.heightPercent, settings.bounciness);
+    const length = Math.max(path.minimumFrames, Math.round(path.end * fps / 30) + 1);
+    return clean(Math.min(remaining, length * 100 / clipFrames));
+  };
+  const initialMotion = { entrance: readMotion(clip.animations?.entrance), exit: readMotion(clip.animations?.exit) };
+  const [motion, setMotion] = useState(initialMotion);
+  const initialAnimationDraft = () => ({
+    entrance: { id: optionId(clip.animations?.entrance), percent: String(savedPercent(clip.animations?.entrance) ?? defaultPercent) },
+    exit: { id: optionId(clip.animations?.exit),
+      percent: String(savedPercent(clip.animations?.exit) ?? defaultPercent) },
+  });
+  const [animationDraft, setAnimationDraft] = useState(initialAnimationDraft);
   const [animationMode, setAnimationMode] = useState<"regular" | "custom">(clip.regionalAnimation ? "custom" : "regular");
   const [library, setLibrary] = useState<AnimationLibrary | null>(null);
   const [loadingDesigns, setLoadingDesigns] = useState(false);
@@ -175,11 +194,12 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
     exit: String(savedPercent(clip.regionalAnimation?.regions.find((region) => region.exit)?.exit) ?? clean(100 / 6)),
   }));
   const resetAnimationDraft = () => {
+    setBounce(initialBounce);
+    setAutomaticLength(!savedBounce);
+    onMotionPreview?.(clip.id);
     setAnimationMode(clip.regionalAnimation ? "custom" : "regular");
-    setAnimationDraft({
-      entrance: { id: clip.animations?.entrance?.id ?? "none", percent: String(savedPercent(clip.animations?.entrance) ?? defaultPercent) },
-      exit: { id: clip.animations?.exit?.id ?? "none", percent: String(savedPercent(clip.animations?.exit) ?? defaultPercent) },
-    });
+    setAnimationDraft(initialAnimationDraft());
+    setMotion(initialMotion);
     setSelectedDesign(clip.regionalAnimation ? "saved" : "");
     setCustomPercent({
       entrance: String(savedPercent(clip.regionalAnimation?.regions.find((region) => region.entrance)?.entrance) ?? clean(100 / 6)),
@@ -188,16 +208,30 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
     setError(null);
   };
   const customDesign = selectedDesign === "saved" ? clip.regionalAnimation : library?.designs.find((design) => design.id === selectedDesign);
-  const loadDesigns = async () => {
-    if (!config) { setError("Saved designs are unavailable without an engine connection."); return; }
+  const [refresh, setRefresh] = useState(0);
+  const [libraryError, setLibraryError] = useState("");
+  const showDesigns = animationMode === "custom" && sections.open.has("Animations") && !creatorOpen;
+  const engineUrl = config?.url, engineToken = config?.token;
+  useEffect(() => {
+    if (!showDesigns) return;
+    if (engineUrl === undefined || engineToken === undefined) {
+      setLoadingDesigns(false);
+      setLibraryError("Saved designs are unavailable without an engine connection.");
+      return;
+    }
+    let active = true;
     setLoadingDesigns(true);
-    setError(null);
-    const result = await getAnimationLibrary(config);
-    setLoadingDesigns(false);
-    if (!result.ok) { setError(`Could not load saved designs. ${result.message}`); return; }
-    setLibrary(result.data);
-    setSelectedDesign((id) => id === "saved" || result.data.designs.some((design) => design.id === id) ? id : "");
-  };
+    setLibraryError("");
+    void getAnimationLibrary({ url: engineUrl, token: engineToken }).then(result => {
+      if (!active) return;
+      setLoadingDesigns(false);
+      if (!result.ok) { setLibraryError(`Could not load saved designs. ${result.message}`); return; }
+      setLibrary(result.data);
+      setSelectedDesign(id => id === "saved" || result.data.designs.some(design => design.id === id) ? id : "");
+    });
+    return () => { active = false; };
+  }, [showDesigns, engineUrl, engineToken, refresh]);
+  const unavailableDesign = animationMode === "custom" && selectedDesign !== "saved" && (loadingDesigns || Boolean(libraryError));
   const reason = disabledReason ?? (track.locked ? "Unlock this track to change clip properties." : undefined);
   const disabled = Boolean(reason);
   // Avoids resending an identical edit (e.g. blur right after release) before the confirmed clip arrives.
@@ -272,25 +306,65 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
     if (kind === "step") appearanceStep.schedule();
   };
 
+  // Older sessions may support these presets without advertising a catalog.
+  const reported = health?.state === "ok" ? health.health.clipAnimations : undefined;
+  // Check the exact version that Apply will send, including untouched legacy zooms.
+  const phaseDraft = (phase: "entrance" | "exit") => {
+    const saved = clip.animations?.[phase];
+    const draft = animationDraft[phase];
+    const durationPercent = draft.percent.trim() === "" ? NaN : Number(draft.percent);
+    const sameLength = saved && optionId(saved) === draft.id && savedPercent(saved) === durationPercent;
+    const length = sameLength && "durationFrames" in saved ? { durationFrames: saved.durationFrames } : { durationPercent };
+    const settings = draft.id === "entrance.bounce" ? { id: draft.id, version: 1, ...bounce }
+      : configuredSettings(draft.id, motion[phase], saved);
+    return { ...settings, ...length };
+  };
+  const selectedPresets = animationMode === "regular" ? CLIP_ANIMATION_OPTIONS.filter(item =>
+    animationDraft[item.phase].id === item.id).map(item => ({ name: item.name, ...phaseDraft(item.phase) }))
+    : customDesign?.regions.flatMap(region => [region.entrance, region.exit].flatMap(item =>
+      item ? [{ name: CLIP_ANIMATION_OPTIONS.find(preset => preset.id === optionId(item))?.name ?? item.id, ...item }] : [])) ?? [];
+  const unsupported = reported && selectedPresets.find(item =>
+    !reported.some(candidate => candidate.id === item.id && candidate.version === item.version));
+  const unverified = health?.state === "ok" && !reported && selectedPresets.some(item =>
+    !ANIMATION_CATALOG.some(original => original.id === item.id && original.version === item.version));
   const animationActive = { entrance: animationDraft.entrance.id !== "none", exit: animationDraft.exit.id !== "none" };
   const animationPercent = (phase: "entrance" | "exit") => animationActive[phase] ? Number(animationDraft[phase].percent) || 0 : 0;
-  const setAnimationPercent = (phase: "entrance" | "exit", value: string) =>
+  const minimumPercent = (phase: "entrance" | "exit") =>
+    animationDraft[phase].id === phase + ".zoom" ? Math.min(1, Number(clean(200 / clipFrames))) :
+    animationDraft[phase].id === "entrance.bounce" ? Math.min(1, Number(clean(curve.minimumFrames * 100 / clipFrames))) :
+    animationDraft[phase].id === phase + ".pop" ? Math.min(1, Number(clean(300 / clipFrames))) : 1;
+  const setAnimationPercent = (phase: "entrance" | "exit", value: string, automatic = false) => {
+    if (phase === "entrance") setAutomaticLength(automatic);
     setAnimationDraft((previous) => ({ ...previous, [phase]: { ...previous[phase], percent: value } }));
+  };
   const barHandle = (phase: "entrance" | "exit"): BarHandle | undefined => {
     if (!animationActive[phase]) return undefined;
     const other = animationPercent(phase === "entrance" ? "exit" : "entrance");
-    return { label: `${phase === "entrance" ? "Entrance" : "Exit"} length (% of clip)`, value: animationPercent(phase),
-      onChange: (value) => setAnimationPercent(phase, clean(clamp(value, 1, Math.max(1, 100 - other)))) };
+    return { label: `${phase === "entrance" ? "Entrance" : "Exit"} length (% of clip)`,
+      hint: phase === "entrance" ? "Drag right to lengthen the entrance." : "Drag left to lengthen the exit.", value: animationPercent(phase),
+      onChange: (value) => setAnimationPercent(phase, clean(clamp(value, minimumPercent(phase), Math.max(1, 100 - other)))) };
   };
   const customActive = {
     entrance: customDesign?.regions.some((region) => region.entrance) ?? false,
     exit: customDesign?.regions.some((region) => region.exit) ?? false,
   };
   const customLength = (phase: "entrance" | "exit") => customActive[phase] ? Number(customPercent[phase]) || 0 : 0;
+  const timedDesign = customDesign && tryRegionalAnimation(customDesign, customLength("entrance"), customLength("exit"));
+  const appliedFrames = timedDesign?.success ? animationFrames({
+    entrance: timedDesign.data.regions.find(region => region.entrance)?.entrance,
+    exit: timedDesign.data.regions.find(region => region.exit)?.exit,
+  }, clipFrames) : undefined;
+  const timingProblem = timedDesign?.success ? regionalDurationError(timedDesign.data, clipFrames) : undefined;
+  const previewable = !timingProblem && !unsupported && showDesigns && !disabled && !unavailableDesign && timedDesign?.success &&
+    (["entrance", "exit"] as const).every(phase => !customActive[phase] || customLength(phase) >= 1);
+  // Clear a temporary render when the draft, target, or editing context changes.
+  const previewKey = previewable ? JSON.stringify(timedDesign.data) : null;
+  useEffect(() => () => onMotionPreview?.(clip.id), [clip.id, previewKey, onMotionPreview]);
   const customBarHandle = (phase: "entrance" | "exit"): BarHandle | undefined => {
     if (!customActive[phase]) return undefined;
     const other = customLength(phase === "entrance" ? "exit" : "entrance");
-    return { label: `${phase === "entrance" ? "Entrance" : "Exit"} length (% of clip)`, value: customLength(phase),
+    return { label: `${phase === "entrance" ? "Entrance" : "Exit"} length (% of clip)`,
+      hint: phase === "entrance" ? "Drag right to lengthen the entrance." : "Drag left to lengthen the exit.", value: customLength(phase),
       onChange: (value) => setCustomPercent((previous) => ({
         ...previous, [phase]: clean(clamp(value, 1, Math.max(1, 100 - other))),
       })) };
@@ -468,7 +542,7 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
         <legend>Volume</legend>
         <SliderField label="Clip volume (%)" value={volume} min={0} max={100} step={1}
           onValue={changeVolume} onSettle={volumeStep.flush} />
-        <p className="muted">Lowers this clip's own sound in Preview and export, e.g. background music under a voice-over. Releasing the slider, leaving the box or pressing Enter saves one Undo step. Split keeps the volume on both halves.</p>
+        <p className="muted">Lowers this clip's own sound in Preview and export, e.g. background music under a voice-over. Releasing the slider, leaving the box or pressing Enter saves one Undo step.</p>
       </fieldset>
     </form>}
     {track.kind !== "audio" && <form aria-label="Clip appearance" onSubmit={(event) => {
@@ -500,8 +574,9 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
     </form>}
     {track.kind !== "audio" && <form aria-label="Clip animations" onSubmit={(event) => {
       event.preventDefault();
-      if (disabled) return;
+      if (disabled || unsupported || (animationMode === "custom" && timingProblem)) return;
       if (animationMode === "custom") {
+        if (unavailableDesign) return;
         if (!customDesign) { setError("Choose a saved custom design first."); return; }
         const entrance = Number(customPercent.entrance), exit = Number(customPercent.exit);
         const hasEntrance = customDesign.regions.some((region) => region.entrance);
@@ -511,23 +586,15 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
             (hasEntrance && hasExit && entrance + exit > 100)) {
           setError("Choose lengths from 1% to 100%; entrance and exit together cannot exceed 100%."); return;
         }
-        const candidate = RegionalAnimationSchema.safeParse({
-          version: 1, name: customDesign.name, layout: customDesign.layout,
-          regions: customDesign.regions.map((region) => ({
-            ...(region.entrance && { entrance: { id: region.entrance.id, version: 1, durationPercent: entrance } }),
-            ...(region.exit && { exit: { id: region.exit.id, version: 1, durationPercent: exit } }),
-          })),
-        });
+        const candidate = tryRegionalAnimation(customDesign, entrance, exit);
         if (!candidate.success) { setError("This custom design or its timing is invalid."); return; }
         setError(null);
+        onMotionPreview?.(clip.id);
         if (JSON.stringify(candidate.data) !== JSON.stringify(clip.regionalAnimation)) onAnimations(clip.id, undefined, candidate.data);
         return;
       }
       const candidate = Object.fromEntries(
-        (["entrance", "exit"] as const).filter((phase) => animationActive[phase]).map((phase) => [
-          phase, { id: animationDraft[phase].id, version: 1,
-            durationPercent: animationDraft[phase].percent.trim() === "" ? NaN : Number(animationDraft[phase].percent) },
-        ]));
+        (["entrance", "exit"] as const).filter(phase => animationActive[phase]).map(phase => [phase, phaseDraft(phase)]));
       const invalid = animationDurationError(candidate as ClipAnimations, clipFrames);
       const parsed = ClipAnimationsSchema.safeParse(candidate);
       if (invalid || !parsed.success) { setError(invalid ?? "Choose an animation length from 1% to 100% of the clip."); return; }
@@ -548,9 +615,10 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
           {(clip.regionalAnimation ? animationMode === "regular" : animationMode === "custom" && clip.animations) &&
             <p className="muted">Applying will replace the clip's current animation. Undo restores it.</p>}
           {animationMode === "custom" ? <>
-            <button type="button" disabled={loadingDesigns} onClick={() => void loadDesigns()}>
-              {loadingDesigns ? "Loading designs..." : "Load saved designs"}
+            <button type="button" disabled={loadingDesigns} onClick={() => setRefresh(value => value + 1)}>
+              {loadingDesigns ? "Loading designs..." : libraryError ? "Retry loading designs" : "Refresh designs"}
             </button>
+            {libraryError && <p role="alert" className="error">{libraryError}</p>}
             <label>Custom design<select value={selectedDesign} onChange={(event) => {
               const id = event.target.value;
               const design = id === "saved" ? clip.regionalAnimation : library?.designs.find((item) => item.id === id);
@@ -569,7 +637,7 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
               {clip.regionalAnimation && <option value="saved">Current snapshot: {clip.regionalAnimation.name}</option>}
               {library?.designs.map((design) => <option key={design.id} value={design.id}>{design.name}</option>)}
             </select></label>
-            {library && !library.designs.length && <p>Save a design in Animation creator first.</p>}
+            {!loadingDesigns && !libraryError && library && !library.designs.length && <p>Save a design in Motion Lab first.</p>}
             {(customActive.entrance || customActive.exit) && <>
               <RangeBar min={0} max={100} reverseEnd disabled={disabled}
                 start={customBarHandle("entrance")} end={customBarHandle("exit")}
@@ -582,14 +650,30 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
             {(["entrance", "exit"] as const).filter((phase) => customActive[phase]).map((phase) => {
                 const label = phase === "entrance" ? "Entrance" : "Exit";
                 const remaining = Math.max(1, 100 - customLength(phase === "entrance" ? "exit" : "entrance"));
-                const frames = Math.round(clipFrames * Number(customPercent[phase]) / 100);
+                const frames = appliedFrames?.[phase] ?? Math.round(clipFrames * customLength(phase) / 100);
+                const effects = (["shake", "tint"] as const).filter(kind =>
+                  customDesign?.regions.some(region => region.effects?.[phase][kind])).map(kind => kind === "shake" ? "Shake" : "Tint");
                 return <div key={phase}>
                   <SliderField label={`${label} length (% of clip)`} value={customPercent[phase]} min={1} max={remaining} slider={false}
                     onValue={(value) => setCustomPercent((previous) => ({ ...previous, [phase]: value }))} />
                   <p className="muted">≈ {(frames / fps).toFixed(2)} s ({frames} frames).
-                    {frames < 2 ? " Too short to show; increase the percentage." : ""}</p>
+                    {effects.length > 0 && ` Includes ${effects.join(" and ")}.`}
+                    {frames < 2 ? " Too short to show. Increase the phase to at least two frames." : ""}</p>
                 </div>;
               })}
+            {onMotionPreview && customDesign && <>
+              <div className="row">
+                {(["entrance", "exit"] as const).filter(phase => customActive[phase]).map(phase =>
+                  <button key={phase} type="button" data-hint="Jump to this phase and play or scrub without applying changes." disabled={!previewable || (appliedFrames?.[phase] ?? 0) < 2}
+                    onClick={() => {
+                      if (!previewable || !appliedFrames) return;
+                      const offset = phase === "entrance" ? 0 : clipFrames - appliedFrames.exit;
+                      onMotionPreview(clip.id, timedDesign.data, clip.timelineStart + offset);
+                    }}>Preview {phase}</button>)}
+                {motionPreviewActive && <button type="button" onClick={() => onMotionPreview(clip.id)}>End preview</button>}
+              </div>
+              {motionPreviewActive && <p role="status">Temporary preview. Play or scrub the timeline. Apply animations to keep these changes.</p>}
+            </>}
             <p className="muted">Drag the entrance handle from the left and the exit handle from the right; together they can use up to 100% of the clip. Changing designs may shorten timing to fit. Timing is shared across regions. Applying stores a snapshot in the project; later library changes do not affect it.</p>
           </> : <>
           {(["entrance", "exit"] as const).map((phase) => {
@@ -598,11 +682,18 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
             const remaining = Math.max(1, 100 - other);
             return <label key={phase}>{label} animation<select value={animationDraft[phase].id} onChange={(event) => {
               const id = event.target.value;
-              setAnimationDraft((previous) => ({ ...previous, [phase]: { id,
-                percent: Number(previous[phase].percent) > remaining ? clean(remaining) : previous[phase].percent } }));
+              const preset = CLIP_ANIMATION_OPTIONS.find(item => item.id === id);
+              const minimumFrames = id === phase + ".zoom" ? 2 : 3;
+              const suggestedFrames = Math.max(minimumFrames, Math.round(fps * (preset?.defaultSeconds ?? 0.5)));
+              const percent = id === "entrance.bounce" ? bouncePercent(bounce, remaining)
+                : id === phase + ".zoom" || id === phase + ".pop" ? clean(Math.min(remaining, suggestedFrames * 100 / clipFrames))
+                : clean(clamp(Number(animationDraft[phase].percent) || defaultPercent, 1, remaining));
+              if (id === "entrance.bounce") setAutomaticLength(true);
+              setAnimationDraft(previous => ({ ...previous, [phase]: { id, percent } }));
+              setError(null);
             }}>
               <option value="none">None</option>
-              {ANIMATION_CATALOG.filter((item) => item.phase === phase).map((item) =>
+              {CLIP_ANIMATION_OPTIONS.filter((item) => item.phase === phase).map((item) =>
                 <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>;
           })}
@@ -618,22 +709,48 @@ function PropertiesForm({ onDraftStatus, config, clip, track, asset, project, di
             const label = phase === "entrance" ? "Entrance" : "Exit";
             const draft = animationDraft[phase];
             const remaining = Math.max(1, 100 - animationPercent(phase === "entrance" ? "exit" : "entrance"));
-            const definition = ANIMATION_CATALOG.find((item) => item.id === draft.id);
+            const definition = CLIP_ANIMATION_OPTIONS.find((item) => item.id === draft.id);
             const value = Number(draft.percent);
             const frames = Number.isFinite(value) && value > 0 ? Math.round(clipFrames * value / 100) : 0;
             return <div key={phase}>
               {definition && <p className="muted">{definition.name}: {definition.description}</p>}
-              <SliderField label={`${label} length (% of clip)`} value={draft.percent} min={1} max={remaining} slider={false}
+              {draft.id !== "entrance.bounce" && <MotionControls id={draft.id} phase={phase} values={motion[phase]}
+                onChange={next => { setMotion(current => ({ ...current, [phase]: next })); setError(null); }}
+                slider={(title, amount, max, change) => <SliderField label={title} value={amount} min={0} max={max} onValue={change} />} />}
+              {draft.id === "entrance.bounce" && <>
+                {(["heightPercent", "bounciness"] as const).map(key => {
+                  const title = key === "heightPercent" ? "Drop height" : "Bounciness";
+                  return <label key={key}>{title} {bounce[key]}%
+                    <input type="range" aria-label={title} min={0} max={key === "heightPercent" ? 40 : 100}
+                      value={bounce[key]} onChange={event => {
+                        const next = { ...bounce, [key]: Number(event.target.value) };
+                        setBounce(next);
+                        if (automaticLength) setAnimationPercent("entrance", bouncePercent(next, remaining), true);
+                        setError(null);
+                      }} />
+                  </label>;
+                })}
+                <p className="muted">{curve.arcs.length - 1} {curve.arcs.length === 2 ? "rebound" : "rebounds"} · {automaticLength ? "Automatic length" : "Manual length"}</p>
+                {!automaticLength && <button type="button" onClick={() =>
+                  setAnimationPercent("entrance", bouncePercent(bounce, remaining), true)}>Use automatic length</button>}
+                {frames < curve.minimumFrames && <p role="status">Bounce needs at least {curve.minimumFrames} frames.</p>}
+              </>}
+              <SliderField label={`${label} length (% of clip)`} value={draft.percent} min={minimumPercent(phase)} max={remaining} slider={false}
                 onValue={(next) => setAnimationPercent(phase, next)} />
               <p className="muted">≈ {(frames / fps).toFixed(2)} s ({frames} frames) at the current clip length.
-                {frames < 2 ? " Too short to show; increase the percentage." : ""}</p>
+                {draft.id === phase + ".pop" && frames < 3 ? " Pop needs at least three frames."
+                  : frames < 2 ? " Too short to show. Increase the percentage." : ""}</p>
             </div>;
           })}
-          <p className="muted">Drag the entrance handle from the left and the exit handle from the right; together they can use up to 100% of the clip. Lengths rescale when you trim or change speed. Smooth start/stop; visual only, audio is unchanged.</p>
+          <p className="muted">Drag the entrance handle from the left and the exit handle from the right; together they can use up to 100% of the clip. Lengths rescale when you trim or change speed. Animations only affect the picture. Audio is unchanged.</p>
           </>}
-          <p className="muted">Split keeps the entrance on the left half and the exit on the right, at the same on-screen length where it fits.</p>
+          {animationMode === "custom" && timingProblem && <p role="alert" className="error">{timingProblem}</p>}
+          {unsupported && <p className="error" role="alert">
+            This engine does not support {unsupported.name} v{unsupported.version}. Restart the app to load updates or choose another animation.
+          </p>}
+          {unverified && <p role="status">This engine cannot confirm support for the selected animation. If you just updated the editor, restart before applying.</p>}
           <div className="row">
-            <button type="submit">Apply animations</button>
+            <button type="submit" disabled={unavailableDesign || Boolean(unsupported) || (animationMode === "custom" && !!timingProblem)}>Apply animations</button>
             <button type="button" onClick={resetAnimationDraft}>Cancel animation draft</button>
             <button type="button" onClick={() => {
               setAnimationDraft({ entrance: { id: "none", percent: String(defaultPercent) }, exit: { id: "none", percent: String(defaultPercent) } });

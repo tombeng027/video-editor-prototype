@@ -156,8 +156,12 @@ See the [import plan](15-captions-concept.md#unified-text-import-plan).
 
 ## Ownership map
 
+For Motion Lab changes, use the [design, preview and interchange boundaries](26-motion-lab.md#ownership-and-safeguards).
+The local library and applied project copies have separate lifetimes.
+
 | Responsibility | Current owner and consumers | Assessment and boundary |
 | --- | --- | --- |
+| Editing tooltips | [ControlHints](../apps/client/src/components/ControlHints.tsx) owns one popup, delay, focus, placement and cleanup per window. [TooltipButton](../apps/client/src/components/TooltipButton.tsx) supplies accessible button and disabled descriptions. | Use data-hint for new controls. Preserve independent labels, warnings and errors. Keep the one-second hover delay and immediate keyboard feedback. Only the themed background is translucent. |
 | Confirmed project | [ProjectSession](../apps/engine/src/session.ts) queues mutations and saves before adopting the result. [ProjectStore](../apps/engine/src/projectStore.ts) handles files and backup recovery. | Established. Keep persistence out of UI controls and pure reducers. |
 | Commands and history | [Reducer](../packages/timeline-core/src/reducer.ts) validates and produces inverses. [Editor](../apps/client/src/components/Editor.tsx) coordinates responses. [CommandHistory](../apps/client/src/commandHistory.ts) owns session stacks. | Established. One confirmed batch advances history once. Preserve reconciliation of unknown outcomes. |
 | Workspace | [Layout](../apps/client/src/layout.ts) selects mode and validates preferences. Editor owns visible panels. [WorkspacePanel](../apps/client/src/components/WorkspacePanel.tsx) owns temporary Peek. | Keep editors mounted. Panel visibility and opacity never enter project commands, playback or export. |

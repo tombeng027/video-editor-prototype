@@ -198,6 +198,44 @@ try {
   Assert-True (-not (Find-OwnedProcess $wrong)) "PID with mismatched creation time is not owned"
   Run-Launcher "start-app" 1
   Assert-True ([bool](Find-OwnedProcess $testState.desktop)) "Duplicate launch does not stop the original desktop"
+  $window = Find-OwnedProcess $testState.desktop
+  Assert-True ($window.CloseMainWindow()) "Normal window close requested"
+  Assert-True ($window.WaitForExit(15000)) "Desktop exits on window close"
+  $deadline = (Get-Date).AddSeconds(20)
+  do {
+    Start-Sleep -Milliseconds 200
+    $closed = Read-LauncherState
+  } while (($closed.desktop -or $closed.client -or (Find-OwnedProcess $engineIdentity)) -and (Get-Date) -lt $deadline)
+  Assert-True (-not $closed.desktop -and -not $closed.client) "Window close clears the launcher session without stop-app"
+  Assert-True (-not (Find-OwnedProcess $testState.client)) "Window close stops Vite"
+  Assert-True (-not (Find-OwnedProcess $engineIdentity)) "Window close stops the engine"
+  Assert-True (-not (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue)) "Window close releases port 5173"
+  if ($OwnedOllama) {
+    Assert-True ([bool](Find-OwnedProcess $testState.ollama)) "Window close preserves separately managed Ollama"
+  }
+  Run-Launcher "start-app" 0
+  $relaunch = Read-LauncherState
+  Complete-ClosedDesktop $relaunch $testState.desktop $testState.client
+  Assert-True ([bool](Find-OwnedProcess $relaunch.client)) "Old cleanup cannot stop a relaunched client"
+  # Force the race where a new start has the lock before the watcher.
+  $restartMutex = Enter-LauncherLock -WaitMilliseconds 5000
+  try {
+    $window = Find-OwnedProcess $relaunch.desktop
+    Assert-True ($window.CloseMainWindow() -and $window.WaitForExit(15000)) "Rapid restart desktop exits"
+    $pending = Read-LauncherState
+    Assert-True ([bool](Find-OwnedProcess $pending.client)) "Client still running before restart cleanup"
+    Complete-ClosedDesktop $pending $relaunch.desktop $testState.client
+    Assert-True ([bool](Find-OwnedProcess $relaunch.client)) "Mismatched client identity blocks cleanup"
+    Complete-ClosedDesktop $pending $pending.desktop $pending.client
+    Assert-True (-not (Find-OwnedProcess $relaunch.client)) "Restart recovers the matching client before the watcher"
+  } finally { $restartMutex.ReleaseMutex(); $restartMutex.Dispose() }
+  Run-Launcher "start-app" 0
+  $testState = Read-LauncherState
+  $newEngine = Get-CimInstance Win32_Process | Where-Object {
+    $_.ParentProcessId -eq $testState.desktop.id -and $_.CommandLine -like "*--import*tsx*main.ts*"
+  } | Select-Object -First 1
+  Assert-True ([bool]$newEngine) "Relaunch starts a fresh engine"
+  $engineIdentity = Get-Identity (Get-Process -Id $newEngine.ProcessId)
   Run-Launcher "stop-app" 0 -WithOllama
   Assert-True (-not (Find-OwnedProcess $testState.client)) "Owned client stops"
   Assert-True (-not (Find-OwnedProcess $testState.desktop)) "Owned desktop stops"

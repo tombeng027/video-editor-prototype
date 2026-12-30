@@ -16,6 +16,7 @@ export const HealthResponseSchema = z.object({
   ok: z.literal(true),
   version: z.string(),
   components: z.array(ComponentStatusSchema),
+  clipAnimations: z.array(z.object({ id: z.string(), version: z.number().int().positive() })).optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 

@@ -89,7 +89,7 @@ describe("clip properties persistence", () => {
     } finally { await app.close(); }
   });
 
-  it("autosaves animations, reopens them, rejects invalid shortening and supports confirmed Undo/Redo", async () => {
+  it.each(["entrance.zoom", "entrance.pop", "entrance.bounce", "zoom pair", "pop pair"])("autosaves animations, reopens them, rejects invalid shortening and supports confirmed Undo/Redo for %s", async (id) => {
     const folder = path.join(tmp, "animations");
     const project = sample();
     project.assets = [{ id: "a", name: "Still", kind: "image", mediaMode: "reference", sourcePath: path.join(tmp, "still.png"),
@@ -100,8 +100,15 @@ describe("clip properties persistence", () => {
     await createProjectFolder(folder, project);
     const app = await buildApp(loadConfig({ ENGINE_DATA_DIR: tmp, ENGINE_TOKEN: "secret" }));
     const headers = { "x-engine-token": "secret" };
-    const animations = { entrance: { id: "entrance.zoom", version: 1, durationFrames: 15 },
-      exit: { id: "exit.fade", version: 1, durationFrames: 15 } };
+    const animations = id === "pop pair" ? {
+      entrance: { id: "entrance.pop", version: 2, durationFrames: 15, overshootPercent: 20 },
+      exit: { id: "exit.pop", version: 2, durationFrames: 15, overshootPercent: 0 },
+    } : id === "zoom pair" ? {
+      entrance: { id: "entrance.zoom", version: 2, durationFrames: 15, scalePercent: 0 },
+      exit: { id: "exit.zoom", version: 2, durationFrames: 15, scalePercent: 35 },
+    } : { entrance: { id, version: 1, durationFrames: 15,
+      ...(id === "entrance.bounce" ? { heightPercent: 25, bounciness: 80 } : {}) },
+      exit: { id: id === "entrance.bounce" ? "exit.shrink" : "exit.fade", version: 1, durationFrames: 15 } };
     try {
       await app.inject({ method: "POST", url: "/project/open", headers, payload: { folder } });
       const applied = await app.inject({ method: "POST", url: "/project/commands", headers,

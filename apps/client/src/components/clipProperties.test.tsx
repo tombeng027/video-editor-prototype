@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@ve/schema";
 import { applyCommands, createEmptyProject } from "@ve/timeline-core";
@@ -49,25 +49,45 @@ describe("Clip properties", () => {
   });
 
   it("applies a saved custom design only on confirmation and keeps a snapshot", async () => {
+    const effects = { entrance: { shake: 50, tint: 25 }, exit: {} };
     const design = { id: "00000000-0000-4000-8000-000000000001", name: "Two", layout: "vertical" as const,
-      regions: [{ entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 } },
+      regions: [{ effects, entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 } },
         { exit: { id: "exit.fade" as const, version: 1 as const, durationFrames: 15 } }] };
     const load = vi.spyOn(api, "getAnimationLibrary").mockResolvedValue({ ok: true, data: {
       version: 1, revision: 1, lastOperationId: null, designs: [design],
     } });
-    const p = props();
-    render(<ClipProperties {...p} config={{ url: "http://localhost", token: "test" }} />);
+    const p = { ...props(), onMotionPreview: vi.fn() };
+    const config = { url: "http://localhost", token: "test" };
+    const view = render(<ClipProperties {...p} config={config} />);
     fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    expect(load).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("combobox", { name: "Animation type" }), { target: { value: "custom" } });
-    fireEvent.click(screen.getByRole("button", { name: "Load saved designs" }));
     await screen.findByRole("option", { name: "Two" });
     fireEvent.change(screen.getByRole("combobox", { name: "Custom design" }), { target: { value: design.id } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview entrance" }));
+    expect(p.onMotionPreview).toHaveBeenLastCalledWith("c", expect.objectContaining({
+      regions: expect.arrayContaining([expect.objectContaining({ entrance: expect.objectContaining({ durationPercent: 30 }) })]),
+    }), 0);
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }), { target: { value: "20" } });
+    expect(p.onMotionPreview).toHaveBeenLastCalledWith("c");
+    fireEvent.click(screen.getByRole("button", { name: "Preview exit" }));
+    expect(p.onMotionPreview).toHaveBeenLastCalledWith("c", expect.objectContaining({ name: "Two" }), 72);
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    view.rerender(<ClipProperties {...p} config={config} creatorOpen />);
+    load.mockResolvedValueOnce({ ok: true, data: {
+      version: 1, revision: 2, lastOperationId: null, designs: [design, { ...design, id: "new", name: "New design" }],
+    } });
+    view.rerender(<ClipProperties {...p} config={config} />);
+    await screen.findByRole("option", { name: "New design" });
+    expect((screen.getByLabelText("Custom design") as HTMLSelectElement).value).toBe(design.id);
+    expect((screen.getByLabelText("Entrance length (% of clip)") as HTMLInputElement).value).toBe("30");
     expect(p.onAnimations).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel animation draft" }));
     expect((screen.getByRole("combobox", { name: "Animation type" }) as HTMLSelectElement).value).toBe("regular");
     expect(p.onAnimations).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("combobox", { name: "Animation type" }), { target: { value: "custom" } });
+    await screen.findByRole("button", { name: "Refresh designs" });
     fireEvent.change(screen.getByRole("combobox", { name: "Custom design" }), { target: { value: design.id } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "60" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }), { target: { value: "50" } });
@@ -77,11 +97,44 @@ describe("Clip properties", () => {
     fireEvent.change(screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }), { target: { value: "30" } });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Exit length (% of clip)" }), { target: { value: "25" } });
     fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(screen.getByText(/Includes Shake and Tint/)).toBeDefined();
     expect(p.onAnimations).toHaveBeenCalledWith("c", undefined, {
       version: 1, name: "Two", layout: "vertical",
-      regions: [{ entrance: { id: "entrance.fade", version: 1, durationPercent: 30 } },
+      regions: [{ effects, entrance: { id: "entrance.fade", version: 1, durationPercent: 30 } },
         { exit: { id: "exit.fade", version: 1, durationPercent: 25 } }],
     });
+    load.mockRestore();
+  });
+  it("ignores a late library response from before Motion Lab opened", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof api.getAnimationLibrary>>) => void;
+    const load = vi.spyOn(api, "getAnimationLibrary")
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ ok: true, data: { version: 1, revision: 2, lastOperationId: null, designs: [] } });
+    const p = { ...props(), config: { url: "http://localhost", token: "test" } };
+    const view = render(<ClipProperties {...p} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Animation type"), { target: { value: "custom" } });
+    view.rerender(<ClipProperties {...p} creatorOpen />);
+    view.rerender(<ClipProperties {...p} />);
+    await screen.findByText("Save a design in Motion Lab first.");
+    await act(async () => finish({ ok: false, code: "REQUEST_TIMEOUT", message: "Older request" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Refresh designs" })).toBeDefined();
+    load.mockRestore();
+  });
+  it("retries a failed automatic load without editing the clip", async () => {
+    const load = vi.spyOn(api, "getAnimationLibrary")
+      .mockResolvedValueOnce({ ok: false, code: "UNREACHABLE", message: "Offline" })
+      .mockResolvedValueOnce({ ok: true, data: { version: 1, revision: 0, lastOperationId: null, designs: [] } });
+    const p = props();
+    render(<ClipProperties {...p} config={{ url: "http://localhost", token: "test" }} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Animation type"), { target: { value: "custom" } });
+    expect((await screen.findByRole("alert")).textContent).toContain("Offline");
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading designs" }));
+    await screen.findByText("Save a design in Motion Lab first.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(p.onAnimations).not.toHaveBeenCalled();
     load.mockRestore();
   });
   it("edits an applied snapshot without its library and replaces it only on Apply", () => {
@@ -167,7 +220,6 @@ describe("Clip properties", () => {
     } });
     render(<ClipProperties {...p} project={saved} config={{ url: "http://localhost", token: "test" }} />);
     fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
-    fireEvent.click(screen.getByRole("button", { name: "Load saved designs" }));
     await screen.findByRole("option", { name: "Both" });
     fireEvent.change(screen.getByRole("combobox", { name: "Custom design" }), { target: { value: design.id } });
     expect((screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }) as HTMLInputElement).value).toBe("99");
@@ -207,13 +259,170 @@ describe("Clip properties", () => {
     expect((screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }) as HTMLInputElement).value).toBe("1");
     expect(screen.getByText(/Too short to show/)).toBeDefined();
   });
-  it("offers five presets per end plus None, shares at most 100% between ends and applies only on confirmation", () => {
+  it("edits Pop phases independently and preserves untouched fixed v1 timing", () => {
+    const p = props();
+    const copy = structuredClone(project);
+    const entrance = { id: "entrance.pop" as const, version: 1 as const, durationFrames: 15 };
+    const exit = { id: "exit.pop" as const, version: 2 as const, durationFrames: 18, overshootPercent: 14 };
+    copy.tracks[0]!.clips[0]!.animations = { entrance, exit };
+    render(<ClipProperties {...p} project={copy} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    const start = screen.getByLabelText("Entrance overshoot (%) slider") as HTMLInputElement;
+    const end = screen.getByLabelText("Exit overshoot (%) slider") as HTMLInputElement;
+    expect([start.value, end.value]).toEqual(["8", "14"]);
+    fireEvent.change(start, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel animation draft" }));
+    expect(start.value).toBe("8");
+    fireEvent.change(end, { target: { value: "0" } });
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Apply animations" }));
+    expect(p.onAnimations).toHaveBeenCalledExactlyOnceWith("c", { entrance, exit: { ...exit, overshootPercent: 0 } });
+  });
+  it("defaults Pop to half a second without converting the opposite fixed phase", () => {
+    const p = props();
+    const copy = structuredClone(project);
+    const exit = { id: "exit.fade" as const, version: 1 as const, durationFrames: 10 };
+    copy.tracks[0]!.clips[0]!.animations = { exit };
+    render(<ClipProperties {...p} project={copy} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Entrance animation" }), { target: { value: "entrance.pop" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(p.onAnimations).toHaveBeenCalledWith("c", {
+      entrance: { id: "entrance.pop", version: 2, overshootPercent: 8, durationPercent: 16.666667 }, exit,
+    });
+  });
+  it("applies a sub-percent Pop out on long clips through the actual submit button", () => {
+    const p = props();
+    const copy = structuredClone(project);
+    copy.tracks[0]!.clips.splice(1);
+    copy.tracks[0]!.clips[0]!.sourceOut = 3000;
+    copy.assets[0]!.durationFrames = 3000;
+    render(<ClipProperties {...p} project={copy} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Exit animation" }), { target: { value: "exit.pop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply animations" }));
+    expect(p.onAnimations).toHaveBeenCalledWith("c", {
+      exit: { id: "exit.pop", version: 2, overshootPercent: 8, durationPercent: 0.5 },
+    });
+  });
+  it("blocks unsupported animation versions before submit and retains the draft across health updates", () => {
+    const p = props();
+    const renderHealth = (clipAnimations?: { id: string; version: number }[]) =>
+      <ClipProperties {...p} health={{ state: "ok", health: { ok: true, version: "same-build", components: [], clipAnimations } }} />;
+    const view = render(renderHealth());
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    const select = screen.getByLabelText("Entrance animation");
+    fireEvent.change(select, { target: { value: "entrance.fade" } });
+    expect(screen.queryByText(/cannot confirm support/)).toBeNull();
+    fireEvent.change(select, { target: { value: "entrance.bounce" } });
+    fireEvent.change(screen.getByLabelText("Exit animation"), { target: { value: "exit.pop" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Bounciness" }), { target: { value: "75" } });
+    const apply = screen.getByRole("button", { name: "Apply animations" }) as HTMLButtonElement;
+    expect(screen.getByText(/cannot confirm support/)).toBeDefined();
+    expect(apply.disabled).toBe(false);
+    const entrance = { id: "entrance.bounce", version: 1 };
+    view.rerender(renderHealth([entrance, { id: "exit.pop", version: 1 }]));
+    expect(screen.getByRole("alert").textContent).toContain("Pop out v2");
+    expect(apply.disabled).toBe(true);
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    view.rerender(renderHealth([entrance, { id: "exit.pop", version: 2 }]));
+    expect(screen.queryByText(/cannot confirm support|does not support/)).toBeNull();
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.click(apply);
+    expect(p.onAnimations).toHaveBeenCalledWith("c", {
+      entrance: expect.objectContaining({ bounciness: 75 }), exit: expect.objectContaining({ id: "exit.pop" }),
+    });
+  });
+  it("adjusts Bounce duration until the user sets a length and saves both controls", () => {
+    const p = props();
+    render(<ClipProperties {...p} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Entrance animation"), { target: { value: "entrance.bounce" } });
+    const length = screen.getByRole("spinbutton", { name: "Entrance length (% of clip)" }) as HTMLInputElement;
+    expect(Number(length.value)).toBeCloseTo(21 / 90 * 100);
+    const strength = screen.getByRole("slider", { name: "Bounciness" });
+    fireEvent.change(strength, { target: { value: "100" } });
+    expect(Number(length.value)).toBeCloseTo(51 / 90 * 100);
+    fireEvent.change(length, { target: { value: "40" } });
+    fireEvent.change(strength, { target: { value: "75" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Drop height" }), { target: { value: "30" } });
+    expect(length.value).toBe("40");
+    fireEvent.click(screen.getByRole("button", { name: "Apply animations" }));
+    expect(p.onAnimations).toHaveBeenCalledWith("c", { entrance: {
+      id: "entrance.bounce", version: 1, heightPercent: 30, bounciness: 75, durationPercent: 40,
+    } });
+  });
+  it.each(["exit.zoom", "exit.shrink"] as const)("shows %s through a single Zoom out choice and preserves old timing", id => {
+    const p = props();
+    const copy = structuredClone(project);
+    const entrance = { id: "entrance.zoom" as const, version: 1 as const, durationFrames: 12 };
+    copy.tracks[0]!.clips[0]!.animations = { entrance, exit: { id, version: 1, durationFrames: 15 } };
+    render(<ClipProperties {...p} project={copy} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    expect(screen.getAllByRole("option", { name: /Zoom out/ })).toHaveLength(1);
+    const start = screen.getByRole("slider", { name: "Starting scale (%) slider" }) as HTMLInputElement;
+    const end = screen.getByRole("slider", { name: "Ending scale (%) slider" }) as HTMLInputElement;
+    expect(start.value).toBe("80");
+    expect(end.value).toBe(id === "exit.zoom" ? "80" : "0");
+    const apply = screen.getByRole("button", { name: "Apply animations" });
+    fireEvent.click(apply);
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.change(end, { target: { value: "35" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel animation draft" }));
+    expect(end.value).toBe(id === "exit.zoom" ? "80" : "0");
+    fireEvent.change(end, { target: { value: "50" } });
+    fireEvent.click(apply);
+    expect(p.onAnimations).toHaveBeenCalledExactlyOnceWith("c", {
+      entrance, exit: { id: "exit.zoom", version: 2, scalePercent: 50, durationFrames: 15 },
+    });
+  });
+  it("checks the engine version for both new Zoom controls before Apply", () => {
+    const p = props();
+    const view = render(<ClipProperties {...p} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Entrance animation"), { target: { value: "entrance.zoom" } });
+    fireEvent.change(screen.getByLabelText("Exit animation"), { target: { value: "exit.zoom" } });
+    for (const label of ["Starting", "Ending"]) {
+      expect((screen.getByLabelText(label + " scale (%) slider") as HTMLInputElement).value).toBe("0");
+    }
+    view.rerender(<ClipProperties {...p} health={{ state: "ok", health: { ok: true, version: "old", components: [],
+      clipAnimations: [{ id: "entrance.zoom", version: 1 }, { id: "exit.zoom", version: 1 }] } }} />);
+    expect(screen.getByRole("alert").textContent).toContain("Zoom in v2");
+    fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
+    expect(p.onAnimations).not.toHaveBeenCalled();
+  });
+  it("unifies older direction choices without rewriting them and saves independent controls", () => {
+    const p = props();
+    const copy = structuredClone(project);
+    copy.tracks[0]!.clips[0]!.animations = {
+      entrance: { id: "entrance.rise", version: 1, durationFrames: 12 },
+      exit: { id: "exit.fade", version: 1, durationPercent: 40 },
+    };
+    render(<ClipProperties {...p} project={copy} />);
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    const from = screen.getByLabelText("Slide from") as HTMLSelectElement;
+    expect(from.value).toBe("bottom");
+    expect(from.options).toHaveLength(8);
+    const apply = screen.getByRole("button", { name: "Apply animations" });
+    fireEvent.click(apply);
+    expect(p.onAnimations).not.toHaveBeenCalled();
+    fireEvent.change(from, { target: { value: "top-right" } });
+    fireEvent.change(screen.getByLabelText("Entrance distance (%) slider"), { target: { value: "55" } });
+    fireEvent.change(screen.getByLabelText("Entrance easing"), { target: { value: "ease-out" } });
+    fireEvent.change(screen.getByLabelText("Ending opacity (%) slider"), { target: { value: "30" } });
+    fireEvent.click(apply);
+    expect(p.onAnimations).toHaveBeenCalledWith("c", {
+      entrance: { id: "entrance.slide", version: 2, direction: "top-right", distancePercent: 55, easing: "ease-out", durationFrames: 12 },
+      exit: { id: "exit.fade", version: 2, opacityPercent: 30, durationPercent: 40 },
+    });
+  });
+  it("offers five entrances and four exits plus None, shares at most 100% between ends and applies only on confirmation", () => {
     const p = props(); render(<ClipProperties {...p} />);
     fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
     const entrance = screen.getByRole("combobox", { name: "Entrance animation" });
     const exit = screen.getByRole("combobox", { name: "Exit animation" });
     expect(entrance.querySelectorAll("option")).toHaveLength(6);
-    expect(exit.querySelectorAll("option")).toHaveLength(6);
+    expect(exit.querySelectorAll("option")).toHaveLength(5);
     fireEvent.change(entrance, { target: { value: "entrance.zoom" } });
     fireEvent.change(exit, { target: { value: "exit.fade" } });
     fireEvent.click(screen.getByRole("button", { name: "Increase Entrance length (% of clip)" }));
@@ -230,7 +439,7 @@ describe("Clip properties", () => {
     expect(p.onAnimations).not.toHaveBeenCalled();
     fireEvent.submit(screen.getByRole("form", { name: "Clip animations" }));
     expect(p.onAnimations).toHaveBeenCalledExactlyOnceWith("c", {
-      entrance: { id: "entrance.zoom", version: 1, durationPercent: 18 },
+      entrance: { id: "entrance.zoom", version: 2, scalePercent: 0, durationPercent: 18 },
       exit: { id: "exit.fade", version: 1, durationPercent: 40 },
     });
     p.onAnimations.mockClear();

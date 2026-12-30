@@ -6,7 +6,7 @@ trap {
   else { [Console]::Error.WriteLine("[LAUNCHER_FAILED] $($_.Exception.Message) Check permissions for the local launcher directory.") }
   exit 1
 }
-$mutex = Enter-LauncherLock
+$mutex = Enter-LauncherLock -WaitMilliseconds 5000
 try {
   $state = Read-LauncherState
   $failed = $false

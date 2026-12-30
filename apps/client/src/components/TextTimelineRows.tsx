@@ -82,9 +82,9 @@ export function TextTimelineRows({ project, clock, zoom, labelWidth, selectedCli
             width: Math.max(2, framesToPx(clip.durationFrames, project.settings.fps, zoom)),
             ...(count > 1 && { top: 2 + positions.get(clip.id)! * 28, height: 24, bottom: "auto" }) }}
           onKeyDown={(event) => { if (event.key === "Enter") { onSelect(clip.id); onSelectTrack(track.id); } }}>
-          {!track.locked && <span data-text-trim="left" className="text-trim left" />}
+          {!track.locked && <span data-text-trim="left" title="" data-hint="Drag to trim the start of this clip." className="text-trim left" />}
           {clip.text}
-          {!track.locked && <span data-text-trim="right" className="text-trim right" />}
+          {!track.locked && <span data-text-trim="right" title="" data-hint="Drag to trim the end of this clip." className="text-trim right" />}
         </div>;
       })}
     </div>)}

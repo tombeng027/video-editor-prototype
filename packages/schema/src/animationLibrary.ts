@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ClipAnimationsSchema } from "./animations.js";
+import { animationDurationError, ClipAnimationsSchema, type ClipAnimations } from "./animations.js";
 
 export const CREATOR_EFFECT_FRAMES = 15;
 export const CreatorLayoutSchema = z.enum(["whole", "vertical", "horizontal", "quarters"]);
@@ -18,22 +18,44 @@ export const CREATOR_LAYOUTS: Record<CreatorLayout, CreatorRegion[]> = {
   ],
 };
 
-const CreatorRegionSchema = ClipAnimationsSchema.refine((value) =>
+const effect = z.number().int().min(1).max(100).optional();
+const phase = z.strictObject({ shake: effect, tint: effect });
+
+/** Percentages of each base phase. An omitted control is disabled. */
+export const RegionEffectsSchema = z.strictObject({
+  entrance: phase,
+  exit: phase,
+});
+export type RegionEffects = z.infer<typeof RegionEffectsSchema>;
+
+export function phaseEffects(effects: RegionEffects | undefined, phase: "entrance" | "exit") {
+  const value = effects?.[phase];
+  return value && (value.shake !== undefined || value.tint !== undefined) ? value : undefined;
+}
+
+const RegionalClipSchema = ClipAnimationsSchema.safeExtend({
+  effects: RegionEffectsSchema.optional(),
+}).refine(region => (!phaseEffects(region.effects, "entrance") || !!region.entrance) &&
+  (!phaseEffects(region.effects, "exit") || !!region.exit), { message: "Effects require a matching animation phase." });
+const CreatorRegionSchema = RegionalClipSchema.refine((value) =>
   [value.entrance, value.exit].every((effect) => !effect ||
     ("durationFrames" in effect && effect.durationFrames === CREATOR_EFFECT_FRAMES)));
-export const CreatorDesignSchema = z.strictObject({
-  id: z.uuid(),
+const designFields = {
   name: z.string().trim().min(1).max(80),
   layout: CreatorLayoutSchema,
   regions: z.array(CreatorRegionSchema).min(1).max(4),
-}).refine((value) => value.regions.length === CREATOR_REGION_COUNTS[value.layout]);
+};
+const matchesLayout = (value: { layout: CreatorLayout; regions: unknown[] }) =>
+  value.regions.length === CREATOR_REGION_COUNTS[value.layout];
+export const CreatorDesignContentSchema = z.strictObject(designFields).refine(matchesLayout);
+export const CreatorDesignSchema = z.strictObject({ id: z.uuid(), ...designFields }).refine(matchesLayout);
 export type CreatorDesign = z.infer<typeof CreatorDesignSchema>;
 
 export const RegionalAnimationSchema = z.strictObject({
   version: z.literal(1),
   name: z.string().trim().min(1).max(80),
   layout: CreatorLayoutSchema,
-  regions: z.array(ClipAnimationsSchema).min(1).max(4),
+  regions: z.array(RegionalClipSchema).min(1).max(4),
 }).refine((value) => {
   if (value.regions.length !== CREATOR_REGION_COUNTS[value.layout]) return false;
   const entrance = new Set<number>();
@@ -50,14 +72,40 @@ export const RegionalAnimationSchema = z.strictObject({
 }, { message: "Regional animations require matching percentage durations and the correct number of regions." });
 export type RegionalAnimation = z.infer<typeof RegionalAnimationSchema>;
 
-export function regionalAnimationFromDesign(design: CreatorDesign, entrancePercent: number, exitPercent: number): RegionalAnimation {
-  return RegionalAnimationSchema.parse({
+export function regionalDurationError(snapshot: RegionalAnimation, frames: number) {
+  for (const { entrance, exit } of snapshot.regions) {
+    const error = animationDurationError({ entrance, exit }, frames);
+    if (error) return error;
+  }
+}
+
+export function motionSettings(item: NonNullable<ClipAnimations["entrance"] | ClipAnimations["exit"]>) {
+  if ("durationFrames" in item) {
+    const { durationFrames, ...settings } = item;
+    void durationFrames;
+    return settings;
+  }
+  const { durationPercent, ...settings } = item;
+  void durationPercent;
+  return settings;
+}
+
+/** Apply a library design or retime a clip snapshot without retaining a library reference. */
+export function tryRegionalAnimation(design: CreatorDesign | RegionalAnimation, entrancePercent: number, exitPercent: number) {
+  return RegionalAnimationSchema.safeParse({
     version: 1, name: design.name, layout: design.layout,
     regions: design.regions.map((region) => ({
-      ...(region.entrance && { entrance: { id: region.entrance.id, version: 1, durationPercent: entrancePercent } }),
-      ...(region.exit && { exit: { id: region.exit.id, version: 1, durationPercent: exitPercent } }),
+      ...(region.effects && { effects: region.effects }),
+      ...(region.entrance && { entrance: { ...motionSettings(region.entrance), durationPercent: entrancePercent } }),
+      ...(region.exit && { exit: { ...motionSettings(region.exit), durationPercent: exitPercent } }),
     })),
   });
+}
+
+export function regionalAnimationFromDesign(design: CreatorDesign | RegionalAnimation, entrancePercent: number, exitPercent: number): RegionalAnimation {
+  const result = tryRegionalAnimation(design, entrancePercent, exitPercent);
+  if (!result.success) throw result.error;
+  return result.data;
 }
 
 const DesignsSchema = z.array(CreatorDesignSchema).max(200).refine((items) =>

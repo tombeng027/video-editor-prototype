@@ -2,6 +2,18 @@
 
 [Milestones](09-milestones.md) · [Session checklist](20-development-session-checklist.md) · [Architecture](ARCHITECTURE.md)
 
+## Editor and engine compatibility
+
+December 30. Restarting resolved INVALID_REQUEST on a cropped Bounce and
+Pop edit. A stale engine is consistent with this observation. The existing
+health poll now includes supported regular animation IDs and versions.
+Properties blocks Apply only for an explicitly unsupported selection,
+including form submission by keyboard. A healthy legacy engine without a
+catalog gets an advisory for newer presets. Changing the selection or
+receiving updated health rechecks the draft without sending it.
+Tests cover mismatched versions, missing catalogs and matching updates.
+Other commands still rely on engine validation. No automatic retries.
+
 ## Editor priorities
 
 **Phase A, December 28.** Owner accepted crop selection, subtitle color
@@ -262,7 +274,7 @@ require no personal assets.
    Keep destructive actions red and preserve picture and checkerboard colors.
    The desktop check opens a selected still in four quarters, selects region
    2 and compares a 24 × 24 picture sample across Dark/Purple and Light/Green
-   at 600 × 740 and 1440 × 900. This adds four creator captures. It does
+   at 600 × 740, 900 × 680 and 1440 × 900. This adds six creator captures. It does
    not verify full-frame color accuracy, animation playback or export.
 
 Run from the repository root with installed workspace dependencies.

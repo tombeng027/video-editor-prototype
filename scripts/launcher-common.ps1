@@ -223,11 +223,11 @@ function Assert-TestAccess {
   } finally { $gate.Dispose() }
 }
 
-function Enter-LauncherLock([string]$Suffix = "") {
+function Enter-LauncherLock([string]$Suffix = "", [int]$WaitMilliseconds = 0) {
   if ($Suffix -eq "") { Assert-TestAccess }
   $mutex = New-Object System.Threading.Mutex($false, "Local\VideoEditorLauncher-$key$Suffix")
   try {
-    $acquired = $mutex.WaitOne(0)
+    $acquired = $mutex.WaitOne($WaitMilliseconds)
   } catch [System.Threading.AbandonedMutexException] {
     $acquired = $true
   }
@@ -240,6 +240,23 @@ function Enter-LauncherLock([string]$Suffix = "") {
     catch { $mutex.ReleaseMutex(); $mutex.Dispose(); throw }
   }
   return $mutex
+}
+
+# Called under the launcher lock. A delayed watcher must never reap a new session.
+function Complete-ClosedDesktop($state, $expectedDesktop, $expectedClient) {
+  if (-not $expectedDesktop -or -not $expectedClient -or
+      $state.desktop.id -ne $expectedDesktop.id -or $state.desktop.started -ne $expectedDesktop.started -or
+      $state.client.id -ne $expectedClient.id -or $state.client.started -ne $expectedClient.started) { return }
+  if (Test-OwnedTree $state.desktop) { return }
+  if (Test-OwnedTree $state.client) {
+    Stop-OwnedTree $state.client -PersistState $state
+    if (Test-OwnedTree $state.client) {
+      Fail-Launcher "STOP_INCOMPLETE" "The client did not exit. Retry with scripts\stop-app.ps1."
+    }
+  }
+  $state.client = $null
+  $state.desktop = $null
+  Save-LauncherState $state
 }
 
 . "$PSScriptRoot\log-retention.ps1"

@@ -15,7 +15,9 @@ import {
   getFreePort,
   waitForEngine,
 } from "./engineLaunch.js";
-import { IPC_FRAME_MODE, IPC_PICK_FOLDER, IPC_PICK_MEDIA, IPC_REVEAL, IPC_WINDOW_PREFERENCE, MEDIA_EXTENSIONS, isRevealablePath, isTrustedSender, sanitizeTitle } from "./ipc.js";
+import { IPC_EXPORT_PRESET, IPC_FRAME_MODE, IPC_PICK_FOLDER, IPC_PICK_MEDIA, IPC_READ_PRESET, IPC_REVEAL, IPC_WINDOW_PREFERENCE, MEDIA_EXTENSIONS, isRevealablePath, isTrustedSender, sanitizeTitle } from "./ipc.js";
+import { readPreset } from "./presetRead.js";
+import { exportPreset } from "./presetExport.js";
 import { titleBarColors, windowColors } from "../../shared/windowColors.js";
 
 const production = app.isPackaged || app.commandLine.hasSwitch("ve-production");
@@ -85,6 +87,35 @@ ipcMain.handle(IPC_PICK_FOLDER, async (event, title: unknown) => {
   };
   const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
   return result.canceled ? null : (result.filePaths[0] ?? null);
+});
+
+ipcMain.handle(IPC_READ_PRESET, async event => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || event.senderFrame !== event.sender.mainFrame || !isTrustedSender(event.senderFrame?.url, CLIENT_URL)) {
+    return { status: "failed", code: "unavailable" };
+  }
+  return readPreset(async () => {
+    const result = await dialog.showOpenDialog(win, {
+      title: "Review animation preset", properties: ["openFile"],
+      filters: [{ name: "Ube Studio animation", extensions: ["ubeanim"] }],
+    });
+    return result.canceled ? null : result.filePaths[0] ?? null;
+  });
+});
+
+ipcMain.handle(IPC_EXPORT_PRESET, async (event, design: unknown) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || event.senderFrame !== event.sender.mainFrame || !isTrustedSender(event.senderFrame?.url, CLIENT_URL)) {
+    return { status: "failed", code: "permission" };
+  }
+  return exportPreset(design, async defaultPath => {
+    const result = await dialog.showSaveDialog(win, {
+      title: "Export animation preset", defaultPath,
+      filters: [{ name: "Ube Studio animation", extensions: ["ubeanim"] }],
+      properties: ["showOverwriteConfirmation", "createDirectory"],
+    });
+    return result.canceled ? null : result.filePath;
+  });
 });
 
 ipcMain.handle(IPC_PICK_MEDIA, async (event, title: unknown) => {

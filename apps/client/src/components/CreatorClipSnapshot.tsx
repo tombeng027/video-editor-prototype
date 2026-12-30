@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { animatedTransform, clipCanvasRect, cropWindow, fittedSize, type Asset, type Clip, type Project } from "@ve/schema";
+import { animatedTransform, clipCanvasRect, cropWindow, motionGeometry, type Asset, type Clip, type Project } from "@ve/schema";
 import { clipDuration } from "@ve/timeline-core";
 import type { EngineConfig } from "../engine.js";
 import { clampToProxy, imageUrl, needsSeek, proxyUrl, sourceSeconds } from "../playback.js";
@@ -57,7 +57,7 @@ export function CreatorClipSnapshot({ selection, original, transparent, onReady,
     }
     const geometry = !clip.crop && (!asset.width || !asset.height) ? { width, height } : asset;
     const transform = animatedTransform(clip.animations, clipDuration(clip), frame - clip.timelineStart,
-      clip.transform, clip.zoomRanges, fittedSize(project.settings, asset));
+      clip.transform, clip.zoomRanges, motionGeometry(project.settings, asset, clip.crop));
     const rect = clipCanvasRect(transform, project.settings, geometry, clip.crop);
     const crop = clip.crop ? cropWindow(clip.crop, asset) : { left: 0, top: 0, width: 1, height: 1 };
     try {

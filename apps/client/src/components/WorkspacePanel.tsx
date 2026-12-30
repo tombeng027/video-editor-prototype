@@ -26,7 +26,7 @@ export function WorkspacePanel({ side, open, overlay, opacity, change, children 
           value={opacity} aria-valuetext={`${opacity}%`} onChange={e => change(e.target.valueAsNumber)} />
         <span>{opacity}%</span>
       </label>
-      <button type="button" title="Hold to see the unobstructed preview" aria-label={`Hold to peek behind ${side}`}
+      <button type="button" data-hint="Hold to see the unobstructed preview" aria-label={`Hold to peek behind ${side}`}
         onPointerDown={e => {
           if (e.button !== 0) return;
           e.preventDefault();

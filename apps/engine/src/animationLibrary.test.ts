@@ -1,3 +1,4 @@
+import { CREATOR_LAYOUTS, CreatorLayoutSchema, decodeAnimationPreset, encodeAnimationPreset } from "@ve/schema";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -24,6 +25,37 @@ const request = (designs: CreatorDesign[], expectedRevision = 0): AnimationLibra
   ({ expectedRevision, operationId: randomUUID(), designs });
 
 describe("local animation library", () => {
+  it.each(CreatorLayoutSchema.options)("transfers %s between libraries and re-exports unchanged", async layout => {
+    const source = new AnimationLibraryStore(await mkdtemp(path.join(tmp, "source-")));
+    const targetPath = await mkdtemp(path.join(tmp, "target-"));
+    const target = new AnimationLibraryStore(targetPath);
+    const regions = CREATOR_LAYOUTS[layout].map(() => ({ ...design().regions[0],
+      effects: { entrance: { shake: 25, tint: 75 }, exit: {} } }));
+    const original = { ...design(), name: "Traveler", layout, regions };
+    expect(source.write(request([original])).status).toBe("saved");
+    const file = encodeAnimationPreset(source.read().designs[0]!);
+    if (!file.ok) throw new Error(file.issue);
+    const decoded = decodeAnimationPreset(file.data);
+    if (!decoded.ok) throw new Error(decoded.issue);
+    const existing = design();
+    expect(target.write(request([existing])).status).toBe("saved");
+    const before = target.read();
+    const added = { ...decoded.data, id: randomUUID() };
+    expect(target.write(request([...before.designs, added], before.revision)).status).toBe("saved");
+    const reopened = new AnimationLibraryStore(targetPath).read().designs;
+    expect(reopened).toEqual([existing, { ...original, id: added.id }]);
+    expect(encodeAnimationPreset(reopened[1]!)).toEqual(file);
+  });
+
+  it("round trips both effects with an untouched legacy design", () => {
+    const old = design();
+    const next = { ...design(), name: "Effects" };
+    next.regions[0]!.effects = { entrance: { shake: 25, tint: 75 }, exit: {} };
+    const write = request([old, next]);
+    expect(new AnimationLibraryStore(tmp).write(write).status).toBe("saved");
+    expect(new AnimationLibraryStore(tmp).read().designs).toEqual(write.designs);
+  });
+
   it("persists designs across store instances, prevents stale overwrites and accepts the same operation twice", () => {
     const first = new AnimationLibraryStore(tmp);
     const write = request([design()]);
@@ -136,6 +168,25 @@ describe("local animation library", () => {
     await writeFile(lock, owner);
     expect(store.write(request([], 1))).toEqual({ status: "recovery-unavailable" });
     expect(await readFile(lock, "utf8")).toBe(owner);
+  });
+
+  it("accepts a design with effects through the API and rejects malformed edits without changing it", async () => {
+    const app = await buildApp(loadConfig({ ENGINE_DATA_DIR: tmp, ENGINE_TOKEN: "secret" }));
+    const headers = { "x-engine-token": "secret" };
+    const url = "/animation-library";
+    const draft = design();
+    draft.regions[0]!.effects = { entrance: { shake: 100, tint: 50 }, exit: {} };
+    try {
+      const saved = await app.inject({ method: "POST", url, headers, payload: request([draft]) });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json().designs).toEqual([draft]);
+      const malformed = design();
+      malformed.regions[0]!.effects = { entrance: {}, exit: { tint: 50 } };
+      const rejected = await app.inject({ method: "POST", url, headers, payload: request([malformed], 1) });
+      expect(rejected.statusCode).toBe(400);
+      expect(rejected.json().error.code).toBe("INVALID_ANIMATION_LIBRARY");
+      expect((await app.inject({ url, headers })).json()).toEqual(saved.json());
+    } finally { await app.close(); }
   });
 
   it("authenticates requests, rejects invalid designs and reports storage errors", async () => {

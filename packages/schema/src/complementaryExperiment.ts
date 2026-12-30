@@ -1,23 +1,14 @@
 import { z } from "zod";
 import { animationDurationError, animationFrames, ClipAnimationsSchema, type ClipAnimations } from "./animations.js";
-import { CREATOR_REGION_COUNTS, CreatorLayoutSchema } from "./animationLibrary.js";
+import { RegionEffectsSchema, type RegionEffects, CREATOR_REGION_COUNTS, CreatorLayoutSchema } from "./animationLibrary.js";
 
-const effect = z.number().int().min(1).max(100).optional();
-const phase = z.strictObject({ shake: effect, tint: effect });
-
-/** Transient experiment settings, deliberately separate from saved animation schemas. */
-export const ComplementaryExperimentSchema = z.strictObject({
-  entrance: phase,
-  exit: phase,
-});
-export type ComplementaryExperiment = z.infer<typeof ComplementaryExperimentSchema>;
 export const COMPLEMENTARY_SHAKE_FRACTION = 0.02;
 export const COMPLEMENTARY_TINT_AMOUNT = 0.35;
 
 export const ComplementarySampleRequestSchema = z.strictObject({
   layout: CreatorLayoutSchema,
   animations: z.array(ClipAnimationsSchema).min(1).max(4),
-  effects: z.array(ComplementaryExperimentSchema).min(1).max(4),
+  effects: z.array(RegionEffectsSchema).min(1).max(4),
 }).refine((value) => value.animations.length === CREATOR_REGION_COUNTS[value.layout] &&
   value.effects.length === value.animations.length &&
   value.animations.every((animation) => !animationDurationError(animation, 90)));
@@ -45,12 +36,14 @@ export function complementaryStrength(
 }
 
 export function complementaryShakeAxis(animations: ClipAnimations, phaseName: "entrance" | "exit"): "x" | "y" {
+  const motion = animations[phaseName];
+  if (motion && "direction" in motion && (motion.direction === "left" || motion.direction === "right")) return "y";
   const id = animations[phaseName]?.id;
   return id?.endsWith(".slide-left") || id?.endsWith(".slide-right") ? "y" : "x";
 }
 
 export function complementaryAt(
-  animations: ClipAnimations, clipFrames: number, frame: number, settings: ComplementaryExperiment,
+  animations: ClipAnimations, clipFrames: number, frame: number, settings: RegionEffects,
 ) {
   const shake = (axis: "x" | "y") =>
     (["entrance", "exit"] as const).reduce((sum, phaseName) => {

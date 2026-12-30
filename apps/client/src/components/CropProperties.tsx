@@ -90,11 +90,11 @@ export function CropProperties({ ref, onStatus, project, selectedClipId, control
       }
       if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
       if (draft || failure) void finish();
-    }}><fieldset disabled={disabled} title={reason}>
+    }}><fieldset disabled={disabled} data-hint={reason}>
     <legend>Crop</legend>
     <button type="button" aria-pressed={controls.active} onClick={() => controls.onActive(!controls.active)}>Crop mode</button>
     <label>Crop constraint<select value={controls.mode} disabled={!controls.active}
-      title={!controls.active ? "Enter Crop mode to change the crop constraint." : undefined}
+      data-hint={!controls.active ? "Enter Crop mode to change the crop constraint." : undefined}
       onChange={(event) => { if (controls.active) controls.onMode(event.target.value === "locked" ? "locked" : "free"); }}>
       <option value="free">Free-form</option><option value="locked" disabled={!canLock}>Project aspect locked</option>
     </select></label>

@@ -7,9 +7,15 @@ export * from "./api.js";
 export * from "./errorCatalog.js";
 export * from "./exportSettings.js";
 export * from "./animations.js";
+export { bounceCurve } from "./bounceCurve.js";
 export * from "./complementaryExperiment.js";
 export * from "./animationLibrary.js";
+export * from "./animationPreset.js";
 export * from "./zoom.js";
 export * from "./canvas.js";
 export * from "./captions.js";
 export * from "./text.js";
+export { prepareRegionEffects } from "./regionEffects.js";
+
+export * from "./popSample.js";
+export * from "./bounceSample.js";

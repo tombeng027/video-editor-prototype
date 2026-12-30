@@ -1,7 +1,9 @@
+import { MotionSampleDialog, type MotionSampleKind } from "./MotionSampleDialog.js";
 import { useRef, useState, type KeyboardEvent } from "react";
 import type { PlayheadClock } from "../clock.js";
 import type { EngineConfig } from "../engine.js";
-import type { CreatorDesign, Project } from "@ve/schema";
+import { clipDuration, findClip } from "@ve/timeline-core";
+import type { Project } from "@ve/schema";
 import { PreviewExperiments, type PreviewExperimentSettings } from "./Preview.js";
 import type { RegionalPreview } from "./RegionalClipPreview.js";
 import { RegionalPreviewControls } from "./RegionalPreviewControls.js";
@@ -9,8 +11,9 @@ import { UnknownErrorInbox } from "./UnknownErrorInbox.js";
 
 type Tab = "experiments" | "console" | "followups";
 
-export function DeveloperTools({ open, onClose, config, clock, folder, experiments, onTarget, project, selectedClipId, regionalPreview, onRegionalPreview, onClearRegionalPreview,
+export function DeveloperTools({ onOpenExperiment, open, onClose, config, clock, folder, experiments, onTarget, project, selectedClipId, regionalPreview, onRegionalPreview, onClearRegionalPreview,
   onEndFrameChange, onConservativeEndFrameChange, onSegmentsChange, onTimingsChange, onWarmPlaybackChange }: {
+  onOpenExperiment: () => void;
   open: boolean;
   onClose: () => void;
   config: EngineConfig;
@@ -20,7 +23,7 @@ export function DeveloperTools({ open, onClose, config, clock, folder, experimen
   project: Project;
   selectedClipId: string | null;
   regionalPreview: RegionalPreview | null;
-  onRegionalPreview: (clipId: string, design: CreatorDesign) => void;
+  onRegionalPreview: (clipId: string, design: RegionalPreview["design"]) => void;
   onClearRegionalPreview: () => void;
   onTarget: (target: HTMLDivElement | null) => void;
   onEndFrameChange: (enabled: boolean) => void;
@@ -32,6 +35,10 @@ export function DeveloperTools({ open, onClose, config, clock, folder, experimen
   const tabs: { id: Tab; label: string }[] = import.meta.env.DEV
     ? [{ id: "experiments", label: "Experiments" }, { id: "console", label: "Console" }, { id: "followups", label: "Follow-ups" }]
     : [{ id: "followups", label: "Follow-ups" }];
+  const found = open && selectedClipId ? findClip(project, selectedClipId) : undefined;
+  const visual = found && found.track.kind !== "audio" &&
+    project.assets.some(asset => asset.id === found.clip.assetId && asset.kind !== "audio") ? found.clip : undefined;
+  const [sample, setSample] = useState<MotionSampleKind | null>(null);
   const [tab, setTab] = useState<Tab>(() => import.meta.env.DEV ? "experiments" : "followups");
   const buttons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -61,6 +68,19 @@ export function DeveloperTools({ open, onClose, config, clock, folder, experimen
         <PreviewExperiments clock={clock} folder={folder} experiments={experiments} regionalActive={Boolean(regionalPreview)}
           onEndFrameChange={onEndFrameChange} onConservativeEndFrameChange={onConservativeEndFrameChange}
           onSegmentsChange={onSegmentsChange} onTimingsChange={onTimingsChange} onWarmPlaybackChange={onWarmPlaybackChange} />
+        <button onClick={onOpenExperiment}>Open Shake and Tint sample</button>
+        <button onClick={() => setSample("Pop")}>Open Pop sample</button>
+        <button onClick={() => setSample("Bounce")}>Open Bounce sample</button>
+        {open && sample && <MotionSampleDialog kind={sample} onClose={() => setSample(null)}
+          target={visual ? { frames: clipDuration(visual), fps: project.settings.fps } : undefined}
+          onTrial={trial => {
+            if (!visual) return;
+            clock.pause();
+            clock.seek(visual.timelineStart);
+            onRegionalPreview(visual.id, trial);
+            setSample(null);
+            onClose();
+          }} />}
         <RegionalPreviewControls config={config} project={project} clock={clock} selectedClipId={selectedClipId}
           preview={regionalPreview} onPreview={onRegionalPreview} onClear={onClearRegionalPreview} />
       </div>

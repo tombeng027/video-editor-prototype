@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-export type BarHandle = { label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; valueText?: string };
+export type BarHandle = { label: string; hint?: string; value: number; onChange: (value: number) => void; min?: number; max?: number; valueText?: string };
 type Side = "start" | "end";
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -91,6 +91,7 @@ export function RangeBar({ min, max, step = 1, start, end, reverseEnd = false, f
       if (!handle) return null;
       const position = positionOf(side)!;
       return <span key={side} role="slider" data-side={side} className={`range-bar-thumb ${side}`}
+        data-hint={disabled ? undefined : handle.hint ?? `${handle.label}. Drag or use the arrow keys to adjust.`}
         aria-label={`${handle.label} slider`} aria-valuemin={handle.min ?? min} aria-valuemax={handle.max ?? max} aria-valuenow={handle.value}
         aria-valuetext={handle.valueText}
         aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : 0}

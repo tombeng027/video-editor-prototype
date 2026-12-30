@@ -23,7 +23,7 @@ function AssetThumbnail({ asset, config, offline }: { asset: Asset; config: Engi
   return (
     <div className="asset-thumbnail">
       {offline ? <span>Offline media</span> : failed ? (
-        <span role="status" title="Right-click to retry the thumbnail, or prepare an optimized preview for unsupported video.">Thumbnail unavailable</span>
+        <span role="status" data-hint="Right-click to retry the thumbnail, or prepare an optimized preview for unsupported video.">Thumbnail unavailable</span>
       ) : asset.kind === "image" ? (
         <img src={imageUrl(config, asset.id)} alt={`${asset.name} thumbnail`} loading="lazy" draggable={false}
           onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
@@ -386,7 +386,7 @@ export function AssetsPane({
       {disabledReason && (!enabled || mutationsDisabled) && <p className="muted">{disabledReason}</p>}
       {bridge?.pickMedia ? (
         <button className="primary" onClick={() => void pick()} disabled={!enabled || pending.current || picking}
-          title={!enabled ? disabledReason : pending.current ? "Wait for import completion or check its status before another import" : undefined}>
+          data-hint={!enabled ? disabledReason : pending.current ? "Wait for import completion or check its status before another import" : undefined}>
           {picking ? "Choosing media..." : busy ? "Importing…" : "Import media"}
         </button>
       ) : (
@@ -584,7 +584,7 @@ export function AssetsPane({
           )}
           <button role="menuitem" aria-label={`Remove ${contextAsset.name}`}
             disabled={!enabled || mutationsDisabled || !!contextAssetUsed}
-            title={contextAssetUsed
+            data-hint={contextAssetUsed
               ? "Remove the clips using this asset before removing it" : "Remove this asset from the project"}
             onClick={() => { closeContext(true); onRemoveAsset(contextAsset.id); }}>Remove asset</button>
         </div>, document.body,

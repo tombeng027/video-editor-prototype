@@ -1,25 +1,11 @@
 import { spawn } from "node:child_process";
 import type { FastifyInstance } from "fastify";
 import { COMPLEMENTARY_SHAKE_FRACTION, COMPLEMENTARY_TINT_AMOUNT, CREATOR_LAYOUTS,
-  ComplementarySampleRequestSchema, complementaryShakeAxis, complementaryWindow,
-  type ClipAnimations, type ComplementaryExperiment, type ComplementarySampleRequest } from "@ve/schema";
+  ComplementarySampleRequestSchema, type ComplementarySampleRequest } from "@ve/schema";
+import { strengthExpression } from "./effectExpressions.js";
 import { animationExpressions } from "./animationExpressions.js";
 
 const WIDTH = 640, HEIGHT = 360, FRAMES = 90;
-
-function strengthExpression(animation: ClipAnimations, effects: ComplementaryExperiment, kind: "shake" | "tint", frame: string,
-  axis?: "x" | "y") {
-  const terms = (["entrance", "exit"] as const).flatMap((phase) => {
-    if (axis && complementaryShakeAxis(animation, phase) !== axis) return [];
-    const window = complementaryWindow(animation, FRAMES, phase, effects[phase][kind]);
-    if (!window) return [];
-    const p = `((${frame}-${window.start})/${window.end - window.start})`;
-    const smooth = `(${p}*${p}*(3-2*${p}))`;
-    const oscillation = kind === "shake" && window.end - window.start !== 1 ? `*sin(${frame}*PI/2)` : "";
-    return [`(if(between(${frame},${window.start},${window.end}),${window.entering ? `1-${smooth}` : smooth},0)${oscillation})`];
-  });
-  return terms.length ? `(${terms.join("+")})` : "0";
-}
 
 export function complementarySampleArgs(request: ComplementarySampleRequest): string[] {
   const regions = CREATOR_LAYOUTS[request.layout];
@@ -41,9 +27,9 @@ export function complementarySampleArgs(request: ComplementarySampleRequest): st
     const size = animationExpressions(animation, FRAMES, 0, "n", base);
     const alpha = animationExpressions(animation, FRAMES, 0, "N", base);
     const position = animationExpressions(animation, FRAMES, 0, "n-1", base);
-    const tint = `(${COMPLEMENTARY_TINT_AMOUNT}*${strengthExpression(animation, effects, "tint", "N")})`;
+    const tint = `(${COMPLEMENTARY_TINT_AMOUNT}*${strengthExpression(animation, FRAMES, effects, "tint", "N")})`;
     const shake = (axis: "x" | "y") =>
-      `${WIDTH * COMPLEMENTARY_SHAKE_FRACTION}*${strengthExpression(animation, effects, "shake", "(n-1)", axis)}`;
+      `${WIDTH * COMPLEMENTARY_SHAKE_FRACTION}*${strengthExpression(animation, FRAMES, effects, "shake", "(n-1)", axis)}`;
     const source = regions.length > 1 ? `source${i}` : "source";
     chains.push(`[${source}]crop=${width}:${height}:${left}:${top}:exact=1,format=gbrap,` +
       `geq=r='r(X,Y)*(1-${tint})+255*${tint}':g='g(X,Y)*(1-${tint})':b='b(X,Y)*(1-${tint})':` +

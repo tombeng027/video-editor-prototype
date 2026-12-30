@@ -49,6 +49,9 @@ The prototype targets **PC first**. Mobile and standalone on-device editing are 
 | 21 | [Public Test Release Plan](./21-public-test-release-plan.md) | Polish, release gates, voluntary feedback and build-in-public guidance |
 | 22 | [Third-Party Inventory and Release Blockers](./22-third-party-inventory.md) | Exact local ZIP identity, runtime/package inventory, retained materials and outstanding R3 source/notice obligations |
 | 23 | [Patch Notes](./23-patch-notes.md) | Unreleased local change summary with evidence and reference links |
+| 24 | [Product Polish](24-product-polish.md) | Editor priorities and acceptance evidence |
+| 25 | [System Ownership](25-system-ownership.md) | Shared behavior, responsibilities and boundaries |
+| 26 | [Motion Lab](26-motion-lab.md) | Workspace review, editing roadmap, portable preset proposal and recovery tests |
 
 ## Key decisions at a glance
 

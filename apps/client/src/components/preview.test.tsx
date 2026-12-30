@@ -791,6 +791,103 @@ describe("continuous audio across frame 105", () => {
 });
 
 describe("preview clip boundary contract", () => {
+  it("composites saved tint with alpha preserved and offsets only the animated region", () => {
+    const saved = clip("first", 0, 0, 60);
+    saved.regionalAnimation = { version: 1, name: "Effects", layout: "vertical", regions: [
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 25 },
+        effects: { entrance: { shake: 100, tint: 100 }, exit: {} } }, {},
+    ] };
+    const context: CanvasRenderingContext2D = Object.create(null);
+    const translate = vi.fn();
+    const fillRect = vi.fn();
+    Object.assign(context, { clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      translate, scale: vi.fn(), fillRect, globalAlpha: 1 });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    clock.configure(fps, 60);
+    const view = render(<PreviewComponent project={project(saved)} clock={clock} config={{ url: "http://engine", token: "synthetic" }}
+      experiments={{ endFrame: true, conservativeEndFrame: false, segments: false }} />);
+    fireEvent.loadedData(view.container.querySelector("video")!);
+    act(() => clock.seek(1));
+    const canvas = screen.getByLabelText("Regional animation preview") as HTMLCanvasElement;
+    expect(fillRect).toHaveBeenCalled();
+    expect(context.globalCompositeOperation).toBe("source-atop");
+    expect(translate.mock.calls.at(-2)?.[0]).toBeGreaterThan(canvas.width * 0.26);
+    expect(translate.mock.calls.at(-1)?.[0]).toBe(canvas.width * 0.75);
+    fillRect.mockClear();
+    act(() => clock.seek(25));
+    expect(fillRect).not.toHaveBeenCalled();
+    expect(translate.mock.calls.at(-2)?.[0]).toBe(canvas.width * 0.25);
+  });
+
+  it("tries Bounce and Pop on a cropped regional clip and restores saved motion", () => {
+    const saved = clip("first", 0, 0, 60);
+    saved.regionalAnimation = { version: 1, name: "Saved", layout: "vertical", regions: [
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 25 } }, {},
+    ] };
+    saved.crop = { left: 0.25, top: 0, right: 0, bottom: 0 };
+    saved.transform = { x: 0.75, y: 0.5, scale: 0.5, opacity: 0.8 };
+    const p = project(saved);
+    const context: CanvasRenderingContext2D = Object.create(null);
+    Object.assign(context, { clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      translate: vi.fn(), scale: vi.fn(), globalAlpha: 1 });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    clock.configure(fps, 60);
+    const config = { url: "http://engine", token: "synthetic" };
+    const experiments = { endFrame: true, conservativeEndFrame: false, segments: false };
+    const view = render(<PreviewComponent project={p} clock={clock} config={config} experiments={experiments}
+      regionalPreview={{ clipId: saved.id, design: { kind: "trial", name: "Bounce", amount: 20, bounciness: 50 } }} />);
+    fireEvent.loadedData(view.container.querySelector("video")!);
+    expect(context.translate).toHaveBeenLastCalledWith(520, 144);
+    expect(context.globalAlpha).toBe(0.8);
+    expect(vi.mocked(context.drawImage).mock.calls.at(-1)?.slice(1)).toEqual([160, 0, 480, 360, -120, -90, 240, 180]);
+    act(() => clock.seek(20));
+    expect(context.translate).toHaveBeenLastCalledWith(520, 180);
+    view.rerender(<PreviewComponent project={p} clock={clock} config={config} experiments={experiments}
+      regionalPreview={{ clipId: saved.id, design: { kind: "trial", name: "Pop", amount: 8, bounciness: 50 } }} />);
+    act(() => clock.seek(59));
+    expect(context.scale).toHaveBeenLastCalledWith(0.7, 0.7);
+    expect(context.translate).toHaveBeenLastCalledWith(520, 180);
+    view.rerender(<PreviewComponent project={p} clock={clock} config={config} experiments={experiments} />);
+    act(() => clock.seek(20));
+    expect(vi.mocked(context.translate).mock.calls.slice(-2)).toEqual([[460, 180], [580, 180]]);
+  });
+
+  it("splits a cropped regional clip before viewport clipping", () => {
+    const saved = clip("first", 0, 0, 60);
+    saved.regionalAnimation = { version: 1, name: "Saved", layout: "vertical", regions: [
+      { entrance: { id: "entrance.fade", version: 1, durationPercent: 25 } }, {},
+    ] };
+    saved.crop = { left: 0.25, top: 0, right: 0, bottom: 0 };
+    saved.transform = { x: 0.75, y: 0.5, scale: 0.5, opacity: 0.8 };
+    const p = project(saved);
+    const context: CanvasRenderingContext2D = Object.create(null);
+    Object.assign(context, { clearRect: vi.fn(), drawImage: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      translate: vi.fn(), scale: vi.fn(), globalAlpha: 1 });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context);
+    vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(640);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(360);
+    clock.configure(fps, 60);
+    const config = { url: "http://engine", token: "synthetic" };
+    const experiments = { endFrame: true, conservativeEndFrame: false, segments: false };
+    const view = render(<PreviewComponent project={p} clock={clock} config={config} experiments={experiments} />);
+    fireEvent.loadedData(view.container.querySelector("video")!);
+    const regions = () => vi.mocked(context.drawImage).mock.calls.slice(-2).map(call => call.slice(1));
+    expect(regions()).toEqual([
+      [160, 0, 240, 360, -60, -90, 120, 180],
+      [400, 0, 240, 360, -60, -90, 120, 180],
+    ]);
+    expect(vi.mocked(context.translate).mock.calls.slice(-2)).toEqual([[460, 180], [580, 180]]);
+    const shifted = structuredClone(p);
+    shifted.tracks[0]!.clips[0]!.transform!.x = 0.875;
+    view.rerender(<PreviewComponent project={shifted} clock={clock} config={config} experiments={experiments} />);
+    act(() => clock.seek(20));
+    expect(vi.mocked(context.translate).mock.calls.slice(-2)).toEqual([[540, 180], [660, 180]]);
+  });
+
   it("renders a saved regional animation without the developer experiment and restores normal media when removed", () => {
     const saved = clip("first", 0, 0, 60);
     saved.regionalAnimation = { version: 1, name: "Saved", layout: "vertical", regions: [

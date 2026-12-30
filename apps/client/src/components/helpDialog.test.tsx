@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ANIMATION_CATALOG, EDIT_ERROR_DEFINITIONS } from "@ve/schema";
+import { CLIP_ANIMATION_OPTIONS, EDIT_ERROR_DEFINITIONS } from "@ve/schema";
+import { EditErrorNotice, ErrorHelpProvider } from "./EditErrorNotice.js";
 import { HelpDialog } from "./HelpDialog.js";
 import { APP_VERSION, CREDIT_NAME, SUPPORT_LINKS } from "../helpContent.js";
 import { readManualReports } from "../manualReports.js";
@@ -64,11 +65,12 @@ describe("offline Help", () => {
   it("lists the shared animation catalog without engine requests and marks the custom editor as future", () => {
     render(<HelpDialog health={null} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("tab", { name: "Animation catalog" }));
-    for (const preset of ANIMATION_CATALOG) {
+    for (const preset of CLIP_ANIMATION_OPTIONS) {
       expect(screen.getByRole("heading", { name: preset.name })).toBeDefined();
       expect(screen.getByText(preset.description)).toBeDefined();
     }
-    expect(screen.getByText(/Applying custom regional animations and neighboring crossfades are not available/)).toBeDefined();
+    expect(screen.getByText(/scissors in the timeline toolbar/)).toBeDefined();
+    expect(screen.getByText(/Motion Lab saves designs locally/)).toBeDefined();
   });
   it("shows truthful version and prototype information without requiring an engine or network", () => {
     const fetch = vi.fn();
@@ -223,5 +225,52 @@ describe("offline Help", () => {
     localStorage.removeItem("ve.manual-problem-reports.v1");
     fireEvent.click(screen.getByRole("button", { name: "Reload local reports" }));
     expect(screen.getByText("No manual reports are saved in this profile.")).toBeDefined();
+  });
+});
+
+describe("error actions", () => {
+  const context = { code: "INVALID_REQUEST", operation: "clip-appearance", stage: "submit",
+    outcome: "not-applied", diagnosticId: "00000000-0000-4000-8000-000000000001" } as const;
+  function setup() {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<ErrorHelpProvider health={null}>
+      <EditErrorNotice context={context} detail="C:/private/secret.mp4 token=PRIVATE" fileName="personal.mp4" />
+    </ErrorHelpProvider>);
+    return writeText;
+  }
+  afterEach(() => { Reflect.deleteProperty(navigator, "clipboard"); });
+  it("copies only on request and excludes diagnostics and free text", async () => {
+    const write = setup();
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    await screen.findByText("Code copied.");
+    expect(write).toHaveBeenCalledWith("INVALID_REQUEST");
+    fireEvent.click(screen.getByRole("button", { name: "Copy error details" }));
+    await screen.findByText("Error details copied.");
+    const report = write.mock.calls[1]![0];
+    expect(report).toContain("Outcome: not-applied");
+    expect(report).toContain("changing clip appearance");
+    expect(report).not.toMatch(/private|personal|token|secret|00000000/i);
+  });
+  it("offers a safe manual fallback after clipboard denial", async () => {
+    setup().mockRejectedValueOnce(new Error("private"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy error details" }));
+    const field = await screen.findByRole("textbox", { name: "Error text to copy" }) as HTMLTextAreaElement;
+    expect(field.value).toContain("INVALID_REQUEST");
+    expect(field.value).not.toContain("private");
+  });
+  it("opens the exact error in Help even when several operations share a code", () => {
+    setup();
+    const opener = screen.getByRole("button", { name: "View in Help" });
+    opener.focus();
+    fireEvent.click(opener);
+    const help = within(screen.getByRole("dialog", { name: "Help" }));
+    expect(help.getAllByRole("article")).toHaveLength(1);
+    expect(help.getByRole("article").textContent).toContain("editor could not send this edit");
+    fireEvent.click(help.getByRole("button", { name: "Show all matches for this code" }));
+    expect(help.getAllByRole("article").length).toBeGreaterThan(1);
+    fireEvent.click(help.getByRole("button", { name: "Close help" }));
+    expect(document.activeElement).toBe(opener);
   });
 });

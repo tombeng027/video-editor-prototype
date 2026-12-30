@@ -2,6 +2,8 @@ import { clientOrigin } from "./clientOrigin.js";
 
 export const IPC_PICK_FOLDER = "ve:pick-folder";
 export const IPC_PICK_MEDIA = "ve:pick-media";
+export const IPC_EXPORT_PRESET = "ve:export-preset";
+export const IPC_READ_PRESET = "ve:read-preset";
 export const IPC_REVEAL = "ve:reveal";
 export const IPC_WINDOW_PREFERENCE = "ve:window-preference";
 export const IPC_FRAME_MODE = "ve:frame-mode";

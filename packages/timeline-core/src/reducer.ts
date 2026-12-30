@@ -11,7 +11,7 @@ import { assetDurationInProjectFrames } from "./time.js";
 import { dialogueRows, isTextCommand, StoredProjectSchema } from "@ve/schema";
 import { applyDialogueText } from "./dialogue.js";
 import { applyTextCommand, textTracksError } from "./text.js";
-import { animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, RegionalAnimationSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
+import { phaseEffects, animationDurationError, captionCuesError, CaptionCueSchema, CanvasSizeSchema, ClipCropSchema, ClipSpeedSchema, ClipVolumeSchema, ClipZoomsSchema, RegionalAnimationSchema, rescaleAnimation, splitZooms, TrackNameSchema, TransformSchema } from "@ve/schema";
 
 export type CommandResult<P extends Project = Project> =
   | { ok: true; project: P; inverse: Command[] }
@@ -84,7 +84,7 @@ function validateClipRange(project: Project, asset: Asset, clip: Clip): CommandE
   const animationError = animationDurationError(clip.animations, clipDuration(clip));
   if (animationError) return { code: "INVALID_ANIMATION", message: animationError };
   for (const region of clip.regionalAnimation?.regions ?? []) {
-    const error = animationDurationError(region, clipDuration(clip));
+    const error = animationDurationError({ entrance: region.entrance, exit: region.exit }, clipDuration(clip));
     if (error) return { code: "INVALID_ANIMATION", message: error };
   }
   if (!ClipSpeedSchema.safeParse(clip.speed).success || (asset.kind === "image" && clip.speed !== 1)) {
@@ -864,10 +864,12 @@ export function applyCommand(project: Project, command: Command): CommandResult 
       }
       if (clip.regionalAnimation) {
         const regional = clip.regionalAnimation;
-        left.regionalAnimation = { ...regional, regions: regional.regions.map(({ entrance }) => entrance
-          ? { entrance: rescaleAnimation(entrance, clipDuration(clip), clipDuration(left)) } : {}) };
-        right.regionalAnimation = { ...regional, regions: regional.regions.map(({ exit }) => exit
-          ? { exit: rescaleAnimation(exit, clipDuration(clip), clipDuration(right)) } : {}) };
+        left.regionalAnimation = { ...regional, regions: regional.regions.map(({ entrance, effects }) => entrance
+          ? { ...(phaseEffects(effects, "entrance") && { effects: { entrance: effects!.entrance, exit: {} } }),
+            entrance: rescaleAnimation(entrance, clipDuration(clip), clipDuration(left)) } : {}) };
+        right.regionalAnimation = { ...regional, regions: regional.regions.map(({ exit, effects }) => exit
+          ? { ...(phaseEffects(effects, "exit") && { effects: { entrance: {}, exit: effects!.exit } }),
+            exit: rescaleAnimation(exit, clipDuration(clip), clipDuration(right)) } : {}) };
       }
       if (clip.zoomRanges) {
         delete left.zoomRanges;

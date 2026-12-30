@@ -1,4 +1,51 @@
-import { OPERATION_LABELS, editErrorCopy, type ErrorContext } from "@ve/schema";
+import { createContext, useContext, useState, type ReactNode } from "react";
+import type { HealthResult } from "../engine.js";
+import { HelpDialog } from "./HelpDialog.js";
+import { ErrorContextSchema, OPERATION_LABELS, editErrorCopy, type ErrorContext } from "@ve/schema";
+
+const OpenErrorHelp = createContext<((context: ErrorContext) => void) | null>(null);
+
+export function ErrorHelpProvider({ health, children }: { health: HealthResult | null; children: ReactNode }) {
+  const [problem, setProblem] = useState<ErrorContext | null>(null);
+  return <OpenErrorHelp.Provider value={setProblem}>
+    {children}
+    {problem && <HelpDialog health={health} initialError={problem} onClose={() => setProblem(null)} />}
+  </OpenErrorHelp.Provider>;
+}
+
+function ErrorActions({ context }: { context: ErrorContext }) {
+  const open = useContext(OpenErrorHelp);
+  const [status, setStatus] = useState("");
+  const [fallback, setFallback] = useState("");
+  // Build from validated fields and fixed catalog copy only. Never concatenate engine detail.
+  const copy = editErrorCopy(context);
+  const summary = [
+    "Code: " + context.code, "Operation: " + OPERATION_LABELS[context.operation],
+    "Stage: " + context.stage, "Outcome: " + context.outcome,
+    copy.title, copy.explanation, copy.impact, copy.next,
+  ].join("\n");
+  async function write(value: string) {
+    setFallback("");
+    setStatus("Copying…");
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus(value === context.code ? "Code copied." : "Error details copied.");
+    } catch {
+      setStatus("Clipboard unavailable. Select the text below and copy it manually.");
+      setFallback(value);
+    }
+  }
+  return <>
+    <div className="row error-actions">
+      <button type="button" onClick={() => void write(context.code)}>Copy code</button>
+      <button type="button" onClick={() => void write(summary)}>Copy error details</button>
+      {open && <button type="button" onClick={() => open(context)}>View in Help</button>}
+    </div>
+    <span role={status ? "status" : undefined} aria-live="polite">{status}</span>
+    {fallback && <textarea readOnly rows={fallback === context.code ? 1 : 5} aria-label="Error text to copy"
+      value={fallback} onFocus={event => event.currentTarget.select()} />}
+  </>;
+}
 
 export function EditErrorNotice({ context, detail, fileName }: { context: ErrorContext; detail: string; fileName?: string }) {
   const copy = editErrorCopy(context);
@@ -8,6 +55,8 @@ export function EditErrorNotice({ context, detail, fileName }: { context: ErrorC
     <p>{copy.catalogued ? `While ${OPERATION_LABELS[context.operation]}: ` : ""}{copy.explanation}</p>
     <p>{copy.impact}</p>
     <p>{copy.next}</p>
+    {ErrorContextSchema.safeParse(context).success &&
+      <ErrorActions key={JSON.stringify(context)} context={context} />}
     <details>
       <summary>Error details</summary>
       <p>Code: {context.code} | Stage: {context.stage} | Outcome: {context.outcome}</p>

@@ -75,6 +75,12 @@ describe("GET /health", () => {
   it("returns a valid payload including component status", async () => {
     const res = await (await make()).inject({ url: "/health?token=secret" });
     const body = HealthResponseSchema.parse(res.json());
+    expect(body.clipAnimations).toEqual(expect.arrayContaining([
+      { id: "entrance.pop", version: 2 }, { id: "exit.pop", version: 2 },
+      { id: "entrance.zoom", version: 2 }, { id: "exit.zoom", version: 2 },
+      { id: "exit.zoom", version: 1 }, { id: "exit.shrink", version: 1 },
+      { id: "entrance.bounce", version: 1 }, { id: "entrance.pop", version: 1 }, { id: "exit.pop", version: 1 },
+    ]));
     expect(body.components.map((c) => c.name)).toEqual(["engine", "ffmpeg", "ollama", "vision"]);
     expect(body.components.find((c) => c.name === "ollama")?.status).toBe("unavailable");
   });

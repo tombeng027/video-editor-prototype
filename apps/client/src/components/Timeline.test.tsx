@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ControlHints } from "./ControlHints.js";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Project } from "@ve/schema";
@@ -44,13 +45,18 @@ afterEach(() => {
 
 describe("Timeline visual editing", () => {
   it("explains timeline actions on hover and focus, including why an action is disabled", () => {
+    render(<ControlHints />);
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     const onSplit = vi.fn();
     render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
       message={null} onSelect={vi.fn()} onSplit={onSplit} onDelete={vi.fn()} onTrim={vi.fn()}
       onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
     const split = screen.getByRole("button", { name: "Split" });
+    vi.useFakeTimers();
     fireEvent.mouseEnter(split.parentElement!);
+    act(() => vi.advanceTimersByTime(999));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.getByRole("tooltip").textContent).toBe("Split a clip at the playhead (S).");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -66,12 +72,15 @@ describe("Timeline visual editing", () => {
   });
 
   it("closes immediately on hover exit but stays open when moving onto the description", () => {
+    render(<ControlHints />);
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
       message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()}
       onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
     const anchor = screen.getByRole("button", { name: "Split" }).parentElement!;
+    vi.useFakeTimers();
     fireEvent.mouseEnter(anchor);
+    act(() => vi.advanceTimersByTime(1000));
     const tooltip = screen.getByRole("tooltip");
     fireEvent.mouseLeave(anchor, { relatedTarget: tooltip });
     fireEvent.mouseEnter(tooltip);
@@ -82,6 +91,7 @@ describe("Timeline visual editing", () => {
   });
 
   it("shows only the currently hovered description even if another control has keyboard focus", () => {
+    render(<ControlHints />);
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
       message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()}
@@ -89,7 +99,9 @@ describe("Timeline visual editing", () => {
     fireEvent.focus(screen.getByRole("button", { name: "Split" }));
     expect(screen.getByRole("tooltip").textContent).toContain("Split");
     const unavailable = screen.getByRole("group", { name: "Delete unavailable" });
+    vi.useFakeTimers();
     fireEvent.mouseEnter(unavailable);
+    act(() => vi.advanceTimersByTime(1000));
     expect(screen.getAllByRole("tooltip")).toHaveLength(1);
     expect(screen.getByRole("tooltip").textContent).toBe("Select a clip to delete.");
     fireEvent.mouseLeave(unavailable);
@@ -98,16 +110,20 @@ describe("Timeline visual editing", () => {
   });
 
   it("does not keep a tooltip open after clicking its button and moving away", () => {
+    render(<ControlHints />);
     const clock = new PlayheadClock({ now: () => 0, request: () => 1, cancel: () => undefined });
     render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
       message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()}
       onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
     const button = screen.getByRole("button", { name: "Split" });
     const anchor = button.parentElement!;
+    vi.useFakeTimers();
     fireEvent.mouseEnter(anchor);
     fireEvent.pointerDown(button);
     fireEvent.focus(button);
     fireEvent.pointerUp(button);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole("tooltip")).toBeNull();
     fireEvent.mouseLeave(anchor);
     expect(screen.queryByRole("tooltip")).toBeNull();
     clock.dispose();

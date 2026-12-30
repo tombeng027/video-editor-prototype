@@ -51,16 +51,16 @@ export function TimedTextTrackLabel(props: Props) {
     }}>
       <input aria-label={`Name for ${track.name} ${kind} track`} value={name} onChange={event => setName(event.target.value)}
         disabled={disabled || track.locked} />
-      <button disabled={disabled || track.locked} title={`Rename ${kind} track`}>Rename</button>
+      <button disabled={disabled || track.locked} data-hint={`Rename ${kind} track`}>Rename</button>
     </form>
     <div className="row">
       <button disabled={disabled || track.locked} onClick={props.onAdd}
-        title={`Add ${kind} to ${track.name} at the playhead`}>{kind === "text" ? "+ Text" : "+ Subtitle"}</button>
+        data-hint={`Add ${kind} to ${track.name} at the playhead`}>{kind === "text" ? "+ Text" : "+ Subtitle"}</button>
       {visibility !== undefined && <button className="track-icon track-visibility" disabled={disabled} aria-pressed={visibility}
-        aria-label={visibility ? "Hide" : "Show"} title="Show or hide this text track"
+        aria-label={visibility ? "Hide" : "Show"} data-hint="Show or hide this text track"
         onClick={() => onCommand({ type: "UpdateTextTrack", trackId, visible: !visibility })}><Visibility size={15} aria-hidden="true" /></button>}
       <button className="track-icon track-lock" disabled={disabled} aria-pressed={track.locked} aria-label={track.locked ? "Unlock" : "Lock"}
-        title={`Lock or unlock this ${kind} track`} onClick={() => onCommand(kind === "text"
+        data-hint={`Lock or unlock this ${kind} track`} onClick={() => onCommand(kind === "text"
           ? { type: "UpdateTextTrack", trackId, locked: !track.locked }
           : { type: "ChangeDialogueTrack", trackId, change: { action: "lock", locked: !track.locked } })}>
         <TrackLock size={15} aria-hidden="true" /></button>

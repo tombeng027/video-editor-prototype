@@ -48,7 +48,7 @@ export const ClipZoomsSchema = z.array(ClipZoomSchema).superRefine((zooms, conte
 export type ZoomState = { scale: number; focus: ZoomFocus };
 const CENTER: ZoomFocus = { x: 0.5, y: 0.5 };
 
-function easedProgress(easing: ZoomEasing, progress: number): number {
+export function easedProgress(easing: ZoomEasing, progress: number): number {
   switch (easing) {
     case "linear": return progress;
     case "ease-in": return progress * progress;
@@ -57,7 +57,7 @@ function easedProgress(easing: ZoomEasing, progress: number): number {
   }
 }
 
-function easedExpression(easing: ZoomEasing, progress: string): string {
+export function easedExpression(easing: ZoomEasing, progress: string): string {
   switch (easing) {
     case "linear": return progress;
     case "ease-in": return `((${progress})*(${progress}))`;
@@ -125,11 +125,6 @@ export function zoomFocusExpression(zooms: readonly ClipZoom[], clipFrames: numb
     previous = target;
   }
   return expression;
-}
-
-/** The largest scale reached by any range, used to size slide-animation envelopes. */
-export function zoomReach(zooms: readonly ClipZoom[] | undefined): number {
-  return zooms?.length ? Math.max(1, ...zooms.flatMap((zoom) => [zoom.startScale, zoom.endScale])) : 1;
 }
 
 /** Rebase every range so split clips retain the same source-relative frame positions and motion. */

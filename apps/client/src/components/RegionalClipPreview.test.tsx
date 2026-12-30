@@ -35,20 +35,20 @@ it("renders independent canvas regions with clip-relative timing and preserves t
   const original = structuredClone(project);
   const view = render(<RegionalClipPreview project={project} active={{ asset, clip, track: project.tracks[0]! }} clock={clock}
     design={design} source={() => image} onReady={ready} />);
-  expect(frame.clearRect).toHaveBeenCalledWith(0, 0, 640, 360);
-  expect(frame.globalAlpha).toBe(0.5);
+  expect(output.clearRect).toHaveBeenCalledWith(0, 0, 640, 360);
+  expect(output.globalAlpha).toBe(0.5);
   expect(output.translate).toHaveBeenNthCalledWith(1, -320, 180);
-  expect(output.translate).toHaveBeenNthCalledWith(2, 480, 180);
+  expect(output.translate).toHaveBeenNthCalledWith(2, 400, 180);
   expect(ready).toHaveBeenCalledWith(true);
   vi.mocked(output.translate).mockClear();
   act(() => clock.seek(15));
   const halfway = vi.mocked(output.translate).mock.calls[0]![0];
   expect(halfway).toBeGreaterThan(-320);
-  expect(halfway).toBeLessThan(160);
+  expect(halfway).toBeLessThan(240);
   vi.mocked(output.translate).mockClear();
   act(() => clock.seek(30));
-  expect(output.translate).toHaveBeenNthCalledWith(1, 160, 180);
-  expect(output.translate).toHaveBeenNthCalledWith(2, 480, 180);
+  expect(output.translate).toHaveBeenNthCalledWith(1, 240, 180);
+  expect(output.translate).toHaveBeenNthCalledWith(2, 400, 180);
   expect(project).toEqual(original);
   const snapshot = { version: 1 as const, name: "Snapshot", layout: "vertical" as const,
     regions: [{ entrance: { id: "entrance.slide-left" as const, version: 1 as const, durationPercent: 50 } }, {}] };
@@ -56,7 +56,8 @@ it("renders independent canvas regions with clip-relative timing and preserves t
     design={snapshot} source={() => image} onReady={ready} />);
   vi.mocked(output.translate).mockClear();
   act(() => clock.seek(15));
-  expect(vi.mocked(output.translate).mock.calls[0]![0]).toBeLessThan(-250);
+  const t = 15 / 89; // Legacy smoothstep over a 90-frame entrance.
+  expect(vi.mocked(output.translate).mock.calls[0]![0]).toBeCloseTo(-320 + 560 * t * t * (3 - 2 * t));
   expect(screen.getByLabelText("Regional animation preview")).toBeDefined();
 });
 

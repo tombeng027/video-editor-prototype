@@ -174,7 +174,7 @@ export function PreviewText({ project, clock, controls }: { project: Project; cl
                 }} />
             </div>}
             {active && editError && <span id="text-canvas-error" role="alert" className="text-canvas-error">{editError}</span>}
-            {selected && !readOnly && !active && <span data-text-resize="true" className="text-resize-handle" title="Drag horizontally to resize text" />}
+            {selected && !readOnly && !active && <span data-text-resize="true" className="text-resize-handle" data-hint="Drag horizontally to resize text" />}
           </div>
         </foreignObject>
       </g>;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clipCanvasRect, cropWindow, fittedSize } from "./canvas.js";
+import { CREATOR_LAYOUTS } from "./animationLibrary.js";
+import { regionCanvasRect, clipCanvasRect, cropWindow, fittedSize } from "./canvas.js";
 
 describe("cropped canvas geometry", () => {
   const crop = { left: 0.25, top: 0.1, right: 0.25, bottom: 0.1 };
@@ -34,5 +35,27 @@ describe("cropped canvas geometry", () => {
     const frame = { width: 360, height: 640 }, media = { width: 640, height: 360 };
     expect(clipCanvasRect(undefined, frame, media, { left: 0, top: 0, right: 0, bottom: 0 }))
       .toEqual(clipCanvasRect(undefined, frame, media));
+  });
+});
+
+describe("object-relative motion geometry", () => {
+  it.each([640, 64])("splits the retained picture on a %ipx canvas", width => {
+    const frame = { width, height: width === 640 ? 360 : 64 };
+    const object = clipCanvasRect({ x: 0.75, y: 0.5, scale: 0.5, opacity: 0.8 }, frame, frame,
+      { left: 0.25, right: 0, top: 0, bottom: 0 });
+    const [left, right] = CREATOR_LAYOUTS.vertical.map(region => regionCanvasRect(object, region));
+    expect(left!.left * width).toBe(width === 640 ? 400 : 40);
+    expect(right!.left * width).toBe(width === 640 ? 520 : 52);
+    expect(left!.left + left!.width).toBe(right!.left);
+    expect(right!.left + right!.width).toBe(1);
+  });
+
+  it("keeps offscreen regions anchored to the object and preserves the whole layout", () => {
+    const object = { left: -0.25, top: 0.125, width: 0.75, height: 0.5 };
+    expect(regionCanvasRect(object, CREATOR_LAYOUTS.whole[0]!)).toEqual(object);
+    expect(CREATOR_LAYOUTS.quarters.map(region => regionCanvasRect(object, region)))
+      .toEqual([-0.25, 0.125, -0.25, 0.125].map((left, i) => ({
+        left, top: i < 2 ? 0.125 : 0.375, width: 0.375, height: 0.25,
+      })));
   });
 });

@@ -1,5 +1,29 @@
 # 13. Running and Manual Testing
 
+## Motion controls acceptance
+
+Save and close the app. Run `powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1`
+from the repository root. Use a disposable project with a six-second cropped,
+resized and off-center visual clip over a contrasting background.
+
+1. Set Pop entrance overshoot to 20% and exit to 0%. Only the entrance
+   overshoots. Try Zoom at 0% and 80%. The crop center stays fixed.
+2. Slide from top right at 100% then 50%. The first starts completely
+   outside the canvas, the second halfway there. Slide out to the left.
+   Compare Linear and Ease out. Timing endpoints stay fixed.
+3. Set clip opacity to 60%. Fade out to 50%. The last visible frame
+   should be at 30% opacity. Try Bounce in with Pop out and check the
+   landing against the edited position. Undo and redo.
+4. In Motion Lab use two regions with different directions. Drag a
+   distance slider, undo once and redo. Save as new, export .ubeanim,
+   review and import under a distinct name. Apply to the edited clip.
+   Change length and check that both regions retain their settings.
+5. Reopen the project and compare preview with a short MP4, including
+   the first and last frames. If available, open an older design and
+   check that untouched settings still play as before.
+
+Record any discrepancy with the phase, values and frame where it appears.
+
 ### Theme review
 
 Save your work and close the editor. From the repository root run
@@ -182,13 +206,45 @@ nested `sparse` values. `graphBytes` counts the filter description.
 These exclude process overhead. Both streams must match timestamps and
 frame hashes. Only the portrait case also compares decoded MP4 luma.
 
-### Animation creator prototype
+### Editing hints
 
-- [ ] Open Animation creator from the editor. Choose whole, vertical halves, horizontal halves and four quarters; select each region and assign different entrance and exit effects.
+- [ ] Hover for one second on entrance and exit handles. Verify passing over them briefly shows no hint. Check that right lengthens the entrance and left lengthens the exit. Start a drag before and after a hint appears. It should disappear without blocking the drag.
+- [ ] Check timeline trim, canvas resize and crop, and Motion Lab controls. Focus a slider with Tab, dismiss the hint with Escape and adjust with the arrows.
+- [ ] Turn off Show tooltips under Settings → Appearance. Check both Split and the handles, then reopen the app. Restore the preference. Errors and control labels should remain available throughout.
+
+### Motion Lab
+
+- [ ] Source build only. In Developer tools → Experiments → Open Bounce sample, play at 1× and 0.25×. Keep Drop height at 20%. At 0% Bounciness the picture lands without rebounding. At 50% check 6% and 2% rebounds and rest from frame 20. At 100% check five rebounds (16%, 12%, 6%, 3%, 1.5%) and rest from frame 50. Check the count reads one rebound at 25% and zero when Drop height is zero. Changing Bounciness should show the first peak. Set Drop height to 0% for no movement and 40% to check framing. Reopen to confirm the 20% and 50% defaults. Pop should retain its 8% default.
+
+- [ ] Source build only. Enable Settings → Developer → Show developer tools. In the editor open Developer tools → Experiments → Open Pop sample. Play at normal speed and 0.25×. Adjust Overshoot from 0% to 20%. Check the peak stays centered and Play restarts after the adjustment. Exit should jump to the return motion. Close and reopen to verify the 8% default returns without changing the project or library.
+
+- [ ] In Properties → Animations select Custom animations and a design with both phases on a cropped video. Set entrance to 30% and exit to 20%. Preview entrance should pause at clip start. Preview exit should pause 80% through the clip, rounded to frames. Play or scrub to check other layers and the crop. End preview should restore the original look without a save or Undo entry.
+- [ ] Change timing while previewing, collapse Animations or switch clips. Verify no stale preview. Check that locked tracks and sub-two-frame phases cannot start a preview.
+- [ ] In Import preset review step forward, change speed, toggle Loop and scrub. Close the review. The Motion Lab sample position and settings should remain unchanged.
+
+- [ ] With an unsaved design open, choose Library → Import preset. Cancel once, then select a previously exported .ubeanim. Play and scrub, check each region and verify the proposed name is unique. Close review and check the draft, selected region, playhead, Undo and library contents are unchanged.
+- [ ] Review again and choose Add to library once. Verify one new entry and the original unsaved draft. Choose Open design and cancel the discard prompt. Check that the draft remains. Save your work before switching designs.
+- [ ] Reopen Motion Lab and verify the saved entry persists. Re-export it into a separate folder and import into a second test profile. Check the layout, timing and effects. Review the same file again and verify a unique suggested name without overwriting the original.
+- [ ] Choose a truncated copy of a preset. Check the recovery message, close review, and reopen the intact file. Never modify the original to test a failure.
+
+- [ ] In the desktop Library select a saved design and choose Export preset. Check the filename, cancel and confirm no file appeared. Export to a disposable .ubeanim file and choose it again. Decline the native overwrite prompt and verify the original remains intact. Repeat and accept replacement.
+- [ ] Edit a loaded design. Export saved version must leave your draft unchanged. Save first must save the edits before opening the file picker. Canceling that picker leaves the library save intact. Exporting another selected design must leave the current draft alone.
+
+- [ ] Open Motion Lab with and without a clip selected. Load a saved Fade or Slide entrance. The built-in scene should remain visible. Play should include the entrance. Load again, scrub to Hold and confirm Play starts at the chosen frame.
+
+- [ ] Choose quarters and Zoom in on region 2 of the built-in scene. Add entrance Tint and Shake. Step one frame, vary duration and compare during the first half-second. Check Copy to all, Reset region and Undo. Save and reopen to confirm both effects and durations persist.
+- [ ] Apply to a copy of a project. Compare the entrance and exit in playback and export, including across another track’s cut. Split the clip, verify the matching effects on each side and Undo. Reopen the project after changing the library design and verify the applied copy remains intact.
+
+- [ ] Resize the same draft through 1440 × 900, 900 × 680 and 600 × 740. Open Library and Properties where collapsed. Release Hold to peek and close the drawer with Escape. Check draft retention and focus.
+- [ ] Play at half and double speed. Scrub while playing and verify playback pauses. Step to both ends and test Loop. Confirm the project playhead stays put.
+- [ ] Copy effects to all regions, reset one and change layout. Undo each step and redo. Search saved designs, cancel a dirty load and verify the draft survives. Confirm loading another design clears local history.
+
+- [ ] Open Motion Lab from the editor. Choose whole, vertical halves, horizontal halves and four quarters; select each region and assign different entrance and exit effects.
+- [ ] With Properties → Animations → Custom animations open, save a new design in Motion Lab. Close it and verify the new option appears without manual refresh. Check the existing selection and timing before choosing Apply animations. Confirm Undo restores the previous clip animation.
 - [ ] Play the three-second sample and verify regions move independently across the frame. Pause, resume and restart. Changing layouts with assigned effects requires confirmation before resetting them; cancel preserves the current choices.
-- [ ] Select an image or video clip and position the playhead inside it before opening the creator. Confirm the still shows the clip's saved crop, placement, opacity, zoom and existing animation at that frame over black, without other tracks or audio. A playhead outside the clip uses its start and reports that fallback.
+- [ ] In a source build with developer tools enabled, select an image or video clip and position the playhead inside it before opening the creator. Confirm the still shows the clip's saved crop, placement, opacity, zoom and existing animation at that frame over black, without other tracks or audio. A playhead outside the clip uses its start and reports that fallback.
 - [ ] In a source development build, enable Show developer tools and reopen the creator with a visual clip selected. Turn on Preview transparent regions: the checkerboard represents transparent canvas areas, including around a small or partially transparent clip. Divide the canvas, play regional effects and confirm they move over the checkerboard; the selected clip remains a still and no real lower tracks are shown. Turn the experiment off to restore black, or close and reopen the creator to confirm it resets. It must not change the project or saved design. The experiment is unavailable in production builds.
-- [ ] With Show developer tools enabled in a source development build, open the creator and turn on Complementary animation experiment. The geometric synthetic picture has transparent areas over a dark background. Assign base entrance and exit effects to different regions; use the shared Shake and Tint bars to independently set each phase to 0, 50 and 100 percent, including both effects together. The left handle measures the entrance and the right handle the exit, each within its own phase; verify dragging, arrow keys and both handles at the midpoint. Only phases with base animations have handles. Entrance effects start at the phase's outer edge and exit effects end at its outer edge; nonzero durations round to at least two frames. Play, pause and restart. Download Export synthetic sample and compare the MP4 against the preview at both ends, including moving transparent edges and unchanged regions. The sample is synthetic, silent, three seconds at 30 fps; it does not export project media or real tracks. Save a design and verify only its base animations persist; close/reopen or load a design and verify complementary choices reset. Hide developer tools while active: controls disappear without disabling the effect; re-enable them to restore controls. The experiment is unavailable in production builds and is not included in real project preview or export.
+- [ ] With Show developer tools enabled in a source development build, verify normal Motion Lab has no complementary checkbox. Close it and choose Developer tools → Experiments → Open Shake and Tint sample. The geometric synthetic picture has transparent areas over a dark background. Assign base entrance and exit effects to different regions; use the shared Shake and Tint bars to independently set each phase to 0, 50 and 100 percent, including both effects together. The left handle measures the entrance and the right handle the exit, each within its own phase; verify dragging, arrow keys and both handles at the midpoint. Only phases with base animations have handles. Entrance effects start at the phase's outer edge and exit effects end at its outer edge; nonzero durations round to at least two frames. Play, pause and restart. Download Export synthetic sample and compare the MP4 against the preview at both ends, including moving transparent edges and unchanged regions. The sample is synthetic, silent, three seconds at 30 fps; it does not export project media or real tracks. Save a design and verify only its base animations persist. Relaunch the sample or load a design and verify complementary choices reset. Reopen regular Motion Lab and check the selected clip is restored. Hide developer tools while active: controls disappear without disabling the effect; re-enable them to restore controls. The experiment is unavailable in production builds and is not included in real project preview or export.
   The source desktop launcher enables the synthetic export route; when launching the engine separately, set `$env:VE_EXPERIMENTAL_COMPLEMENTARY='1'` before `pnpm dev:engine`.
   For left/right slides, shake should move vertically in preview and export; for rise/drop, fade and zoom it remains horizontal. Very short, edge-anchored effects may occur while the picture is offscreen or be difficult to see.
 - [ ] In a source development build and a disposable project, add visual clips on two tracks. Select the upper clip, pause, open Developer tools > Experiments, load saved designs and choose one for Preview on selected clip. Play or seek: independently animated canvas regions should reveal the lower track while untouched regions retain the upper clip; test moving video as well as stills. The temporary preview replaces any regular animation visually and each entrance or exit lasts one-sixth of the clip. Crop, placement, opacity and zoom are rendered before canvas division. Clear the preview to restore the normal picture and verify save/reopen and export remain unchanged. Other playback experiments are switched off while this preview is active. The experiment resets on reload, uses a reduced-resolution canvas, may be slower or less frame-accurate, and is unavailable in production builds.
@@ -630,7 +686,9 @@ powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1
 ```
 
 - Add `-Ollama` to also start Ollama (only needed from M4, when the assistant is built).
-- To stop: run `powershell -ExecutionPolicy Bypass -File scripts\stop-app.ps1`. It first asks the desktop window to close, allowing the engine to shut down, then stops only launcher-owned processes. Closing the window yourself first is also fine.
+- Save open drafts and close the main window normally. Electron stops its engine. A hidden PowerShell helper waits for desktop exit, then stops the matching launcher-owned Vite client and releases port 5173. The helper exits after cleanup. This applies to sessions started with the updated quick-start script.
+- To restart, run the same start command. If the previous desktop has exited but its client remains, the launcher finishes cleanup before starting a new session. Wait for the window to finish closing if you see `ALREADY_RUNNING`.
+- For a stuck session, run `powershell -ExecutionPolicy Bypass -File scripts\stop-app.ps1`. Save work first. The script requests window closure and can force remaining launcher-owned processes to stop. Manually launched development servers remain separate.
 - Add `-Ollama` to stop an Ollama server **started by this launcher**. An existing Ollama service, unrelated Electron apps, manually launched engines/vision services, and other dev servers are left alone.
 - Logs and process identities go to `%LOCALAPPDATA%\VideoEditorPrototype\launcher\<project-key>`. Process IDs are checked against their creation times before stopping them.
 - Descendant identities are recorded before termination, so a retry can stop a surviving child even if its parent has exited. An incomplete shutdown returns a nonzero exit code, not a success message.
@@ -655,7 +713,7 @@ With the app and any launcher-owned Ollama stopped, and port 5173 free (port 114
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-launcher.ps1
 ```
 
-This briefly opens the app and checks startup, duplicate refusal, port conflicts, process identity checks, owned shutdown, and preservation of an existing Ollama-compatible service. It creates synthetic test servers when needed, does not run AI models, and never stops an existing Ollama. Do not run while using the app.
+This opens test windows and checks startup, duplicate refusal, port conflicts, process identity checks, ordinary window closure, port release, rapid restart, manual shutdown and preservation of an existing Ollama-compatible service. It creates synthetic test servers when needed, does not run AI models, and never stops an existing Ollama. Do not run while using the app.
 
 It also checks missing dependency recovery instructions, readiness timeout, early process exit, and rollback after failed desktop startup. An unexpected child exit includes the last stdout/stderr lines in the test failure. A separate suite lock prevents simultaneous test runs. The Windows CI job explicitly installs the Electron binary before these checks; desktop availability on the hosted runner is verified by the test itself.
 
