@@ -1,3 +1,4 @@
+import type { PreviewTimeout } from "../previewErrors.js";
 import { useEffect, useRef, useState } from "react";
 import { errorFingerprint, findErrorDefinition, type ErrorContext } from "@ve/schema";
 import type { EngineConfig } from "../engine.js";
@@ -5,7 +6,7 @@ import { recordUnknownEditError } from "../projectApi.js";
 import { EditErrorNotice } from "./EditErrorNotice.js";
 
 export function RecoveryErrorNotice({ config, problem, recordUnknown = true }: {
-  config: EngineConfig; problem: { context: ErrorContext; detail: string }; recordUnknown?: boolean;
+  config: EngineConfig; problem: { context: ErrorContext; detail: string; timeoutState?: PreviewTimeout }; recordUnknown?: boolean;
 }) {
   const [recordingFailed, setRecordingFailed] = useState(false);
   const recorded = useRef(new Set<string>());

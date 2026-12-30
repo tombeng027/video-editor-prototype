@@ -6,6 +6,15 @@ Save and close the app. Run `powershell -ExecutionPolicy Bypass -File scripts\st
 from the repository root. Use a disposable project with a six-second cropped,
 resized and off-center visual clip over a contrasting background.
 
+Start a few frames before the animated clip and play past its end. Repeat
+with Zoom, Fade and diagonal Slide. Confirm the playhead advances past
+five seconds without needing Retry. Keep Pop and Bounce as controls.
+
+If playback times out, use Copy error details before Retry. Leave tracing
+off for the baseline. Record the active direction, duration and distance.
+For Slide compare no motion, entrance only, exit only and both from the
+same start point. Note any intermittent stall even if retry succeeds.
+
 1. Set Pop entrance overshoot to 20% and exit to 0%. Only the entrance
    overshoots. Try Zoom at 0% and 80%. The crop center stays fixed.
 2. Slide from top right at 100% then 50%. The first starts completely

@@ -2123,7 +2123,55 @@ describe("preview clip boundary contract", () => {
     expect(audio.muted).toBe(false);
   });
 
-  it("times out a pending play even if canplay fires again", () => {
+  it("keeps advancing past a recovered video wait and still times out a later real stall", () => {
+    vi.useFakeTimers();
+    try {
+      let now = 0;
+      let tick: (() => void) | undefined;
+      clock.dispose();
+      clock = new PlayheadClock({
+        now: () => now,
+        request: callback => { tick = callback; return 1; },
+        cancel: () => { tick = undefined; },
+      });
+      const p = project(clip("video", 0, 0, 900));
+      p.assets[0]!.durationFrames = 900;
+      vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(30);
+      const view = show(p, 900);
+      const video = view.container.querySelector("video")!;
+      act(() => clock.seek(585));
+      act(() => clock.play());
+      // A queued waiting event can arrive after enough data has already loaded.
+      fireEvent.waiting(video);
+      expect(clock.buffering).toBe(false);
+      const advance = (ms: number) => {
+        now += ms;
+        time = 585 / 30 + now / 1000;
+        const scheduled = tick;
+        tick = undefined;
+        if (!scheduled) throw new Error("Missing playback tick");
+        act(() => { scheduled(); vi.advanceTimersByTime(ms); });
+      };
+      for (let i = 0; i < 50; i++) advance(100);
+      expect(clock.frame).toBe(735);
+      expect(screen.queryByRole("alert")).toBeNull();
+      advance(100);
+      expect(clock.frame).toBe(738);
+      vi.spyOn(video, "readyState", "get").mockReturnValue(2);
+      fireEvent.waiting(video);
+      expect(clock.buffering).toBe(true);
+      act(() => vi.advanceTimersByTime(4999));
+      expect(screen.queryByRole("alert")).toBeNull();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByRole("alert").textContent).toContain("Player: video | Pending: playback");
+      expect(clock.playing).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("copies a pending play timeout without tracing or source paths even if canplay fires again", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     vi.useFakeTimers();
     try {
       vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockReturnValue(true);
@@ -2134,7 +2182,17 @@ describe("preview clip boundary contract", () => {
       act(() => vi.advanceTimersByTime(5000));
       expect(clock.playing).toBe(false);
       expect(screen.getByRole("alert").textContent).toContain("within 5 seconds");
-    } finally { vi.useRealTimers(); }
+      expect(writeText).not.toHaveBeenCalled();
+      await act(async () => fireEvent.click(screen.getByText("Copy error details")));
+      const copied = writeText.mock.calls[0]![0];
+      expect(copied).toContain("Player: video | Pending: start | Timeline frames: 0 → 0");
+      expect(copied).toContain("Ready: 4");
+      expect(copied).not.toMatch(/Synthetic|http:|proxy|token=|Preview video did not/);
+    } finally {
+      vi.useRealTimers();
+      if (previous) Object.defineProperty(navigator, "clipboard", previous);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("cancels the startup deadline when the user pauses before play resolves", async () => {
@@ -2195,6 +2253,7 @@ describe("preview clip boundary contract", () => {
       expect(clock.playing).toBe(false);
       expect(clock.buffering).toBe(false);
       expect(screen.getByRole("alert").textContent).toContain("within 5 seconds");
+      expect(screen.getByRole("alert").textContent).toContain("Player: audio | Pending: playback");
       expect(screen.getByRole("button", { name: "Retry audio" })).toBeDefined();
     } finally { vi.useRealTimers(); }
   });

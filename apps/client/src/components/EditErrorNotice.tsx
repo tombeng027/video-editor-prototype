@@ -1,3 +1,4 @@
+import { timeoutSummary, type PreviewTimeout } from "../previewErrors.js";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { HealthResult } from "../engine.js";
 import { HelpDialog } from "./HelpDialog.js";
@@ -13,17 +14,18 @@ export function ErrorHelpProvider({ health, children }: { health: HealthResult |
   </OpenErrorHelp.Provider>;
 }
 
-function ErrorActions({ context }: { context: ErrorContext }) {
+function ErrorActions({ context, timeoutState }: { context: ErrorContext; timeoutState?: PreviewTimeout }) {
   const open = useContext(OpenErrorHelp);
   const [status, setStatus] = useState("");
   const [fallback, setFallback] = useState("");
-  // Build from validated fields and fixed catalog copy only. Never concatenate engine detail.
+  // Build from validated fields and fixed catalog copy and validated timeout fields only. Never concatenate engine detail.
   const copy = editErrorCopy(context);
   const summary = [
     "Code: " + context.code, "Operation: " + OPERATION_LABELS[context.operation],
     "Stage: " + context.stage, "Outcome: " + context.outcome,
     copy.title, copy.explanation, copy.impact, copy.next,
-  ].join("\n");
+    timeoutSummary(context, timeoutState),
+  ].filter(Boolean).join("\n");
   async function write(value: string) {
     setFallback("");
     setStatus("Copying…");
@@ -47,7 +49,7 @@ function ErrorActions({ context }: { context: ErrorContext }) {
   </>;
 }
 
-export function EditErrorNotice({ context, detail, fileName }: { context: ErrorContext; detail: string; fileName?: string }) {
+export function EditErrorNotice({ context, detail, fileName, timeoutState }: { timeoutState?: PreviewTimeout; context: ErrorContext; detail: string; fileName?: string }) {
   const copy = editErrorCopy(context);
   return <section className="recovery-notice" role="alert" aria-label={context.operation.startsWith("export") ? "Export problem" : context.operation.startsWith("preview") ? "Preview problem" : context.operation === "import" ? "Import problem" : "Edit problem"}>
     <strong>{copy.title}</strong>
@@ -56,12 +58,13 @@ export function EditErrorNotice({ context, detail, fileName }: { context: ErrorC
     <p>{copy.impact}</p>
     <p>{copy.next}</p>
     {ErrorContextSchema.safeParse(context).success &&
-      <ErrorActions key={JSON.stringify(context)} context={context} />}
+      <ErrorActions key={JSON.stringify([context, timeoutState])} context={context} timeoutState={timeoutState} />}
     <details>
       <summary>Error details</summary>
       <p>Code: {context.code} | Stage: {context.stage} | Outcome: {context.outcome}</p>
       {context.diagnosticId && <p>Diagnostic ID: {context.diagnosticId}</p>}
       <p>{detail}</p>
+      {timeoutState && <p>{timeoutSummary(context, timeoutState)}</p>}
       {!copy.catalogued && <p>This problem has no matching help definition yet. A local development follow-up is being recorded; recording failures are shown separately.</p>}
     </details>
   </section>;

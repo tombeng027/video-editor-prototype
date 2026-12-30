@@ -2,6 +2,17 @@
 
 [Back to index](./README.md)
 
+## Preview timeout evidence
+
+For PREVIEW_READY_TIMEOUT the client samples the player immediately before
+cancellation. Error details and Copy error details include player type,
+pending operation (start, frame readiness or playback recovery), timeline
+frames at timer start and expiry, media readiness and network state codes,
+and seeking, paused and ended flags. These values describe symptoms.
+They cannot establish file damage or the cause of a stall. The snapshot
+stays with the notice in memory. No media paths, URLs, raw errors or
+project identifiers enter the snapshot. Copy before retrying.
+
 ## Approved priority
 
 Improve edit/save recovery before animations and transitions. First deliver a shared

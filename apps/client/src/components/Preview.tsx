@@ -197,9 +197,18 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     clock.release(owner);
   }, [cancelStart, clearTimer, clock, finish, owner]);
   const timeout = useCallback((el: HTMLMediaElement) => {
-    if (timer.current !== null) return;
+    if (timer.current !== null || (!waiting.current && !pending.current)) return;
+    const from = clock.frame;
     timer.current = setTimeout(() => {
       timer.current = null;
+      if (!waiting.current && !pending.current) return;
+      // Capture before cancellation and pause change the evidence.
+      const problem = previewProblem("PREVIEW_READY_TIMEOUT", `Preview ${kind} did not become ready to play within 5 seconds.`);
+      problem.timeoutState = {
+        player: kind, pending: pending.current ? "start" : waiting.current || "unknown",
+        from, frame: clock.frame, readyState: el.readyState, networkState: el.networkState,
+        seeking: el.seeking, paused: el.paused, ended: el.ended,
+      };
       failed.current = true;
       finish("seek", "timeout");
       finish("readiness", "timeout");
@@ -209,7 +218,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
       setLoading(false);
       waiting.current = false;
       clock.release(owner);
-      onError(previewProblem("PREVIEW_READY_TIMEOUT", `Preview ${kind} did not become ready to play within 5 seconds.`));
+      onError(problem);
     }, 5000);
   }, [cancelStart, clock, finish, kind, onError, owner]);
   const wait = useCallback((el: HTMLMediaElement, reason: "frame" | "playback" = "frame") => {
@@ -219,6 +228,9 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     begin("readiness");
     setLoading(true);
     clock.hold(owner);
+    // Holding can synchronously run sync → ready and even begin a new play().
+    // Leave that recovered player and its own start deadline alone.
+    if (!waiting.current) return;
     cancelStart();
     timeout(el);
   }, [begin, cancelStart, clock, owner, timeout]);
