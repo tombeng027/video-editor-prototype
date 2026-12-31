@@ -221,7 +221,8 @@ try {
   $restartMutex = Enter-LauncherLock -WaitMilliseconds 5000
   try {
     $window = Find-OwnedProcess $relaunch.desktop
-    Assert-True ($window.CloseMainWindow() -and $window.WaitForExit(15000)) "Rapid restart desktop exits"
+    Assert-True ($window.CloseMainWindow()) "Rapid restart window close requested"
+    Assert-True ($window.WaitForExit(15000)) "Rapid restart desktop exits"
     $pending = Read-LauncherState
     Assert-True ([bool](Find-OwnedProcess $pending.client)) "Client still running before restart cleanup"
     Complete-ClosedDesktop $pending $relaunch.desktop $testState.client
@@ -259,6 +260,8 @@ try {
   } finally {
     $env:PROJECTS_DIR = $oldProjects
   }
+  & node "$root\apps\desktop\scripts\check-startup-close.mjs"
+  Assert-True ($LASTEXITCODE -eq 0) "Close during navigation exits quietly and real load failures still report"
   Write-Host "All launcher integration checks passed."
 } finally {
   try {

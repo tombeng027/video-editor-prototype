@@ -186,8 +186,16 @@ async function createWindow() {
   win.webContents.on("will-navigate", (event, url) => {
     if (!isTrustedSender(url, CLIENT_URL)) event.preventDefault();
   });
+  let closing = false;
+  win.once("close", () => { closing = true; });
   win.once("closed", () => app.quit());
-  await win.loadURL(CLIENT_URL);
+  try {
+    await win.loadURL(CLIENT_URL);
+  } catch (error) {
+    // Closing during navigation rejects loadURL. A modal startup error here
+    // would block quit even though the user has already closed the window.
+    if (!closing && !win.isDestroyed()) throw error;
+  }
 }
 
 app.whenReady().then(async () => {
