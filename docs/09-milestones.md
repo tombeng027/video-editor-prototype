@@ -6,11 +6,11 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
-**January 1, 2027 · Launcher fixed and PR #13 updated.**
+**January 1, 2027 · Launcher fixed and PR #13 merged.**
 [PR #13](https://github.com/tombeng027/video-editor-prototype/pull/13)
-now includes the playback deadline fix and the close-during-startup
+merged into main at `c69e47f` with the playback deadline fix and close-during-startup
 guard. All three [CI checks](https://github.com/tombeng027/video-editor-prototype/actions/runs/53047242186)
-passed at `e68a810`. Keep the draft pending [combined Motion acceptance](13-run-and-manual-testing.md#motion-controls-acceptance).
+passed at `e68a810`. Retain the [combined Motion acceptance](13-run-and-manual-testing.md#motion-controls-acceptance) for candidate verification.
 The separate `feat/editor-stabilization` checkpoint targets Export,
 Settings, Help, development diagnostics and release documentation.
 372 focused checks, client typecheck and changed client lint passed locally.
