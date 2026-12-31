@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ErrorContext } from "@ve/schema";
 import { safeErrorContext } from "./editErrors.js";
 
-const timeoutState = z.strictObject({
+export const timeoutState = z.strictObject({
   player: z.enum(["video", "audio"]),
   pending: z.enum(["start", "frame", "playback", "unknown"]),
   from: z.int().nonnegative(), frame: z.int().nonnegative(),

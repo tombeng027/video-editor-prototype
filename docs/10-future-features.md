@@ -11,6 +11,17 @@ start trim and Alt+drag for end trim. Keep plain dragging available for moves.
 If revisited, check shortcut conflicts, remapping and Help across zoom levels.
 No modifier trim shortcuts are active.
 
+## Deferred — independent video and SRT choices for every Text track
+
+December 31, 2026. Outside the January 3 candidate scope. Keep the current
+workflow simple. Visible Text titles render in MP4, subtitle tracks use
+Burn in captions and per-track burn choices, and SRT selection is independent.
+
+Revisit only if editor feedback shows a need to exclude visible titles
+from a particular video export without changing timeline visibility.
+The proposal would give every Text track separate video and SRT controls.
+Review styling, timing and saved-project compatibility before implementation.
+
 ## Brief preview speedups
 
 Deferred December 27 after a [partial listening pass](24-product-polish.md#audio-across-cuts-manual-acceptance).

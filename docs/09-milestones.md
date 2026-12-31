@@ -6,13 +6,182 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**January 1, 2027 · Launcher fixed and PR #13 merged.**
+[PR #13](https://github.com/tombeng027/video-editor-prototype/pull/13)
+merged into main at `c69e47f` with the playback deadline fix and close-during-startup
+guard. All three [CI checks](https://github.com/tombeng027/video-editor-prototype/actions/runs/53047242186)
+passed at `e68a810`. Retain the [combined Motion acceptance](13-run-and-manual-testing.md#motion-controls-acceptance) for candidate verification.
+The separate `feat/editor-stabilization` checkpoint targets Export,
+Settings, Help, development diagnostics and release documentation.
+372 focused checks, client typecheck and changed client lint passed locally.
+Keep the local sample preset out of version control.
+
+**January 1, 2027 · Development Recorder event coverage.**
+Selection, animation requests and results, completed scrubs, transport,
+media start/wait outcomes, timeout snapshots and retry are wired locally.
+[Evidence D9](28-release-review.md#evidence-log) records 351 focused
+checks. Basic owner capture accepted (D10). The [muted comparison](27-developer-tools.md#january-1-playback-comparison)
+showed audio pauses in both conditions (D11). Keep listening, input response,
+resource use and package verification open for the January 2 review.
+Keep the Recorder development-only through the scope cutoff unless the
+remaining privacy, performance and package checks are met. Leave the
+January 2 review and January 3 candidate decisions separate.
+
+**December 31, 2026 · Recorder controls in source development builds.**
+Manual markers, elapsed time, stop, review, copy and discard are available.
+[Evidence D8](28-release-review.md#evidence-log) covers focused checks.
+[Manual acceptance](13-run-and-manual-testing.md#diagnostic-recorder-acceptance)
+is pending. Next connect clip selection, animation outcomes and preview
+events under the existing [scope](27-developer-tools.md#candidate-scope).
+Keep production access disabled pending privacy and playback checks.
+
+**December 31, 2026 · Diagnostic Recorder session core.**
+[Slice 1](27-developer-tools.md#candidate-scope) is implemented locally.
+24 focused recorder and Help checks passed (release evidence D7).
+Next add source-only dock controls, visible status and project lifecycle
+handling. Recording is not yet connected to the editor or packaged build.
+Shared workflow ideas are parked in the [review record](28-release-review.md#shared-toolkit-candidates).
+
+**December 31, 2026 · Help accuracy pass.**
+48 guides now include searchable crop and undo/redo instructions. Updated
+subtitle delivery, regular versus experimental effects, theme and audio guidance.
+[Release evidence D6](28-release-review.md#evidence-log) records 218 focused
+checks and the outstanding candidate acceptance. L10 remains partial.
+
+**December 31, 2026 · Offline Help implemented locally.**
+How to use now has 46 task guides across nine categories, search and
+illustrated steps. Animation catalog offers nine on-demand Ube Pao
+examples. Error lookup and recovery remain available offline.
+217 focused Help, modal, palette and animation checks passed, along with
+client typecheck, focused lint and build (existing bundle warning).
+Isolated Electron checks found no horizontal panel overflow across six
+tabs at 390×660, 610×450 and 1200×760. [Manual acceptance](13-run-and-manual-testing.md#help-acceptance)
+and packaged verification remain open. Next planned work is the bounded
+Diagnostic Recorder. Defer contextual Help links.
+
+**December 31, 2026 · Settings polish implemented locally.**
+The owner accepted the Export layout and confirmed the existing burn-in
+scope. Keep independent video controls for all Text tracks in the backlog.
+Settings preserves custom dimensions across section changes until the
+dialog closes. Unsaved custom sizes are flagged. Existing defaults and
+profile storage are unchanged. Help and Settings use the same Developer
+tools switch. See [Settings acceptance](13-run-and-manual-testing.md#settings-acceptance).
+
+159 modal, Help and hint checks passed. A second pass covered desktop
+window state, appearance, theme palette and Help (39 checks including
+repeated Help coverage). Typecheck, focused lint and build passed with
+the existing bundle warning. All sections fit isolated Electron windows
+at 390×660, 610×450 and 1200×760 using a simulated desktop preference
+bridge. Actual relaunch and packaged acceptance remain separate.
+
+**December 31, 2026 · Export Manager implemented locally.**
+The [client manager](25-system-ownership.md#export) separates review,
+submission and recovery from presentation. Export now separates selected
+files, submitted settings and next choices. A recovered job without a
+review cannot confirm its file choices from encoder settings alone.
+No engine, format, project or render changes. The lifecycle phase is
+available to future diagnostics. No recorder or telemetry is running.
+
+Local verification passed 217 focused tests in eight files, client
+typecheck, changed-file lint and client build (existing bundle size warning).
+The isolated Electron delivery smoke verified synthetic MP4 and SRT
+outputs, worker loss and cancellation. Separate Electron layout checks
+with fixture responses at 1200×760, 860×605 and 390×660 found no horizontal
+overflow and visible actions. Complete the [editor walkthrough](13-run-and-manual-testing.md#export-manager-acceptance)
+before candidate sign-off. The packaged app remains unverified.
+
+
+**December 30, 2026 · Playback checkpoint closed locally.** The owner
+confirmed Zoom, Fade and diagonal Slide through the clip end. Commit
+`3c56aaa` includes the fix and safe diagnostics. Draft PR #13 still
+points to `b956e6a` at this review. Include the fix in any candidate.
+Keep the personal .ubeanim sample out of Git.
+
+### January 3 Windows candidate
+
+Track checks, findings and decisions in the [release review record](28-release-review.md).
+
+**December 30 through January 1** — fix confirmed high-impact issues,
+update docs and pursue the four bounded improvements below. Stop expanding
+scope at the end of January 1. On **January 2, 2027** run the
+[full app, project and release review](21-public-test-release-plan.md#january-2027-readiness-review).
+Reserve **January 3** for the exact Windows build and retests.
+Separate local acceptance from public distribution.
+
+#### Evidence and blockers
+
+- **Local candidate:** no confirmed current showstopper found in this
+  focused pass. Still verify launch, project save/reopen, remaining
+  [Motion acceptance](13-run-and-manual-testing.md#motion-controls-acceptance),
+  short MP4 playback and caption delivery on the actual candidate.
+  Record the revision, build and results. The previous ZIP predates the fix.
+- **Export:** the local follow-up store contains one historical
+  EXPORT_FAILED group, five occurrences on November 19. Preserve the
+  December 2 deferral unless a new occurrence supplies fresh evidence.
+  On recurrence capture the build, settings, stage and diagnostic ID.
+- **Playback:** retain the dense-cut audio speed report for tester feedback.
+  Escalate a repeatable interruption or export mismatch. Do not reopen
+  broad playback tuning on the strength of the resolved timeout.
+- **Distribution hold:** [R3 inventory](22-third-party-inventory.md)
+  remains open, including FFmpeg/Electron and fresh package notices.
+  Check [branding](../TRADEMARK.md) and asset permissions separately.
+- **Focused checks:** 255 tests across client preview, Help, export
+  settings/status and engine export passed. One filtered modal test
+  passed. These checks do not certify the packaged app.
+
+#### Candidate improvements in priority order
+
+1. **Export.** Start with the existing delivery and readiness review.
+   Make the planned MP4, burn-in and combined/per-track SRT choices clear
+   together, including subtitle-only output. Remove stale Dialogue wording
+   where the UI now uses Text. Verify the summary against actual files,
+   cancellation and recovery. Preserve rendering and overwrite rules.
+2. **Settings.** Review Media, Timeline, Appearance and Developer for
+   consistent labels, profile scope and discoverability. Verify keyboard
+   navigation and compact layout, relaunch persistence and that the
+   developer switch stays in sync with Help. Avoid preference migrations.
+3. **Help.** Align Motion Lab, export and recovery instructions with the
+   visible controls. Include the safe timeout-copy path and distinguish
+   development-only controls. A tester should reach the relevant guide
+   from an error and return without losing the edit.
+4. **[Diagnostic Recorder](27-developer-tools.md#candidate-scope).**
+   Begin with the event contract while reviewing the other surfaces.
+   Target a small opt-in session covering a property change through
+   playback and recovery. Include it for packaged testers only after
+   privacy, responsiveness and build checks. If it misses the cutoff,
+   retain the accepted timeout snapshot and existing reporting tools.
+
+Project loss, inability to launch or reopen, blocked editing, repeatable
+playback failure and wrong or failed output supersede optional polish.
+For each change record user impact, reproduction, risk, verification
+and remaining limitations. Defer broad redesigns and unverified features.
+
+### Earlier checkpoints
+
+**December 30 · False preview timeout fixed locally and accepted.**
+Slide, Zoom and Fade intermittently stopped near the clip end. The video
+snapshot showed no pending operation while the timeline advanced 585 → 735.
+A queued waiting event can recover synchronously during clock.hold. The
+outer handler then started a stale five-second timer. Preserve the recovered
+state and require an outstanding wait or play request for the deadline.
+No clock or timeout length changes. Copy error details before retry if it recurs.
+
+A simulated regression reproduced those frames before the fix, then advanced
+past 735 and verified a subsequent genuine stall still times out. 159 preview
+and Help tests, client typecheck, focused lint and client build passed.
+An isolated Electron Preview using the saved test project and real media
+advanced beyond the cropped clip on Zoom, Fade, Slide, Pop and Bounce with
+Pop exit. The waiting event was injected after readiness, not observed
+naturally. The owner subsequently confirmed normal playback on all three
+previously failing cases.
+
 **December 30 · [Motion controls checkpoint](26-motion-lab.md#shared-motion-controls).**
 Pop, eight-way Slide with distance, Fade opacity and easing are ready in
 Properties and Motion Lab. Saved designs, clip snapshots and portable files
 carry settings through retiming. Supersedes the individual checks below.
 Local typecheck, lint, all 1,643 tests across 94 files and both client
 and desktop builds passed. Vite flagged the main bundle size.
-Next run [one combined acceptance pass](13-run-and-manual-testing.md#motion-controls-acceptance)
+Use [one combined acceptance pass](13-run-and-manual-testing.md#motion-controls-acceptance)
 after a full relaunch. Keep advanced motion and keyframes deferred.
 
 **December 30 · [Configurable Pop](26-motion-lab.md#regular-pop).**

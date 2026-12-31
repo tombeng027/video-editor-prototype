@@ -52,6 +52,8 @@ The prototype targets **PC first**. Mobile and standalone on-device editing are 
 | 24 | [Product Polish](24-product-polish.md) | Editor priorities and acceptance evidence |
 | 25 | [System Ownership](25-system-ownership.md) | Shared behavior, responsibilities and boundaries |
 | 26 | [Motion Lab](26-motion-lab.md) | Workspace review, editing roadmap, portable preset proposal and recovery tests |
+| 27 | [Developer Tools](27-developer-tools.md) | Diagnostic session recorder plan, privacy boundaries and acceptance tests |
+| 28 | [Release Review](28-release-review.md) | January 2027 evidence, checklist, scores and decisions |
 
 ## Key decisions at a glance
 

@@ -1,3 +1,5 @@
+import { observeTransport } from "../diagnosticEvents.js";
+import { createDiagnosticRecorder } from "../diagnosticRecorder.js";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode, useState, type ComponentProps } from "react";
@@ -2123,7 +2125,7 @@ describe("preview clip boundary contract", () => {
     expect(audio.muted).toBe(false);
   });
 
-  it("keeps advancing past a recovered video wait and still times out a later real stall", () => {
+  it.each([false, true])("keeps advancing past a recovered video wait and still times out a later real stall (recording %s)", recording => {
     vi.useFakeTimers();
     try {
       let now = 0;
@@ -2140,6 +2142,10 @@ describe("preview clip boundary contract", () => {
       const view = show(p, 900);
       const video = view.container.querySelector("video")!;
       act(() => clock.seek(585));
+      const recorder = createDiagnosticRecorder();
+      const disconnect = recording ? observeTransport(clock, recorder.start({
+        fps: p.settings.fps, width: p.settings.width, height: p.settings.height,
+      })!) : undefined;
       act(() => clock.play());
       // A queued waiting event can arrive after enough data has already loaded.
       fireEvent.waiting(video);
@@ -2165,6 +2171,24 @@ describe("preview clip boundary contract", () => {
       act(() => vi.advanceTimersByTime(1));
       expect(screen.getByRole("alert").textContent).toContain("Player: video | Pending: playback");
       expect(clock.playing).toBe(false);
+      if (recording) {
+        fireEvent.click(screen.getByRole("button", { name: "Retry preview" }));
+        disconnect?.();
+        recorder.stop();
+        const rows = recorder.review().split("\n").slice(1).map(line => JSON.parse(line));
+        const waits = rows.filter(r => r.event.kind === "wait");
+        expect(waits.length).toBeGreaterThanOrEqual(2);
+        const recovery = rows.find(r => r.event.kind === "recovered" && r.event.operation === waits[0].event.operation);
+        expect(recovery.frame).toBe(585);
+        const timeouts = rows.filter(r => r.event.kind === "PREVIEW_READY_TIMEOUT");
+        expect(timeouts).toHaveLength(1);
+        expect(timeouts[0]).toMatchObject({ bookmark: true, frame: 738,
+          event: { state: { player: "video", pending: "playback", readyState: 2 } } });
+        expect(timeouts[0].event.operation).not.toBe(waits[0].event.operation);
+        expect(rows.find(r => r.event.kind === "retry").seq).toBeGreaterThan(timeouts[0].seq);
+        expect(rows.some(r => r.event.kind === "play")).toBe(true);
+        expect(rows.some(r => r.event.kind === "pause")).toBe(true);
+      }
     } finally { vi.useRealTimers(); }
   });
 
@@ -2246,6 +2270,10 @@ describe("preview clip boundary contract", () => {
       p.assets[0]!.kind = "audio";
       p.tracks[0]!.kind = "audio";
       const view = show(p, 90);
+      const recorder = createDiagnosticRecorder();
+      const disconnect = observeTransport(clock, recorder.start({
+        fps: p.settings.fps, width: p.settings.width, height: p.settings.height,
+      })!);
       act(() => clock.play());
       fireEvent.waiting(view.container.querySelector("audio")!);
       expect(screen.getByText("Loading audio...")).toBeDefined();
@@ -2254,7 +2282,16 @@ describe("preview clip boundary contract", () => {
       expect(clock.buffering).toBe(false);
       expect(screen.getByRole("alert").textContent).toContain("within 5 seconds");
       expect(screen.getByRole("alert").textContent).toContain("Player: audio | Pending: playback");
-      expect(screen.getByRole("button", { name: "Retry audio" })).toBeDefined();
+      fireEvent.click(screen.getByRole("button", { name: "Retry audio" }));
+      disconnect();
+      recorder.stop();
+      const rows = recorder.review().split("\n").slice(1).map(line => JSON.parse(line));
+      const wait = rows.find(r => r.event.kind === "wait");
+      const timeout = rows.find(r => r.event.kind === "PREVIEW_READY_TIMEOUT");
+      expect(timeout).toMatchObject({ bookmark: true, event: {
+        operation: wait.event.operation, state: { player: "audio", pending: "playback" },
+      } });
+      expect(rows.find(r => r.event.kind === "retry" && r.event.player === "audio").seq).toBeGreaterThan(timeout.seq);
     } finally { vi.useRealTimers(); }
   });
 

@@ -156,6 +156,47 @@ See the [import plan](15-captions-concept.md#unified-text-import-plan).
 
 ## Ownership map
 
+### Diagnostic Recorder
+
+The [recorder](../apps/client/src/diagnosticRecorder.ts) owns validation,
+bounded storage, aliases and the manual summary. The development editor
+starts and stops [observers](../apps/client/src/diagnosticEvents.ts) on its
+own clock. Command receipts own edit outcomes. Each player reports its
+own readiness and start results. Timeline records only the final scrub.
+Observers never control playback, resolve edits or start an upload.
+Capture a session handle when work begins and use that same handle for
+its result. See [coverage and limits](27-developer-tools.md#candidate-scope).
+
+### Offline Help
+
+`helpContent.ts` owns guide IDs, categories and steps. `HelpGuides`
+renders and searches that same collection for desktop and compact views.
+Keep instructions usable without the illustrations. `HelpMotion` uses
+the schema preset catalog, Motion Controls defaults and shared transform
+sampler on a fixed teaching stage. It owns one cancellable mascot animation
+and never opens media or drives the project clock. The schema remains
+authoritative for error codes. Help and Settings share DeveloperToolsSwitch.
+Keep report drafts under the existing report panel and dialog close guards.
+
+### Export
+
+- The client [Export Manager](../apps/client/src/components/useExportManager.ts) owns draft choices, review requests, the
+  submitted plan snapshot, request identity, status polling and cancellation.
+  The [dialog](../apps/client/src/components/ExportDialog.tsx) routes explicit actions. The [summary](../apps/client/src/components/ExportSummary.tsx) presents its state. Keep lifecycle
+  observations free of file paths, raw engine messages and project names.
+- DeliveryReview and planSubtitleOutput own eligibility, video timing,
+  selected subtitle counts, warnings and file grouping. Only a matching
+  review may start an export. A recovered foreign job has no local plan.
+- Exporter owns rendering, cancellation cleanup, validation and publishing.
+  Only returned paths confirm completed files. Never infer an MP4 from
+  encoder settings alone. The editor cannot override the engine's decision.
+
+### Other systems
+
+The proposed [diagnostic recorder](27-developer-tools.md#one-owner-and-a-narrow-event-contract)
+owns capture and report formatting. Editor, playback and engine owners retain
+all decisions about commands, state and recovery.
+
 For Motion Lab changes, use the [design, preview and interchange boundaries](26-motion-lab.md#ownership-and-safeguards).
 The local library and applied project copies have separate lifetimes.
 

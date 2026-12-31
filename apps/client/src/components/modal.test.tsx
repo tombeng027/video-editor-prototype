@@ -630,7 +630,7 @@ describe("shared modal input policy", () => {
     const toggle = (checked: boolean) => {
       fireEvent.click(screen.getByRole("button", { name: "Settings" }));
       fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
-      fireEvent.click(screen.getByRole("switch", { name: "Show dialogue overlaps", checked }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show subtitle overlaps", checked }));
       fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
     };
     const view = render(<Editor {...props} />);
@@ -657,9 +657,9 @@ describe("shared modal input policy", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full"); });
-    fireEvent.click(screen.getByRole("switch", { name: "Show dialogue overlaps" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show subtitle overlaps" }));
     expect(screen.getByRole("alert").textContent).toContain("Could not save the overlap preference");
-    expect(screen.getByRole("switch", { name: "Show dialogue overlaps", checked: true })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Show subtitle overlaps", checked: true })).toBeTruthy();
   });
 
   it("reports invalid or unsaved follow defaults", () => {
@@ -712,6 +712,105 @@ describe("shared modal input policy", () => {
     expect((screen.getByRole("combobox", { name: "When importing media" }) as HTMLSelectElement).value).toBe("reference");
     expect(localStorage.getItem("ve.import-default.v1")).toBe("reference");
   });
+
+  it.each(["applied", "rejected", "reconciled"])("records a submitted animation and its actual result (%s)", async result => {
+    const project = clipboardProject();
+    vi.mocked(api.sendCommands).mockImplementationOnce(async (_config, commands) => {
+      if (result === "rejected") return { ok: false, code: "INVALID_REQUEST", outcome: "not-applied", message: "private reason" };
+      const applied = applyCommands(project, commands);
+      if (!applied.ok) throw new Error(applied.error.message);
+      const data = { project: applied.project, inverse: applied.inverse };
+      if (result === "applied") return { ok: true, data };
+      vi.mocked(api.getCommandOperation).mockImplementationOnce(async (_config, attemptId) => ({
+        ok: true, data: { state: "done", attemptId, response: data },
+      }));
+      return { ok: false, code: "NETWORK", message: "private reason" };
+    });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Help");
+    fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+    click("Close help");
+    click("Developer tools");
+    fireEvent.click(screen.getByRole("tab", { name: "Recorder" }));
+    click("Start recording");
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, pointerId: 1 });
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Entrance animation"), { target: { value: "entrance.slide" } });
+    await act(async () => { click("Apply animations"); });
+    expect(api.sendCommands).toHaveBeenCalledOnce();
+    click("Stop and review");
+    const report = (screen.getByLabelText("Diagnostic summary") as HTMLTextAreaElement).value;
+    expect(report).not.toMatch(/private reason|copy-source|copy-media|still[.]png/);
+    const events = report.split("\n").slice(1).map(line => JSON.parse(line).event);
+    expect(events).toMatchObject([
+      { kind: "select", clip: 1 },
+      { kind: "animation", clip: 1, operation: 1, settings: { entrance: { id: "entrance.slide" } } },
+      ...(result === "reconciled" ? [{ kind: "outcome", operation: 1, result: "unconfirmed" }] : []),
+      { kind: "outcome", operation: 1, result: result === "rejected" ? "rejected" : "applied" },
+    ]);
+  }, 15000);
+
+  it("records explicit markers across dock closure and keeps the report after clipboard denial", async () => {
+    const onClose = vi.fn();
+    render(<Editor config={config} project={clipboardProject()} folder={response.folder} health={health} onClose={onClose} />);
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    const toggle = () => {
+      click("Help");
+      fireEvent.click(screen.getByRole("tab", { name: "Errors & troubleshooting" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show developer tools" }));
+      click("Close help");
+    };
+    toggle();
+    click("Developer tools");
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Experiments" }), { key: "ArrowRight" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Console" }), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Recorder" }));
+    expect(screen.queryByRole("button", { name: "Stop recording" })).toBeNull();
+    click("Start recording");
+    click("Close developer tools");
+    click("Add marker");
+    click("Stop recording");
+    click("Developer tools");
+    const summary = () => (screen.getByLabelText("Diagnostic summary") as HTMLTextAreaElement).value;
+    const original = summary();
+    expect(JSON.parse(original.split("\n")[1]!).event.kind).toBe("marker");
+    expect(original).not.toContain(response.folder);
+    const writeText = vi.fn().mockRejectedValue(new Error("private detail"));
+    const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      click("Copy summary");
+      await screen.findByText(/Could not copy/);
+      expect(writeText).toHaveBeenCalledWith(original);
+      expect(summary()).toBe(original);
+      expect(screen.queryByText(/private detail/)).toBeNull();
+    } finally {
+      if (previous) Object.defineProperty(navigator, "clipboard", previous);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+    click("Clear recording");
+    click("Keep recording data");
+    expect(summary()).toBe(original);
+    click("Clear recording");
+    click("Confirm clear");
+    click("Start recording");
+    toggle();
+    toggle();
+    expect(screen.queryByRole("button", { name: "Stop recording" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Recorder" }));
+    expect(summary().split("\n")).toHaveLength(1);
+    click(/Projects/);
+    await screen.findByRole("dialog", { name: "Review recording" });
+    click("Stay in project");
+    expect(onClose).not.toHaveBeenCalled();
+    click(/Projects/);
+    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  }, 15000);
 
   it("keeps development preview experiments outside Preview and preserves their session behavior", () => {
     const props = { config, project: clipboardProject(), folder: response.folder, health, onClose: vi.fn() };
@@ -822,6 +921,7 @@ describe("shared modal input policy", () => {
       expect(screen.getByRole("button", { name: "Load local follow-ups" })).toBeDefined();
       expect(screen.queryByRole("tab", { name: "Experiments" })).toBeNull();
       expect(screen.queryByRole("tab", { name: "Console" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Recorder" })).toBeNull();
     } finally { vi.unstubAllEnvs(); }
   });
 
@@ -1696,6 +1796,31 @@ describe("shared modal input policy", () => {
     expect(screen.getByRole("button", { name: "Create new project" }).hasAttribute("disabled")).toBe(false);
     expect(api.listRecent).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Checking the editing engine/)).toBeNull();
+  });
+
+  it("navigates Settings by keyboard and preserves an unsaved size only within this dialog", async () => {
+    const save = vi.fn();
+    bridge({ getWindowPreference: async () => ({ mode: "remember", width: 1440, height: 900 }),
+      setWindowPreference: save });
+    await act(async () => render(<Landing config={config} health={health} onOpened={vi.fn()} />));
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button("Settings"));
+    fireEvent.keyDown(button("Media"), { key: "End" });
+    expect(document.activeElement).toBe(button("Developer"));
+    fireEvent.keyDown(button("Developer"), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(button("Appearance"));
+    fireEvent.change(await screen.findByLabelText("Startup window"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("Width (px)"), { target: { value: "1010" } });
+    fireEvent.keyDown(button("Appearance"), { key: "Home" });
+    expect(document.activeElement).toBe(button("Media"));
+    expect(screen.getByText(/Custom window size unsaved/)).toBeDefined();
+    fireEvent.click(button("Appearance"));
+    expect(screen.getByLabelText("Width (px)")).toHaveProperty("value", "1010");
+    fireEvent.click(button("Close settings"));
+    fireEvent.click(button("Settings"));
+    fireEvent.click(button("Appearance"));
+    expect(await screen.findByLabelText("Startup window")).toHaveProperty("value", "remember");
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("validates startup sizes, persists a custom window and restores the last saved mode on failure", async () => {

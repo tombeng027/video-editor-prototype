@@ -1,5 +1,78 @@
 # 13. Running and Manual Testing
 
+## Diagnostic Recorder acceptance
+
+1. Open a disposable project in a source development build. Enable Show
+   developer tools in Settings. Open Developer tools and use arrow keys
+   to reach Recorder. Capture must start off.
+2. Start recording. Close the dock, seek to two known frames and use Add
+   marker at each. Check elapsed time and Stop at narrow and desktop sizes.
+   Stop and reopen Recorder. Verify marker order and frames in the summary.
+3. Compare Copy summary with the visible text using synthetic data. Deny
+   clipboard access and verify manual selection remains possible.
+4. Cancel clearing, then confirm clearing. Start again, hide developer
+   tools in Help, then re-enable them. Check the report froze without
+   resuming. Choose Projects and stay, then discard and leave. Reopen a
+   different project and confirm there is no previous report.
+5. Start a fresh session. Select a cropped video, apply a diagonal Slide,
+   scrub to a known frame, play past the exit, pause and stop capture.
+   Check the selection, animation and matching outcome, one seek per
+   completed scrub and the transport events. A normal run need not stall.
+   If a timeout occurs, retry before stopping. Check the player, frames,
+   bookmark and order of events. Verify no filenames or design names appear.
+6. Repeat the same playback and drag sequence with recording off and on,
+   with the dock closed and open. Record frame progress, audible differences,
+   input response and any resource concerns. Compare project edits and output.
+7. In the production client confirm only Follow-ups is offered. Desktop
+   package verification remains separate.
+
+## Help acceptance
+
+- Search for Crop, Ctrl+Y and Clip volume. Compare the suggested controls
+  with a visual clip containing audio. Check the Bounce controls, Zoom in
+  starting scale and Zoom out ending scale against Properties.
+- Compare Burn into MP4 and Include in SRT independently using a colored
+  subtitle and visible title. Verify color on the burned MP4, a plain SRT,
+  and no subtitle in the MP4 with burn-in off. Check the older single lane
+  separately if available.
+
+- Open Help without a project. In How to use, follow Your first video.
+  Search for SRT from Timeline, expand a match, try an unmatched query
+  and clear it. Confirm the previous category returns.
+- In a narrow window use the category selector. In both themes use Tab
+  and Enter or Space to open and close topics. Check that steps wrap
+  and the split illustration stays readable.
+- In Animation catalog, play an entrance, switch to an exit, stop it,
+  then leave the tab during playback. Only one example should move.
+  Reopening starts idle. Confirm the project and playhead stay unchanged.
+- Find PREVIEW_READY_TIMEOUT in Errors & troubleshooting. Verify recovery
+  instructions remain visible. Check report draft protection with a
+  synthetic unsaved report before closing.
+
+## Export Manager acceptance
+
+Use a disposable project containing video, a visible Text title and two
+subtitle tracks. Keep a previous export for comparison.
+
+1. Open Export. Check project dimensions, frame rate, duration, destination
+   and one planned MP4. Turn on Burn in captions and clear both per-track
+   burn choices. Confirm zero subtitle cues and a visible title in the MP4.
+2. Select both tracks for burn-in and separate SRT. Verify one MP4 plus
+   one combined SRT, then one MP4 plus two track files. Include only the
+   two subtitle tracks in SRT. Compare timestamps and the burned picture.
+3. Clear Include MP4. Confirm subtitle-only output with no video duration.
+   Export, then re-enable MP4. Check Last attempt remains subtitle-only
+   while Next export changes. Reveal the files and verify previous
+   outputs are untouched.
+4. At a compact width, tab through all options, review warnings and
+   reach the actions. Cancel a longer job, wait for cleanup and retry
+   once. Check Close restores focus. Do not simulate faults on real work.
+
+Automated companion checks cover stale reviews, a lost start response,
+a recovered job without delivery choices and cancellation. The isolated
+desktop smoke uses synthetic files and injects a worker failure. Run
+`node apps/desktop/scripts/dialogue/smoke.mjs --delivery` from the repo root.
+
 ## Motion controls acceptance
 
 Save and close the app. Run `powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1`
@@ -285,6 +358,8 @@ frame hashes. Only the portrait case also compares decoded MP4 luma.
 
 ### Settings acceptance
 
+- [ ] Focus a section button and use arrows, Home and End. Check focus, active section and scrolling.
+- [ ] Under Appearance, edit a custom width. Switch to Timeline and back. The draft and unsaved warning should remain. Close without saving and reopen to confirm the original choice remains. After saving and relaunching, verify the window changed and project dimensions did not.
 - [ ] From Projects and the editor, open Settings and check Media, Timeline, Appearance and Developer navigation at a small window size, Tab/Shift+Tab, Escape and focus restoration.
 - [ ] In Remember last window, close normally on a secondary display and relaunch. Verify size, position and maximize/restore. Disconnect that display or change scaling and check the header stays reachable. Never reopen minimized.
 - [ ] Choose Automatic, Maximized and Custom size in turn. Save custom dimensions. Verify the current workspace stays put, the next launch honors the choice and the project resolution stays unchanged.
@@ -723,6 +798,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-launcher.ps1
 ```
 
 This opens test windows and checks startup, duplicate refusal, port conflicts, process identity checks, ordinary window closure, port release, rapid restart, manual shutdown and preservation of an existing Ollama-compatible service. It creates synthetic test servers when needed, does not run AI models, and never stops an existing Ollama. Do not run while using the app.
+
+The rapid restart check verifies that Windows accepts the close request and
+that the process exits within 15 seconds. A separate local fixture holds a
+script request after the window title appears, closes the desktop during
+navigation and rejects unexpected startup dialogs. Its second case drops
+the client connection and requires a genuine startup error. To run just
+these two cases after rebuilding the development desktop, use
+`node apps/desktop/scripts/check-startup-close.mjs` from the repository root.
+The fixture creates its own profiles and uses temporary loopback ports.
 
 It also checks missing dependency recovery instructions, readiness timeout, early process exit, and rollback after failed desktop startup. An unexpected child exit includes the last stdout/stderr lines in the test failure. A separate suite lock prevents simultaneous test runs. The Windows CI job explicitly installs the Electron binary before these checks; desktop availability on the hosted runner is verified by the test itself.
 
@@ -1849,7 +1933,7 @@ Include one 100 ms overlap, one isolated 1 ms overlap and two adjacent lines.
 Only the first pair should show ⇄. Select either short-overlap cue to see
 1 ms. Adjacent lines should report no overlap. Check that selecting a cue
 overlapping a locked row leaves the unlocked cue editable.
-With a cue selected, turn off Show dialogue overlaps under Settings > Timeline.
+With a cue selected, turn off Show subtitle overlaps under Settings > Timeline.
 Markers and details should disappear immediately. Check selection, speaker
 uncertainty and locks remain. Restart with the same profile, verify the
 preference is still off, then enable it and check both aids return.

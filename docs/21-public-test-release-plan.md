@@ -15,7 +15,45 @@ and [review status](./16-review-plan-and-system-status.md) remain the sources
 for issue status and evidence. Reconcile older dated notes with the current
 code and latest evidence rather than treating historical status as current.
 
-### Current priority - feature development, 2026-12-01
+### January 2027 readiness review
+
+Record results in the [January review checklist](28-release-review.md).
+
+Target a local Windows test candidate on **January 3, 2027** (Singapore
+time). Use the [stabilization priorities](09-milestones.md#january-3-windows-candidate)
+through January 1. On **January 2**, review the full application, project
+and release against the evidence below. Existing distribution holds remain
+in place. A local candidate does not authorize a public release.
+
+| Review | Evidence to reconcile |
+| --- | --- |
+| Application | Launch and project selection, import, edit, playback, audio continuity, Motion Lab, text/SRT, save/reopen and export. Include recovery, Settings, Help, accessibility and compact layouts. Distinguish real runs, simulations and untested cases. |
+| Project | Identify the exact revision, local-only changes, open PRs, CI, manual acceptance, known defects and deferred scope. Review architecture ownership, docs and test gaps. Identify blockers and the smallest safe fixes. |
+| Release | Compare the exact candidate with the gates below and R1–R5 in [Future features](10-future-features.md). Check packaging, clean Windows launch, media tools, notices, branding, model distribution if applicable, privacy, tester instructions and recovery. Record missing evidence explicitly. |
+
+Report separate decisions for local testing and public distribution.
+For each blocker list evidence, owner, smallest next step and retest.
+For January 3, identify the exact commit, package name and checksum,
+Windows environment, clean launch result, project save/reopen result,
+sample export playback result and known limitations. Retest any late fix
+against the replacement build. If the local build or core workflows fail,
+record the blocker and revise the candidate date. If only distribution
+evidence is incomplete, keep a working candidate local. Review the [four candidate improvements](09-milestones.md#candidate-improvements-in-priority-order)
+on January 2. Record each as included and verified, development-only,
+or deferred. Keep incomplete work outside the tested package. Obtain separate approval for broad checks,
+packaging, tagging and publication under the project workflow.
+
+### Branding check for this candidate
+
+Compare the [brand guidelines](../TRADEMARK.md) with README, About,
+window title, icon, loading screen and package metadata. Document any
+legacy internal names that must remain stable for existing profiles.
+Before distribution, record source and permissions for both logo variants
+and the mascot, including original and generated inputs. Review potential
+name conflicts and any unresolved rights questions separately. The
+guidelines alone do not establish ownership or clearance.
+
+### Historical priority - feature development, 2026-12-01
 
 Owner paused release/compliance investigation to resume feature work. Preserve
 the evidence and release holds below; supplier requests and additional release

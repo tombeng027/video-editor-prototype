@@ -1085,7 +1085,7 @@ Select a cue to see all positive intersections, including shorter ones.
 Endpoints that only touch are adjacent. Durations display in rounded
 milliseconds. The threshold uses exact timing before rounding.
 
-Settings > Timeline > Editing aids > Show dialogue overlaps controls the
+Settings > Timeline > Editing aids > Show subtitle overlaps controls the
 markers and selected-cue details together. It defaults on and takes effect
 immediately across projects in the current profile.
 
