@@ -1,10 +1,11 @@
-import { fittedSize, type CaptionCue, type ClipAnimations, type ClipCrop, type ClipZoom, type Project, type Rational, type RegionalAnimation, type TextClip, type Transform } from "@ve/schema";
+import { motionGeometry, type CaptionCue, type ClipAnimations, type ClipCrop, type ClipZoom, type Project, type Rational, type RegionalAnimation, type TextClip, type Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "./reducer.js";
 
 type RenderLayer = {
   assetId: string; sourceInFrame: number; clipId: string; speed?: number; sourceOutFrame?: number; transform?: Transform;
   crop?: ClipCrop;
-  focusGeometry?: { width: number; height: number };
+  regionalSource?: { width: number; height: number };
+  focusGeometry?: ReturnType<typeof motionGeometry>;
   /** The clip's own sound is silenced because its audio was split onto an audio track. */
   audioMuted?: true;
   /** Linear gain for the clip's own sound when below 100%. */
@@ -114,7 +115,7 @@ export function buildMediaPlan(project: Project, dialogueEnd = 0, burnCaptions =
     } else {
       const layers: RenderLayer[] = active.map(({ clip, track }) => {
         const asset = project.assets.find((item) => item.id === clip.assetId);
-        const focusGeometry = asset?.width && asset.height ? fittedSize(project.settings, asset) : undefined;
+        const focusGeometry = asset ? motionGeometry(project.settings, asset, clip.crop) : undefined;
         const layer = {
           assetId: clip.assetId,
           sourceInFrame: clip.sourceIn + (start - clip.timelineStart) * clip.speed,
@@ -127,8 +128,10 @@ export function buildMediaPlan(project: Project, dialogueEnd = 0, burnCaptions =
         };
         return clip.animations || clip.regionalAnimation || clip.zoomRanges
           ? { ...layer, ...(clip.animations ? { animations: clip.animations } : {}),
-            ...(clip.regionalAnimation ? { regionalAnimation: clip.regionalAnimation } : {}),
-            ...(clip.zoomRanges ? { zoomRanges: clip.zoomRanges, ...(focusGeometry ? { focusGeometry } : {}) } : {}),
+            ...(clip.regionalAnimation ? { regionalAnimation: clip.regionalAnimation,
+              ...(asset?.width && asset.height ? { regionalSource: { width: asset.width, height: asset.height } } : {}) } : {}),
+            ...(clip.zoomRanges ? { zoomRanges: clip.zoomRanges } : {}),
+            ...(focusGeometry && (clip.zoomRanges || clip.animations) ? { focusGeometry } : {}),
             clipDurationFrames: clipDuration(clip), clipOffsetFrames: start - clip.timelineStart }
           : layer;
       });

@@ -6,6 +6,140 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**December 30 · [Motion controls checkpoint](26-motion-lab.md#shared-motion-controls).**
+Pop, eight-way Slide with distance, Fade opacity and easing are ready in
+Properties and Motion Lab. Saved designs, clip snapshots and portable files
+carry settings through retiming. Supersedes the individual checks below.
+Local typecheck, lint, all 1,643 tests across 94 files and both client
+and desktop builds passed. Vite flagged the main bundle size.
+Next run [one combined acceptance pass](13-run-and-manual-testing.md#motion-controls-acceptance)
+after a full relaunch. Keep advanced motion and keyframes deferred.
+
+**December 30 · [Configurable Pop](26-motion-lab.md#regular-pop).**
+Independent entrance and exit overshoot controls are ready for manual
+review. Restart before testing a cropped clip at 20% in and 0% out.
+Focused tests covered the sample curve, compatibility, save/reopen,
+Undo/Redo and decoded export. Next consider unifying Slide direction
+choices before introducing adjustable travel distance.
+
+**December 30 · [Configurable Zoom](26-motion-lab.md#configurable-zoom).**
+Regular Zoom in and Zoom out each have an independent scale control.
+One choice per direction. Older fixed effects keep their prior values.
+Restart the app before testing. Editor, engine, save/reopen, Undo/Redo
+and decoded export checks passed. Owner accepted the Zoom controls.
+
+**December 30 · [Regular preset geometry](26-motion-lab.md#regular-preset-geometry).**
+Corrected Slide, Rise, Drop and Zoom in preview and export. Restart the
+app to load both changes. Check an off-center zoom with a slide exit
+and a cropped Zoom preset. Existing projects can render differently.
+No saved data migration. Manual acceptance pending.
+
+**December 30 · [Animation compatibility](24-product-polish.md#editor-and-engine-compatibility).**
+Regular animation Apply checks preset IDs and versions from engine health.
+Relaunch the desktop app once to load the reporting engine. Older sessions
+can show a nonblocking warning. No automatic restart or resubmission.
+
+**December 30 · [Error notice actions](18-error-catalog-and-recovery.md#copying-and-help).**
+Owner confirmed cropped Bounce in and Pop out worked after restarting.
+The previously running session rejected the command before applying it.
+A stale engine is consistent with this evidence. See the polish backlog
+for startup compatibility checks. Shared error notices now support safe
+copy and contextual Help. Windows clipboard use remains a manual check.
+
+**December 30 · [Regular Pop](26-motion-lab.md#regular-pop) and [Bounce](26-motion-lab.md#regular-bounce).**
+Properties now saves Pop in, Pop out and adjustable Bounce. Focused
+checks cover cropped FFmpeg output, project reopen, undo and redo.
+Owner confirmed the combined cropped edit after restart.
+The developer trials remain available for comparison.
+
+**December 30 · [Selected clip motion review](26-motion-lab.md#selected-clip-motion-review).**
+Owner accepted the selected-clip Pop and Bounce preview. The trial remains
+temporary. Owner approved regular clip integration starting with Pop.
+
+**December 29 · [ML-F4 Bounce prototype](26-motion-lab.md#ml-f4-bounce-prototype).**
+Developer tools → Experiments → Open Bounce sample. Review the entrance
+at the default 20% height and compare the two rebounds. No exit, clip
+application, library entry or project changes. Pop shares the controls.
+
+**December 29 · [ML-F3 Pop prototype](26-motion-lab.md#ml-f3-pop-prototype).**
+Developer tools → Experiments → Open Pop sample previews adjustable scale
+overshoot with a reversed exit. The owner accepted the sample motion.
+Clip application and saved preset changes remain pending.
+
+**December 29 · [ML-F2 reusable motion operations](26-motion-lab.md#ml-f2-reusable-motion-operations).**
+The existing ten presets now use shared travel, scale and opacity operations.
+Regional export distinguishes canvas edges from ordinary displacement.
+Focused preview and real FFmpeg checks passed. No new controls, timing or
+format changes. ML-F3 exercises scale overshoot.
+
+**December 29 · Editing hints.** Settings → Appearance → Show tooltips
+defaults to on and persists locally. One [tooltip manager](25-system-ownership.md#ownership-map)
+shows solid text on a 92% opaque background after one second of hover
+or immediately on keyboard focus. New controls use data-hint for brief
+hover and keyboard guidance. Use TooltipButton for actions that need
+focusable disabled reasons. Keep filenames, accessible labels and important
+status feedback independent. See the [manual checks](13-run-and-manual-testing.md#editing-hints).
+
+
+**December 29 · [ML-F1 preset catalog](26-motion-lab.md#ml-f1-preset-catalog).**
+The owner accepted the ML-E3 preview. Timeline Split guidance now lives in
+Help. Clip validation and preset imports use the same registered effects
+as playback. ML-F2 builds on those definitions.
+
+
+**December 29 · [ML-E3 preview](26-motion-lab.md#ml-e3-and-later).**
+The owner accepted ML-E2 on the original clip. Motion Lab now defaults
+to a built-in scene. Import review shares its sample playback controls.
+Properties can preview a timed custom entrance or exit on the timeline
+before Apply. The [manual flow](13-run-and-manual-testing.md#motion-lab)
+remains available for regression checks. No timing defaults or storage changes.
+
+**December 29 · [ML-D stage 4](26-motion-lab.md#portable-preset-proposal).**
+The owner verified the desktop review. Add to library now appends a new
+design after confirmation. Open design is optional. Focused tests cover
+recovery, duplicate submits and transfers between isolated libraries.
+Desktop checks used a simulated picker. Next verify a real import, reopen
+and re-export using the [manual steps](13-run-and-manual-testing.md).
+
+**December 29 · Windows quick-start shutdown.** Save drafts and close the
+main window to end the desktop, engine and launcher-owned Vite session.
+The next launch can recover the previous client if cleanup is still pending.
+Keep `stop-app.ps1` for recovery and explicit Ollama shutdown. See the
+[launcher checks](13-run-and-manual-testing.md#launcher-regression-checks).
+
+**December 29 · [Saved Shake and Tint](26-motion-lab.md#complementary-effects-review) in local acceptance.**
+Motion Lab saves phase effects. Properties applies a copy and the timeline
+and FFmpeg render it. Older builds may reject effect-bearing libraries
+or projects. Test on a copy and avoid reopening with an older build.
+See [manual checks](13-run-and-manual-testing.md#motion-lab).
+
+**December 29 · [Motion Lab workspace](26-motion-lab.md) in local review.**
+Option B uses the existing dialog lifecycle. Check the [manual gates](13-run-and-manual-testing.md#motion-lab)
+before expanding the library. Project timing and export are unchanged.
+Properties and regional preview now share snapshot conversion. Portable file actions still need
+the ML-D contract and failure tests.
+
+**December 29 · Motion Lab implemented locally on fix/animation-design-guidance.**
+Animation creator is now Motion Lab. Custom animations loads saved designs
+when open, including on return from Motion Lab. Refresh preserves draft
+timing and the current project snapshot. Stale requests are ignored and a
+failed read offers retry. Apply animations and Undo remain explicit.
+No schema, timing or export changes. The five focused suites passed (210
+tests), followed by a passing 37-test Properties rerun with one additional
+late-response case. Desktop theme checks, lint, client typecheck and build
+passed. [Portable presets](10-future-features.md#portable-animation-presets)
+remain future work.
+
+**After PR #12 · Animation design workflow review.**
+PR #12 merged at `4058be2` with launcher, JavaScript and vision checks passing.
+The creator and library now explain how to apply a saved design from
+Properties. Saving alone leaves clips unchanged. The checkerboard message
+describes only the preview overlay. The existing snapshot and export paths
+remain unchanged. Creator, clip properties and regional preview tests
+passed (60), along with focused lint and client typecheck.
+
+The manual Load saved designs step motivated the December 29 changes.
+
 **December 28 · Local stabilization checkpoint after PR #11.**
 The owner accepted the Ube Studio appearance rollout and Animation creator
 styling. Theme controls are available in regular launches. Earlier review-only

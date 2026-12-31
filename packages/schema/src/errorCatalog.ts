@@ -1,4 +1,37 @@
 import { z } from "zod";
+import type { PresetCandidate, PresetIssue } from "./animationPreset.js";
+
+type PresetReadIssue = PresetIssue | "unreadable" | "unavailable";
+export type PresetReadResult = { status: "ready"; candidate: PresetCandidate }
+  | { status: "cancelled" } | { status: "failed"; code: PresetReadIssue };
+export const PRESET_READ_ERRORS: Record<PresetReadIssue, string> = {
+  empty: "The file is empty. Choose a saved preset.",
+  "too-large": "The file exceeds the 16 KiB preset limit. Choose a smaller preset.",
+  "invalid-utf8": "The file is not valid UTF-8. Export a fresh copy.",
+  "too-deep": "The file exceeds the preset nesting limit. Choose another preset.",
+  "duplicate-key": "A setting appears twice in the same object. Export a fresh copy.",
+  "invalid-json": "The file is incomplete or malformed. Export a fresh copy.",
+  "wrong-format": "Choose a Ube Studio animation preset (.ubeanim).",
+  "unsupported-version": "This preset version is unsupported. Choose a compatible export.",
+  "unsupported-field": "This preset contains unsupported settings. Choose a compatible export.",
+  "unsupported-animation": "An animation or its version is unsupported. Choose a compatible export.",
+  "invalid-design": "The layout, name or animation settings are invalid. Export a fresh copy.",
+  unreadable: "Could not read the preset. Check the file and access permissions.",
+  unavailable: "The desktop could not complete the review. Close and reopen Motion Lab to retry.",
+};
+
+// Native preset exports never change the library or the project.
+export const PRESET_EXPORT_ERRORS = {
+  invalid: "This design cannot be exported. Reload the library and check its animation settings.",
+  extension: "Choose a filename ending in .ubeanim.",
+  exists: "That preset already exists. Select the existing .ubeanim file to confirm replacement or choose another name.",
+  space: "There is not enough disk space. Free some space or choose another drive.",
+  permission: "Cannot write to this location. Check permissions and file locks or choose another folder.",
+  write: "Could not export the preset. Try a different folder and a filename ending in .ubeanim.",
+  unknown: "Export could not be confirmed. Check the destination before trying again.",
+} as const;
+export type PresetExportResult = { status: "saved"; filename: string } | { status: "cancelled" }
+  | { status: "failed"; code: keyof typeof PRESET_EXPORT_ERRORS };
 
 export const EditOperationSchema = z.enum([
   "edit", "clip-speed", "clip-trim", "clip-appearance", "clip-move", "clip-split",

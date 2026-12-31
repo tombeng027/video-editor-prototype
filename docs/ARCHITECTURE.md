@@ -175,6 +175,16 @@ and [playback evidence](24-product-polish.md#transition-audio).
   Floor the playhead for frame selection, not accumulated playback position.
 - Fit the original source before cropping. Preserve the original center anchor
   and normalize placement to the project canvas.
+- Regular Zoom and Pop scale around the cropped center after clip zoom.
+  Zoom v2 endpoints use percentages of edited size. Retain untouched v1
+  settings. Suppress collapsed frames in canvas selection and export.
+  Slide, Rise and Drop target the current fitted crop edge after focus
+  movement. Later zoom peaks cannot affect an earlier phase. Preview and export
+  share the source geometry, phase limits and peak frame. Bounce uses the
+  current cropped height and shared landing frames.
+  Slide travel interpolates to the chosen edge. Fade multiplies edited
+  opacity. Share easing across preview and export except for physical
+  Bounce. Preserve all phase settings when converting design timing.
 - Preserve clip-local animation offsets across segment cuts. Applied regional
   designs are snapshots, not live library links.
 - Each clip owns its zoom ranges. A split rebases independent snapshots to
@@ -188,5 +198,7 @@ and [playback evidence](24-product-polish.md#transition-audio).
 - Keep [export arguments](../apps/engine/src/exportArgs.ts) within 28,000 joined
   characters. Oversized commands move the graph to an attempt-owned file.
   Recheck the remaining arguments, including repeated input paths and options.
-- Never export proxies as originals. Development-only complementary effects
-  belong to the synthetic sample, not saved designs or project rendering.
+- Never export proxies as originals. Motion Lab stores optional regional
+  Shake and Tint settings in designs and applied snapshots. Timeline
+  preview and FFmpeg must use the same phase windows and clip-local frames.
+  The separate developer sample keeps its temporary settings isolated.

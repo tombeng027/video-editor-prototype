@@ -476,7 +476,7 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
             onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
             {(integrated || expanded) && <>
               <button className="caption-select" disabled={selectionDisabled(saved)} onMouseDown={preserveTitleFocus} onClick={() => choose(saved)} aria-label={`Select caption: ${saved.text}`}
-                title="Select caption. Finish editing text and timing before dragging.">{cue.text}</button>
+                data-hint="Select caption. Finish editing text and timing before dragging.">{cue.text}</button>
               <button className="tl-trim-handle left" data-caption-edge="start" disabled={locked || dirty}
                 aria-label={`Retime caption start: ${saved.text}`} />
               <button className="tl-trim-handle right" data-caption-edge="end" disabled={locked || dirty}
@@ -667,9 +667,9 @@ export function CaptionWorkspace({ inspector, laneHost, onCueSelection, config, 
             {!native && selected && <>
               <button type="button" disabled={locked || dirty} onClick={() => mutateSelected("delete")}>Delete caption</button>
               <button type="button" disabled={locked || dirty} onClick={() => mutateSelected("split")}
-                title="Split at the playhead; both halves keep the text for you to edit.">Split caption</button>
+                data-hint="Split at the playhead; both halves keep the text for you to edit.">Split caption</button>
               <button type="button" disabled={locked || dirty || !nextCue} onClick={() => mutateSelected("merge")}
-                title="Join with the next chronological cue, including any gap; text is joined with a newline.">Merge with next</button>
+                data-hint="Join with the next chronological cue, including any gap; text is joined with a newline.">Merge with next</button>
             </>}
           </div>
         </> : activeTitle ? <>

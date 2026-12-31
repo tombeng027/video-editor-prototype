@@ -156,6 +156,19 @@ timing. Review impact separately before implementation.
 - Proxy management and storage cleanup
 - Project templates
 
+### Portable animation presets
+
+See the [Motion Lab roadmap](26-motion-lab.md#delivery-order) for scope
+and the [portable preset proposal](26-motion-lab.md#portable-preset-proposal)
+for the v1 format, import review, export safeguards and recovery tests.
+
+- Treat rendered overlays and third-party templates as separate proposals.
+  A rendered overlay cannot apply region effects to arbitrary footage.
+  [Lottie](https://lottie.github.io/lottie-spec/latest/single-page/) describes
+  vector animation. [OpenTimelineIO](https://opentimelineio.readthedocs.io/en/latest/tutorials/otio-timeline-structure.html)
+  leaves effect behavior to applications. Assess actual sample files and
+  unsupported behavior before promising compatibility.
+
 ### Custom animation editor
 
 Owner idea recorded 2026-11-05: eventually let users create and reuse their own

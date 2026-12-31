@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
-import { TOKEN_HEADER, TOKEN_QUERY, type ApiError, type HealthResponse } from "@ve/schema";
+import { CLIP_ANIMATION_VERSIONS, TOKEN_HEADER, TOKEN_QUERY, type ApiError, type HealthResponse } from "@ve/schema";
 import type { EngineConfig } from "./config.js";
 import { defaultProbes, type Probes } from "./probes.js";
 import { Importer, type ProbeFn } from "./importer.js";
@@ -79,6 +79,7 @@ export async function buildApp(
     return {
       ok: true,
       version: config.version,
+      clipAnimations: CLIP_ANIMATION_VERSIONS.map(({ id, version }) => ({ id, version })),
       components: [{ name: "engine", status: "ok" }, ...components],
     };
   });

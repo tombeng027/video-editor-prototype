@@ -1,3 +1,4 @@
+import { useTooltipPreference } from "../useTooltipPreference.js";
 import { useState } from "react";
 import { useDeveloperTools } from "../useDeveloperTools.js";
 import { useImportPreference } from "../useImportPreference.js";
@@ -12,6 +13,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<"media" | "timeline" | "appearance" | "developer">("media");
   const importPreference = useImportPreference();
   const followPreference = useFollowPreference();
+  const tooltips = useTooltipPreference();
   const overlaps = useDialogueOverlapPreference();
   const developerTools = useDeveloperTools();
 
@@ -80,6 +82,15 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           </> : section === "appearance" ? <>
             <h2 id="settings-section-title">Appearance</h2>
             {appearance && <ThemeSettings owner={appearance} />}
+            <h3>Control hints</h3>
+            <button type="button" id="show-tooltips" role="switch" aria-checked={tooltips.enabled}
+              className="developer-tools-switch" onClick={() => tooltips.setEnabled(!tooltips.enabled)}>
+              <span className="switch-track" aria-hidden="true" />
+              <span>Show tooltips</span>
+              <strong aria-hidden="true">{tooltips.enabled ? "On" : "Off"}</strong>
+            </button>
+            <p>Show short hints when you hover over editing controls or focus them with the keyboard.</p>
+            {tooltips.error && <p role="alert" className="error">{tooltips.error}</p>}
             <WindowSettings />
           </> : <>
             <h2 id="settings-section-title">Developer</h2>

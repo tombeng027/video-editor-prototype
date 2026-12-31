@@ -1,7 +1,25 @@
+import { z } from "zod";
 import type { ErrorContext } from "@ve/schema";
 import { safeErrorContext } from "./editErrors.js";
 
-export type PreviewProblem = { context: ErrorContext; detail: string };
+const timeoutState = z.strictObject({
+  player: z.enum(["video", "audio"]),
+  pending: z.enum(["start", "frame", "playback", "unknown"]),
+  from: z.int().nonnegative(), frame: z.int().nonnegative(),
+  readyState: z.int().min(0).max(4), networkState: z.int().min(0).max(3),
+  seeking: z.boolean(), paused: z.boolean(), ended: z.boolean(),
+});
+export type PreviewTimeout = z.infer<typeof timeoutState>;
+export type PreviewProblem = { context: ErrorContext; detail: string; timeoutState?: PreviewTimeout };
+
+export function timeoutSummary(context: ErrorContext, state?: PreviewTimeout) {
+  if (context.code !== "PREVIEW_READY_TIMEOUT" || !state) return "";
+  const parsed = timeoutState.safeParse(state);
+  if (!parsed.success) return "";
+  const s = parsed.data;
+  return `Player: ${s.player} | Pending: ${s.pending} | Timeline frames: ${s.from} → ${s.frame}\n` +
+    `Ready: ${s.readyState} | Network: ${s.networkState} | Seeking: ${s.seeking} | Paused: ${s.paused} | Ended: ${s.ended}`;
+}
 export function previewProblem(code: string, detail: string, operation: ErrorContext["operation"] = "preview",
   stage: ErrorContext["stage"] = "playback", diagnosticId?: string): PreviewProblem {
   return { context: safeErrorContext(code, stage,

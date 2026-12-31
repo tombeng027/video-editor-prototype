@@ -6,7 +6,7 @@ import { CommandHistory, type HistoryAction } from "../commandHistory.js";
 import type { EngineConfig } from "../engine.js";
 import { forgetDialogueHistory, diagnosticMessage, getCommandOperation, getMediaStatus, getProject, recordUnknownEditError, sendCommands, updatePreviewJob } from "../projectApi.js";
 import { editOperation, safeErrorContext } from "../editErrors.js";
-import { EditErrorNotice } from "./EditErrorNotice.js";
+import { EditErrorNotice, ErrorHelpProvider } from "./EditErrorNotice.js";
 import { DeveloperTools } from "./DeveloperTools.js";
 import { useDeveloperTools } from "../useDeveloperTools.js";
 import {
@@ -169,8 +169,22 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   useEffect(() => { setCropDraft(null); }, [project]);
   // Unsaved zoom ranges are visible in Preview; null previews the clip without its ranges.
   const [zoomDraft, setZoomDraft] = useState<{ clipId: string; zoomRanges: ClipZoom[] | null } | null>(null);
+  const [motionDraft, setMotionDraft] = useState<{ clipId: string; animation: RegionalAnimation } | null>(null);
+  const previewMotion = useCallback((clipId: string, animation?: RegionalAnimation, frame?: number) => {
+    if (!animation) {
+      setMotionDraft(current => current?.clipId === clipId ? null : current);
+      return;
+    }
+    setRegionalPreview(null);
+    setMotionDraft({ clipId, animation });
+    if (frame !== undefined) {
+      clock.pause();
+      clock.seek(frame);
+    }
+  }, [clock]);
+  const motion = motionDraft?.clipId === selectedClipId ? motionDraft : null;
   // Only Preview sees the unsaved slider value; the saved project, history and export stay unchanged until commit.
-  const previewProject = useMemo(() => !appearanceDraft && !zoomDraft && !cropDraft && !textDraft && !captionPreview ? project : {
+  const previewProject = useMemo(() => !motion && !appearanceDraft && !zoomDraft && !cropDraft && !textDraft && !captionPreview ? project : {
     ...project,
     ...(captionPreview && "dialogueTracks" in project ? { dialogueTracks: project.dialogueTracks.map(row => ({
       ...row, cues: row.cues.map(cue => cue.id === captionPreview.id ? {
@@ -180,7 +194,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     })) } : {}),
     ...(captionPreview && "captionCues" in project ? { captionCues: project.captionCues.map(cue => cue.id === captionPreview.id ? captionPreview : cue) } : {}),
     textTracks: textDraft ? project.textTracks.map((track) => ({ ...track, clips: track.clips.map((clip) => clip.id === textDraft.id ? textDraft : clip) })) : project.textTracks,
-    tracks: !appearanceDraft && !zoomDraft && !cropDraft ? project.tracks : project.tracks.map((track) => track.clips.some((clip) => clip.id === appearanceDraft?.clipId || clip.id === zoomDraft?.clipId || clip.id === cropDraft?.clipId) ? {
+    tracks: !motion && !appearanceDraft && !zoomDraft && !cropDraft ? project.tracks : project.tracks.map((track) => track.clips.some((clip) => clip.id === motion?.clipId || clip.id === appearanceDraft?.clipId || clip.id === zoomDraft?.clipId || clip.id === cropDraft?.clipId) ? {
       ...track, clips: track.clips.map((clip) => {
         let next = clip.id === appearanceDraft?.clipId ? { ...clip, transform: appearanceDraft.transform } : clip;
         if (clip.id === cropDraft?.clipId) next = { ...next, crop: cropDraft.crop };
@@ -189,11 +203,20 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           delete next.zoomRanges;
           if (zoomDraft.zoomRanges) next.zoomRanges = zoomDraft.zoomRanges;
         }
+        if (motion && clip.id === motion.clipId) {
+          next = { ...next, regionalAnimation: motion.animation };
+          delete next.animations;
+        }
         return next;
       }),
     } : track),
-  }, [appearanceDraft, zoomDraft, cropDraft, textDraft, captionPreview, project]);
+  }, [motion, appearanceDraft, zoomDraft, cropDraft, textDraft, captionPreview, project]);
   const selectedText = findTextClip(project, selectedClipId);
+  useEffect(() => {
+    if (regionalPreview && "kind" in regionalPreview.design && regionalPreview.clipId !== selectedClipId) {
+      setRegionalPreview(null);
+    }
+  }, [regionalPreview, selectedClipId]);
   const regionalClip = regionalPreview ? findClip(project, regionalPreview.clipId) : undefined;
   const regionalAsset = regionalClip && project.assets.find((asset) => asset.id === regionalClip.clip.assetId);
   const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
@@ -241,7 +264,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [failedSave, setFailedSave] = useState<{ plan: Plan; action: HistoryAction; project: Project } | null>(null);
   const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus; directSave: boolean } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const [animationCreatorOpen, setAnimationCreatorOpen] = useState(false);
+  const [creatorMode, setCreatorMode] = useState<"design" | "experiment" | null>(null);
+  const animationCreatorOpen = creatorMode !== null;
   const [creatorSelection, setCreatorSelection] = useState<CreatorClipSelection | undefined>();
   const [commandPhase, setCommandPhase] = useState<"idle" | "pending" | "checking" | "refreshing" | "unknown" | "reconciled">("idle");
   const commandAttempt = useRef<string | null>(null);
@@ -773,6 +797,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         (document.getElementById(`toggle-${activePanel}`) ?? document.querySelector<HTMLButtonElement>(".shell-menu"))?.focus();
         return;
       }
+      if (action === "copy" && window.getSelection()?.toString()) return;
       if (action === "copy" || action === "paste") {
         e.preventDefault();
         if (e.repeat) return;
@@ -840,7 +865,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   ].filter(Boolean).join(" ") : !overlay && activePanel ? "minmax(0, 1fr) clamp(260px, 33%, 360px)" : "minmax(0, 1fr)";
   const panelButton = (side: Side, open: boolean) =>
     <button id={`toggle-${side}`} aria-expanded={open} aria-controls={`workspace-${side}`}
-      title={`${open ? "Hide" : "Show"} ${side}`} onClick={() => togglePanel(side)}>{side}</button>;
+      data-hint={`${open ? "Hide" : "Show"} ${side}`} onClick={() => togglePanel(side)}>{side}</button>;
   const canUndo = commandHistory.current.canUndo;
   const canRedo = commandHistory.current.canRedo;
   const captionStatus = !captionDraft ? null : captionDraft.problem || captionDraft.failed ? "invalid" : "editing";
@@ -868,7 +893,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
     : selectedText ? "Editing text" : "Editing crop";
 
   return (
-    <div className="editor">
+    <ErrorHelpProvider health={health}><div className="editor">
       <ApplicationHeader health={health}
         navigation={<button onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(onClose)} disabled={commandLocked || activeStatus === "invalid"} title={activeStatus === "invalid" ? "Finish or correct the current edit first" : commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>}
         identity={<>
@@ -877,8 +902,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           title={folder} role="status">{projectStatus === "saved" && draftStatus ? draftLabel : saveLabel(projectStatus)}</span>
         </>}
         primary={<div className="history-buttons">
-        <button aria-label="Undo" onClick={undo} disabled={!canUndo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}><Undo2 size={17} aria-hidden="true" /></button>
-        <button aria-label="Redo" onClick={redo} disabled={!canRedo || commandLocked} title={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}><Redo2 size={17} aria-hidden="true" /></button>
+        <button aria-label="Undo" onClick={undo} disabled={!canUndo || commandLocked} data-hint={commandLocked ? "Resolve the pending edit before using Undo" : !canUndo ? "No confirmed edit to undo" : "Undo the last timeline edit (Ctrl+Z)"}><Undo2 size={17} aria-hidden="true" /></button>
+        <button aria-label="Redo" onClick={redo} disabled={!canRedo || commandLocked} data-hint={commandLocked ? "Resolve the pending edit before using Redo" : !canRedo ? "No undone edit to redo" : "Redo the last undone edit (Ctrl+Y)"}><Redo2 size={17} aria-hidden="true" /></button>
         </div>}
         output={
         <TooltipButton label="Export" description="Export the timeline to MP4. Audio-only timelines use a black picture."
@@ -891,13 +916,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           { id: "refresh", group: "Tools", title: "Refresh offline media and proxy status from the engine",
             label: refreshingMedia || proxyStatus.refreshing ? "Refreshing status..." : "Refresh status",
             disabled: refreshingMedia || proxyStatus.refreshing, run: refreshMediaAndProxies },
-          { id: "animation", group: "Tools", label: "Animation creator", run: () => {
-              const found = selectedClipId ? findClip(projectRef.current, selectedClipId) : undefined;
+          { id: "animation", group: "Tools", label: "Motion Lab", run: () => {
+              const found = import.meta.env.DEV && developerTools.enabled && selectedClipId
+                ? findClip(projectRef.current, selectedClipId) : undefined;
               const asset = found && projectRef.current.assets.find((item) => item.id === found.clip.assetId);
               setCreatorSelection(found && found.track.kind !== "audio" && asset && asset.kind !== "audio"
                 ? { config, project: projectRef.current, clip: found.clip, asset, frame: clock.frame, offline: offline.has(asset.id) }
                 : undefined);
-              setAnimationCreatorOpen(true);
+              setCreatorMode("design");
           } },
           { id: "text-browser", group: "View", label: "Text & Subtitles", run: () => setBrowseText(true) },
           { id: "Assistant", group: "View", label: assistantOpen ? "Hide assistant" : "Show assistant",
@@ -1053,7 +1079,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
             </div>
             <label className="canvas-aspect">Canvas aspect ratio
               <select aria-label="Canvas aspect ratio" disabled={commandLocked || !importEnabled || canvasLive}
-                title="Changes the project canvas and export shape. Existing clips refit without changing their saved edits."
+                data-hint="Changes the project canvas and export shape. Existing clips refit without changing their saved edits."
                 value={CANVAS_ASPECT_PRESETS.find((preset) =>
                   project.settings.width * preset.height === project.settings.height * preset.width)?.label ?? "custom"}
                 onChange={(event) => {
@@ -1072,7 +1098,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
               Temporary regional preview: {regionalPreview.design.name}
               {regionalAsset ? ` on ${regionalAsset.name}` : " (clip no longer exists)"}.
               The project and export are unchanged.
-              {regionalClip && Math.round(clipDuration(regionalClip.clip) / 6) < 2 &&
+              {!("kind" in regionalPreview.design) && regionalClip && Math.round(clipDuration(regionalClip.clip) / 6) < 2 &&
                 " The clip is too short to show one-sixth animations."}
               <button type="button" onClick={() => setRegionalPreview(null)}>Clear regional preview</button>
             </div>}
@@ -1099,7 +1125,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           </section>
           {mode === "compact" && activePanel && <div className="compact-switches panel-switches">
             {panelButton("Assets", assetsOpen && !browseText)}{panelButton("Properties", propertiesOpen)}
-            <button aria-label="Collapse side panel" title="Collapse side panel" onClick={() => {
+            <button aria-label="Collapse side panel" data-hint="Collapse side panel" onClick={() => {
               setBrowseText(false);
               setPanels(prev => ({ ...prev, compact: null }));
             }}>×</button>
@@ -1114,11 +1140,12 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           <aside aria-label="Properties" className="properties-host">
             <div ref={setTextInspector} className="text-inspector" />
           {cueSelected ? null : selectedText ? <TextProperties ref={propertyEditor} onStatus={setDirectStatus} key={selectedText.clip.id} project={project} track={selectedText.track} clip={selectedText.clip}
-            disabled={(commandLocked && !(commandPhase === "pending" && directStatus)) || !importEnabled || canvasTextEditing || Boolean(captionDraft)} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties onDraftStatus={setPropertyDraft} config={config} project={project} selectedClipId={selectedClipId}
+            disabled={(commandLocked && !(commandPhase === "pending" && directStatus)) || !importEnabled || canvasTextEditing || Boolean(captionDraft)} onDraft={setTextDraft} onApply={applyText} /> : <ClipProperties health={health} onDraftStatus={setPropertyDraft} creatorOpen={animationCreatorOpen} config={config} project={project} selectedClipId={selectedClipId}
             disabledReason={commandLocked ? "Resolve the pending edit before changing clip properties."
               : captionDraft ? "Finish the caption before changing clip properties."
               : !importEnabled ? "Clip properties are disabled while this project is closing." : undefined}
             onTransform={transformClip} onAppearancePreview={previewAppearance} onSpeed={speedClip} onVolume={volumeClip} onAnimations={animateClip}
+            onMotionPreview={previewMotion} motionPreviewActive={Boolean(motion)}
             onZoom={zoomClip} onZoomPreview={previewZoom} selectedZoomRangeId={selectedZoomRangeId}
             onSelectZoomRange={(rangeId) => { if (selectedClipId) selectZoomRange(selectedClipId, rangeId); }}
             focusEditRangeId={focusEditRangeId}
@@ -1209,12 +1236,14 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
           />
         </section>
-        {developerTools.enabled && <DeveloperTools open={developerToolsOpen} onClose={() => {
+        {developerTools.enabled && <DeveloperTools open={developerToolsOpen}
+          onOpenExperiment={() => setCreatorMode("experiment")} onClose={() => {
           setDeveloperToolsOpen(false);
           developerToolsButton.current?.focus();
         }} config={config} clock={clock} folder={folder} experiments={previewExperiments}
           project={project} selectedClipId={selectedClipId} regionalPreview={regionalPreview}
           onRegionalPreview={(clipId, design) => {
+            setMotionDraft(null);
             setExperimentalEndFrame(false);
             setConservativeEndFrame(false);
             setExperimentalSegments(false);
@@ -1229,8 +1258,9 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       {exportOpen && <ExportDialog config={config} project={project} folder={folder}
         projectSettings={project.settings} videoReason={videoDisabledReason(project, offline)} captionCount={dialogueRows(project).reduce((sum, row) => sum + row.cues.length, 0)} onClose={() => setExportOpen(false)} />}
       {animationCreatorOpen && <AnimationCreator config={config} clipPreview={creatorSelection}
+        experiment={import.meta.env.DEV && creatorMode === "experiment"}
         showTransparencyPrototype={import.meta.env.DEV && developerTools.enabled} onClose={() => {
-        setAnimationCreatorOpen(false);
+        setCreatorMode(null);
         setCreatorSelection(undefined);
       }} />}
       {pasteConflict && <Modal label="Paste conflict" dismissible onClose={() => setPasteConflict(null)}>
@@ -1256,6 +1286,6 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         {developerTools.enabled && <button ref={developerToolsButton} aria-expanded={developerToolsOpen} aria-controls="developer-tools"
           onClick={() => setDeveloperToolsOpen((open) => !open)}>Developer tools</button>}
       </footer>
-    </div>
+    </div></ErrorHelpProvider>
   );
 }

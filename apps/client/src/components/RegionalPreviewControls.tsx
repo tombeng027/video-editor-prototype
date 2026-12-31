@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AnimationLibrary, CreatorDesign, Project } from "@ve/schema";
+import { regionalDurationError, regionalAnimationFromDesign, type AnimationLibrary, type CreatorDesign, type Project } from "@ve/schema";
 import { clipDuration, findClip } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
 import type { EngineConfig } from "../engine.js";
@@ -26,6 +26,8 @@ export function RegionalPreviewControls({ config, project, clock, selectedClipId
   const asset = found && project.assets.find((item) => item.id === found.clip.assetId);
   const visual = found && found.track.kind !== "audio" && asset && asset.kind !== "audio" ? found.clip : undefined;
   const tooShort = visual && Math.round(clipDuration(visual) / 6) < 2;
+  const timingError = selected && visual && regionalDurationError(
+    regionalAnimationFromDesign(selected, 100 / 6, 100 / 6), clipDuration(visual));
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -52,11 +54,12 @@ export function RegionalPreviewControls({ config, project, clock, selectedClipId
         {library.designs.map((design) => <option key={design.id} value={design.id}>{design.name}</option>)}
       </select>
     </label>}
-    {library && !library.designs.length && <p>Save a design in Animation creator first.</p>}
+    {library && !library.designs.length && <p>Save a design in Motion Lab first.</p>}
     {!visual && <p>Select a video or image clip on the timeline.</p>}
     {tooShort && <p>The selected clip is too short to show a one-sixth animation over at least two frames.</p>}
+    {!tooShort && timingError && <p>{timingError}</p>}
     {playing && <p>Pause playback before starting a regional preview.</p>}
-    <button type="button" disabled={!selected || !visual || Boolean(tooShort) || playing}
+    <button type="button" disabled={!selected || !visual || Boolean(tooShort || timingError) || playing}
       onClick={() => { if (selected && visual) onPreview(visual.id, selected); }}>Preview on selected clip</button>
     {preview && <button type="button" onClick={onClear}>Clear regional preview</button>}
   </section>;

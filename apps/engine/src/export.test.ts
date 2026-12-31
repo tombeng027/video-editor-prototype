@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { ANIMATION_CATALOG, animatedTransform, CANVAS_ASPECT_PRESETS, canvasSizeForAspect, clipCanvasRect, ClipAnimationsSchema, ClipZoomSchema, DEFAULT_EXPORT_SETTINGS, resolveExportSettings, type Asset, type Command, type OfflineAsset, type Project } from "@ve/schema";
+import { motionGeometry, decodeAnimationPreset, encodeAnimationPreset, regionalAnimationFromDesign, prepareRegionEffects, CREATOR_LAYOUTS, CLIP_ANIMATION_CATALOG, animatedTransform, CANVAS_ASPECT_PRESETS, canvasSizeForAspect, clipCanvasRect, ClipAnimationsSchema, ClipZoomSchema, DEFAULT_EXPORT_SETTINGS, resolveExportSettings, type Asset, type Command, type OfflineAsset, type Project } from "@ve/schema";
 import { applyCommands, buildRenderPlan, createEmptyProject, type RenderPlan } from "@ve/timeline-core";
 import { buildApp } from "./app.js";
 import { runFfmpeg } from "./ffmpegRun.js";
@@ -846,13 +846,14 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     execFileSync("ffmpeg", ["-y", "-i", source, "-frames:v", "1", still], { stdio: "ignore" });
     const p = createEmptyProject({ id: "animation", name: "Animation", fps, width: 64, height: 64 });
     const base = { x: 0.55, y: 0.45, scale: 0.75, opacity: 0.8 };
-    const entrances = ANIMATION_CATALOG.filter((item) => item.phase === "entrance");
-    const exits = ANIMATION_CATALOG.filter((item) => item.phase === "exit");
-    const pairs = [...entrances.map((item, index) => [item, exits[index]!] as const),
+    const entrances = CLIP_ANIMATION_CATALOG.filter((item) => item.phase === "entrance");
+    const exits = CLIP_ANIMATION_CATALOG.filter((item) => item.phase === "exit");
+    const pairs = [...entrances.map((item, index) => [item, exits[index] ?? exits[0]!] as const),
       [entrances[1]!, exits[0]!] as const, [entrances[0]!, exits[1]!] as const];
     for (const [index, [entrance, exit]] of pairs.entries()) {
       const animations = ClipAnimationsSchema.parse({
-        entrance: { id: entrance.id, version: 1, durationFrames: 15 },
+        entrance: { id: entrance.id, version: 1, durationFrames: 15,
+          ...(entrance.id === "entrance.bounce" ? { heightPercent: 20, bounciness: 50 } : {}) },
         exit: { id: exit.id, version: 1, durationFrames: 15 },
       });
       p.tracks = [
@@ -894,6 +895,218 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
     }
   }, 30_000);
 
+  it("renders cropped Bounce at the edited height through unrelated segment cuts", () => {
+    const file = path.join(tmp, "effects-blue.mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=30:d=2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", file], { stdio: "pipe" });
+    const p = createEmptyProject({ id: "effects", name: "Effects", fps, width: 320, height: 180 });
+    p.assets = [asset("blue", file, { width: 320, height: 180, hasAudio: false })];
+    const clip = { id: "base", assetId: "blue", timelineStart: 0, sourceIn: 0, sourceOut: 40, speed: 1, audioLinked: false };
+    const animations = { entrance: { id: "entrance.bounce" as const, version: 1 as const,
+      heightPercent: 40, bounciness: 50, durationFrames: 21 } };
+    p.tracks = [
+      { id: "main", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip,
+        animations, crop: { left: 0, top: 0.2, right: 0, bottom: 0 },
+        transform: { x: 0.5, y: 0.5, scale: 0.5, opacity: 1 } }] },
+      { id: "cut", kind: "overlay", order: 1, muted: false, locked: false, clips: [{
+        ...clip, id: "other", timelineStart: 3, sourceOut: 26, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 0 },
+      }] },
+    ];
+    const output = path.join(tmp, "combined.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([["blue", { path: file, hasAudio: false }]]), output), { stdio: "pipe" });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 8 * 1024 * 1024 });
+    expect(pixels.length).toBe(320 * 180 * 3 * 40);
+    for (let frame = 0; frame < 40; frame++) {
+      const y = Array.from({ length: 180 }, (_, row) => row).find(row =>
+        pixels[((frame * 180 + row) * 320 + 160) * 3 + 2]! > 120);
+      const pose = animatedTransform(animations, 40, frame, { x: 0.5, y: 0.5, scale: 0.5, opacity: 1 },
+        undefined, { width: 1, height: 1, objectHeight: 0.8 });
+      expect(Math.abs(y! - (pose.y * 180 - 27)), "top " + frame).toBeLessThan(3);
+    }
+  }, 15000);
+
+  it.each(["slide-left", "slide-right", "drop"] as const)("exports %s against current cropped bounds across cuts", direction => {
+    const file = path.join(tmp, "effects-blue.mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=30:d=2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", file], { stdio: "pipe" });
+    const p = createEmptyProject({ id: "effects", name: "Effects", fps, width: 320, height: 180 });
+    p.assets = [asset("blue", file, { width: 320, height: 180, hasAudio: false })];
+    const clip = { id: "base", assetId: "blue", timelineStart: 0, sourceIn: 0, sourceOut: 40, speed: 1, audioLinked: false };
+    const animations = {
+      entrance: { id: "entrance.slide-left" as const, version: 1 as const, durationFrames: 15 },
+      exit: { id: `exit.${direction}` as const, version: 1 as const, durationFrames: 15 },
+    };
+    const zoomRanges = [{ id: "focus", version: 1 as const, startPercent: 50, endPercent: 95,
+      startScale: 1, endScale: 2, easing: "linear" as const,
+      focus: { x: direction === "slide-left" ? 0.25 : direction === "slide-right" ? 0.75 : 0.5,
+        y: direction === "drop" ? 0.75 : 0.5 } }];
+    const crop = { left: 0.125, right: 0, top: 0, bottom: 0.1 };
+    const transform = { x: 0.5, y: 0.5, scale: 0.5, opacity: 1 };
+    p.tracks = [
+      { id: "main", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip,
+        animations, crop, transform, zoomRanges }] },
+      { id: "cut", kind: "overlay", order: 1, muted: false, locked: false, clips: [{
+        ...clip, id: "other", timelineStart: 3, sourceOut: 26, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 0 },
+      }] },
+    ];
+    const output = path.join(tmp, "combined.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([["blue", { path: file, hasAudio: false }]]), output), { stdio: "pipe" });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 8 * 1024 * 1024 });
+    expect(pixels.length).toBe(320 * 180 * 3 * 40);
+    const geometry = motionGeometry(p.settings, p.settings, crop);
+    for (let frame = 0; frame < 40; frame++) {
+      const pose = animatedTransform(animations, 40, frame, transform, zoomRanges, geometry);
+      const box = clipCanvasRect(pose, p.settings, p.settings, crop);
+      const vertical = direction === "drop" && frame >= 25;
+      const length = vertical ? 180 : 320;
+      const line = Array.from({ length }, (_, n) => n).filter(n => {
+        const index = vertical ? n * 320 + 160 : 90 * 320 + n;
+        return pixels[(frame * 320 * 180 + index) * 3 + 2]! > 120;
+      });
+      const start = vertical ? box.top : box.left;
+      const end = start + (vertical ? box.height : box.width);
+      const span = length * Math.max(0, Math.min(1, end) - Math.max(0, start));
+      expect(Math.abs(line.length - span), "extent " + frame).toBeLessThan(3);
+      if (span > 3) expect(Math.abs(line[0]! - Math.max(0, start * length)), "edge " + frame).toBeLessThan(3);
+      if (frame === 0 || frame === 39) {
+        const picture = pixels.subarray(frame * 320 * 180 * 3, (frame + 1) * 320 * 180 * 3);
+        expect(picture.some((value, index) => index % 3 === 2 && value > 120)).toBe(false);
+      }
+    }
+  }, 15000);
+
+  it.each(["pop", "zoom", "shrink", "custom Pop", 0, 35, 100] as const)("renders cropped %s with a stable pivot through unrelated segment cuts", preset => {
+    const file = path.join(tmp, "effects-blue.mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=30:d=2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", file], { stdio: "pipe" });
+    const p = createEmptyProject({ id: "effects", name: "Effects", fps, width: 320, height: 180 });
+    p.assets = [asset("blue", file, { width: 320, height: 180, hasAudio: false })];
+    const red = path.join(tmp, "backdrop.mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=red:s=320x180:r=30:d=2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", red], { stdio: "pipe" });
+    p.assets.push(asset("red", red, { width: 320, height: 180, hasAudio: false }));
+    const clip = { id: "base", assetId: "blue", timelineStart: 0, sourceIn: 0, sourceOut: 40, speed: 1, audioLinked: false };
+    const animations = preset === "custom Pop" ? {
+      entrance: { id: "entrance.pop" as const, version: 2 as const, durationPercent: 37.5, overshootPercent: 20 },
+      exit: { id: "exit.pop" as const, version: 2 as const, durationPercent: 37.5, overshootPercent: 0 },
+    } : typeof preset === "number" ? {
+      entrance: { id: "entrance.zoom" as const, version: 2 as const, durationPercent: 37.5, scalePercent: preset },
+      exit: { id: "exit.zoom" as const, version: 2 as const, durationPercent: 37.5, scalePercent: preset },
+    } : {
+      entrance: { id: preset === "pop" ? "entrance.pop" as const : "entrance.zoom" as const, version: 1 as const, durationPercent: 37.5 },
+      exit: { id: `exit.${preset}` as const, version: 1 as const, durationPercent: 37.5 },
+    };
+    p.tracks = [
+      { id: "back", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip, id: "red-clip", assetId: "red" }] },
+      { id: "main", kind: "overlay", order: 1, muted: false, locked: false, clips: [{ ...clip,
+        animations, crop: { left: 0.25, top: 0, right: 0, bottom: 0 },
+        transform: { x: 0.5, y: 0.5, scale: 0.5, opacity: 1 } }] },
+      { id: "cut", kind: "overlay", order: 2, muted: false, locked: false, clips: [{
+        ...clip, id: "other", timelineStart: 3, sourceOut: 26, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 0 },
+      }] },
+    ];
+    const output = path.join(tmp, "combined.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([["red", { path: red, hasAudio: false }], ["blue", { path: file, hasAudio: false }]]), output), { stdio: "pipe" });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 8 * 1024 * 1024 });
+    expect(pixels.length).toBe(320 * 180 * 3 * 40);
+    for (let frame = 0; frame < 40; frame++) {
+      const row = (frame * 180 + 90) * 320 * 3;
+      const lit = Array.from({ length: 320 }, (_, x) => x).filter(x => pixels[row + x * 3 + 2]! > 120);
+      const radius = 60 * animatedTransform(animations, 40, frame).scale;
+      if ((preset === "shrink" && frame === 39) || (preset === 0 && (frame === 0 || frame === 39))) {
+        const last = pixels.subarray(frame * 320 * 180 * 3, (frame + 1) * 320 * 180 * 3);
+        expect(last.every((v, index) => index % 3 !== 0 || v > 190)).toBe(true);
+        expect(last.some((v, index) => index % 3 === 2 && v > 60)).toBe(false);
+        continue;
+      }
+      if (radius < 1) continue;
+      expect(lit.length).toBeGreaterThan(0);
+      expect(Math.abs(lit[0]! - (180 - radius)), "left " + frame).toBeLessThan(3);
+      expect(Math.abs(lit[lit.length - 1]! + 1 - (180 + radius)), "right " + frame).toBeLessThan(3);
+    }
+  }, 15000);
+
+  it.each(["regular", "regional"])("renders configured %s travel and opacity through cuts", mode => {
+    const file = path.join(tmp, "effects-blue.mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=30:d=2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", file], { stdio: "pipe" });
+    const p = createEmptyProject({ id: "effects", name: "Effects", fps, width: 320, height: 180 });
+    p.assets = [asset("blue", file, { width: 320, height: 180, hasAudio: false })];
+    const clip = { id: "base", assetId: "blue", timelineStart: 0, sourceIn: 0, sourceOut: 40, speed: 1, audioLinked: false };
+    const animations = {
+      entrance: { id: "entrance.slide" as const, version: 2 as const, direction: "top-right" as const, distancePercent: 55,
+        easing: "ease-out" as const, durationPercent: 37.5 },
+      exit: { id: "exit.fade" as const, version: 2 as const, opacityPercent: 35, easing: "ease-in" as const, durationPercent: 37.5 },
+    };
+    const transform = { x: 0.45, y: 0.6, scale: 0.5, opacity: 0.8 };
+    const crop = { left: 0.25, top: 0, right: 0, bottom: 0.2 };
+    const settings = mode === "regular" ? { animations } : { regionalAnimation: {
+      version: 1 as const, name: "Travel", layout: "whole" as const, regions: [animations] } };
+    p.tracks = [
+      { id: "main", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip, ...settings, crop, transform }] },
+      { id: "cut", kind: "overlay", order: 1, muted: false, locked: false, clips: [{
+        ...clip, id: "other", timelineStart: 3, sourceOut: 26, transform: { ...transform, opacity: 0 },
+      }] },
+    ];
+    const output = path.join(tmp, "combined.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([["blue", { path: file, hasAudio: false }]]), output), { stdio: "pipe" });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 8 * 1024 * 1024 });
+    expect(pixels.length).toBe(320 * 180 * 3 * 40);
+    const fit = motionGeometry(p.settings, p.settings, crop);
+    for (let frame = 0; frame < 40; frame++) {
+      const pose = animatedTransform(animations, 40, frame, transform, undefined, fit);
+      const rect = clipCanvasRect(pose, p.settings, p.settings, crop);
+      const x = Math.round((rect.left + rect.width / 2) * 320);
+      const y = Math.max(4, Math.round((rect.top + rect.height / 2) * 180));
+      const blue = (column: number, row: number) => pixels[((frame * 180 + row) * 320 + column) * 3 + 2]!;
+      expect(Math.abs(blue(x, y) - 255 * pose.opacity), "opacity " + frame).toBeLessThan(15);
+      let left = 0, bottom = 179;
+      while (left < 320 && blue(left, y) < 40) left++;
+      while (bottom >= 0 && blue(x, bottom) < 40) bottom--;
+      expect(Math.abs(left - rect.left * 320), "left " + frame).toBeLessThan(3);
+      expect(Math.abs(bottom + 1 - (rect.top + rect.height) * 180), "bottom " + frame).toBeLessThan(3);
+    }
+  }, 15000);
+
+  it("matches regional Shake and Tint frame samples through unrelated segment cuts", () => {
+    const file = path.join(tmp, "effects-blue.mp4");
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=30:d=2",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", file], { stdio: "pipe" });
+    const p = createEmptyProject({ id: "effects", name: "Effects", fps, width: 320, height: 180 });
+    p.assets = [asset("blue", file, { width: 320, height: 180, hasAudio: false })];
+    const clip = { id: "base", assetId: "blue", timelineStart: 0, sourceIn: 0, sourceOut: 40, speed: 1, audioLinked: false };
+    const animations = {
+      entrance: { id: "entrance.zoom" as const, version: 1 as const, durationPercent: 50 },
+      exit: { id: "exit.zoom" as const, version: 1 as const, durationPercent: 50 },
+    };
+    const effects = { entrance: { shake: 100, tint: 100 }, exit: { shake: 100, tint: 75 } };
+    p.tracks = [
+      { id: "main", kind: "video", order: 0, muted: false, locked: false, clips: [{ ...clip,
+        regionalAnimation: { version: 1, name: "Combined", layout: "whole", regions: [{ ...animations, effects }] } }] },
+      { id: "cut", kind: "overlay", order: 1, muted: false, locked: false, clips: [{
+        ...clip, id: "other", timelineStart: 3, sourceOut: 26, transform: { x: 0.5, y: 0.5, scale: 1, opacity: 0 },
+      }] },
+    ];
+    const output = path.join(tmp, "combined.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(p), new Map([["blue", { path: file, hasAudio: false }]]), output), { stdio: "pipe" });
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+      { maxBuffer: 8 * 1024 * 1024 });
+    expect(pixels.length).toBe(320 * 180 * 3 * 40);
+    const { sample } = prepareRegionEffects({ animations, effects }, 40, CREATOR_LAYOUTS.whole[0]!, 16 / 9);
+    for (const frame of [0, 1, 3, 5, 10, 19, 20, 28, 29, 35, 37, 39]) {
+      const { transform, tint } = sample(frame);
+      const row = (frame * 180 + 90) * 320 * 3;
+      expect(Math.abs(pixels[row + 160 * 3]! - 255 * tint), "red frame " + frame).toBeLessThan(12);
+      let edge = 0;
+      while (edge < 320 && pixels[row + edge * 3 + 2]! < 90) edge++;
+      expect(Math.abs(edge - (transform.x - transform.scale / 2) * 320), "edge frame " + frame).toBeLessThan(3);
+    }
+  });
+
   it("exports transparent regional animation over a lower track across segment cuts", () => {
     const red = path.join(tmp, "regional-red.mp4"), blue = path.join(tmp, "regional-blue.mp4");
     for (const [file, color] of [[red, "red"], [blue, "blue"]]) {
@@ -929,6 +1142,24 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
       expect(sample(4), `cropped frame ${frame}`).toBeLessThan(25);
       expect(Math.abs(sample(16) - 255 * 0.8 * opacity), `animated frame ${frame}`).toBeLessThan(30);
       expect(Math.abs(sample(48) - 255 * 0.8), `unanimated frame ${frame}`).toBeLessThan(30);
+    }
+    // A left-quarter crop on a half-size object centered at 75% leaves x=40..64.
+    // A canvas split at 32 would incorrectly leave the entire picture unfaded.
+    const shifted = structuredClone(p);
+    const subject = shifted.tracks[1]!.clips[0]!;
+    subject.transform = { x: 0.75, y: 0.5, scale: 0.5, opacity: 0.8 };
+    subject.crop = { left: 0.25, right: 0, top: 0, bottom: 0 };
+    const shiftedOutput = path.join(tmp, "regional-shifted.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(shifted), new Map([
+      ["red", { path: red, hasAudio: true }], ["blue", { path: blue, hasAudio: false }],
+    ]), shiftedOutput), { stdio: "pipe" });
+    const shiftedPixels = execFileSync("ffmpeg", ["-v", "error", "-i", shiftedOutput,
+      "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]);
+    for (const frame of [0, 7, 12, 30]) {
+      const redAt = (x: number) => shiftedPixels[(frame * 64 * 64 + 32 * 64 + x) * 3]!;
+      expect(redAt(34)).toBeLessThan(25);
+      expect(Math.abs(redAt(44) - 204 * animatedTransform({ entrance }, 45, frame).opacity)).toBeLessThan(25);
+      expect(Math.abs(redAt(58) - 204)).toBeLessThan(25);
     }
     const audio = execFileSync("ffmpeg", ["-v", "error", "-i", output, "-map", "0:a:0", "-ac", "1",
       "-ar", "8000", "-f", "s16le", "pipe:1"]);
@@ -991,6 +1222,27 @@ describe.skipIf(!hasFfmpeg)("export (real FFmpeg)", () => {
         }
       }
     }
+    // Import a slide. At rest the red left half is completely offscreen, but it
+    // must still pass through the canvas before settling behind the left edge.
+    const design = { id: "71597538-8ee5-4376-b56b-4cd396dc6959", name: "Return", layout: "vertical" as const,
+      regions: [{ entrance: { id: "entrance.slide-right" as const, version: 1 as const, durationFrames: 15 } }, {}] };
+    const encoded = encodeAnimationPreset(design);
+    if (!encoded.ok) throw new Error(encoded.issue);
+    const decoded = decodeAnimationPreset(encoded.data);
+    if (!decoded.ok) throw new Error(decoded.issue);
+    const imported = regionalAnimationFromDesign({ ...decoded.data, id: design.id }, 50, 20);
+    expect(imported).toEqual(regionalAnimationFromDesign(design, 50, 20));
+    const shifted = structuredClone(p);
+    const target = shifted.tracks[1]!.clips[0]!;
+    target.transform = { x: 0, y: 0.5, scale: 1, opacity: 1 };
+    target.regionalAnimation = imported;
+    const moving = path.join(tmp, "regional-offscreen.mp4");
+    execFileSync("ffmpeg", buildExportArgs(buildRenderPlan(shifted), assets, moving), { stdio: "pipe" });
+    const frames = execFileSync("ffmpeg", ["-v", "error", "-i", moving, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]);
+    const red = (frame: number) => frames[(frame * 64 * 64 + 32 * 64 + 42) * 3]!;
+    expect(red(0)).toBeLessThan(25);
+    expect(red(11)).toBeGreaterThan(200);
+    expect(red(30)).toBeLessThan(25);
     const both = { entrance: { id: "entrance.slide-right" as const, version: 1 as const, durationPercent: 20 },
       exit: { id: "exit.fade" as const, version: 1 as const, durationPercent: 20 } };
     p.tracks[1]!.clips[0]!.regionalAnimation = { version: 1, name: "Quarters", layout: "quarters", regions: [both, both, both, both] };

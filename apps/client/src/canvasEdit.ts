@@ -11,6 +11,7 @@ export function canvasTransformToBase(clip: Clip, frame: number, displayed: Tran
   const at = (base: Transform) => animatedTransform(clip.animations, clipDuration(clip),
     frame - clip.timelineStart, base, clip.zoomRanges, focusGeometry);
   const unit = at(NORMAL_TRANSFORM);
+  if (unit.scale === 0) return null;
   const scale = displayed.scale / unit.scale;
   const origin = at({ ...NORMAL_TRANSFORM, x: 0, y: 0, scale });
   const shifted = at({ ...NORMAL_TRANSFORM, x: 1, y: 1, scale });
@@ -80,6 +81,7 @@ export function snapScale(center: { x: number; y: number }, unit: { x: number; y
 export function topmostAt(rects: CanvasRect[], point: { x: number; y: number }): number {
   for (let index = rects.length - 1; index >= 0; index--) {
     const rect = rects[index]!;
+    if (!rect.width || !rect.height) continue;
     if (point.x >= rect.left && point.x <= rect.left + rect.width && point.y >= rect.top && point.y <= rect.top + rect.height) {
       return index;
     }

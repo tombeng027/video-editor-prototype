@@ -2,6 +2,17 @@
 
 [Back to index](./README.md)
 
+## Preview timeout evidence
+
+For PREVIEW_READY_TIMEOUT the client samples the player immediately before
+cancellation. Error details and Copy error details include player type,
+pending operation (start, frame readiness or playback recovery), timeline
+frames at timer start and expiry, media readiness and network state codes,
+and seeking, paused and ended flags. These values describe symptoms.
+They cannot establish file damage or the cause of a stall. The snapshot
+stays with the notice in memory. No media paths, URLs, raw errors or
+project identifiers enter the snapshot. Copy before retrying.
+
 ## Approved priority
 
 Improve edit/save recovery before animations and transitions. First deliver a shared
@@ -9,7 +20,36 @@ context-aware catalog, understandable recovery actions, and a temporary local in
 for uncatalogued errors. Import, preview and export adoption are implemented.
 Do not weaken the existing protection against duplicate edits to simplify the UI.
 
+## Copying and Help
+
+Shared edit, import, preview and export notices offer Copy code, Copy
+error details and View in Help. Copy only after a click. The summary
+uses validated code, operation, stage, outcome and catalog wording.
+Exclude raw engine detail, file information and diagnostic identifiers.
+Offer the same text for manual selection if clipboard access fails.
+Manually selected raw details can include private information. Review
+before sharing. Ctrl+C gives the document selection priority over clips.
+Help starts with the exact context. Broaden the code search explicitly.
+
 ## Message contract
+
+Motion Lab preset review uses `PRESET_READ_ERRORS` for access failures,
+size and nesting limits, malformed files, incompatible versions and
+unsupported settings. Display no raw file contents or paths. Cancel
+silently. On failure keep the draft and library intact.
+
+For Save unconfirmed, use Check library or reopen Check pending import in
+the same session. Only retry an unchanged library with Retry same import.
+If a newer library lacks an exact match, inspect it before choosing Return
+to updated library. This releases the pending request without undoing any
+write. After an app restart inspect the library before importing again.
+
+Motion Lab preset export uses the local `PRESET_EXPORT_ERRORS` table in
+the shared catalog. Invalid input, filename conflicts, permissions, space
+and write failures stay in the library panel. Cancellation is a normal
+outcome. A lost desktop response requires checking the destination before
+retrying. Save first is a separate library operation and remains confirmed
+even when the later file dialog is canceled.
 
 Every notice explains what happened, whether the edit was applied (only when
 confirmed), why editing may be paused, and the next safe action. Technical codes

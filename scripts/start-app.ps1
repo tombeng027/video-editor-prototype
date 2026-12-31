@@ -6,7 +6,7 @@ trap {
   else { [Console]::Error.WriteLine("[LAUNCHER_FAILED] $($_.Exception.Message) Check permissions for the local launcher directory.") }
   exit 1
 }
-$mutex = Enter-LauncherLock
+$mutex = Enter-LauncherLock -WaitMilliseconds 5000
 $started = @()
 try {
   try { $null = Invoke-LogCleanup }
@@ -16,6 +16,8 @@ try {
     Write-LauncherWarning $code "Log cleanup skipped: $($_.Exception.Message)"
   }
   $state = Read-LauncherState
+  # Also recover an older launch or a close followed immediately by a restart.
+  Complete-ClosedDesktop $state $state.desktop $state.client
   if ((Test-OwnedTree $state.client) -or (Test-OwnedTree $state.desktop)) {
     Fail-Launcher "ALREADY_RUNNING" "This app or a recorded child is already running. Run scripts\stop-app.ps1 before restarting."
   }
@@ -111,6 +113,9 @@ try {
     $desktop = Find-OwnedProcess $state.desktop
     return $desktop.MainWindowTitle -eq $windowTitle
   } $state.desktop "Desktop"
+  $watchArgs = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+    "`"$PSScriptRoot\watch-desktop.ps1`"", $state.desktop.id, $state.desktop.started, $state.client.id, $state.client.started)
+  Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $watchArgs -WindowStyle Hidden
   Write-Host "App launched (client responding and window open). Check component status in the app. Logs: $logs."
 } catch {
   $failure = $_

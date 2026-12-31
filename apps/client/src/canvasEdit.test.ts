@@ -151,3 +151,15 @@ describe("layer order from the canvas", () => {
     expect(layer(p, "t", "backward")).toBe("Unlock the clip's track first.");
   });
 });
+
+it("Zoom out collapses around the crop and releases canvas selection at zero scale", () => {
+  const target: Clip = { ...clip("end", 10, 40), animations: { exit: { id: "exit.shrink", version: 1, durationFrames: 15 } } };
+  const pose = (frame: number) => animatedTransform(target.animations, 30, frame, undefined, undefined,
+    { width: 1, height: 1, pivotX: 0.125 });
+  expect(pose(15).scale).toBe(1);
+  expect(pose(22).scale).toBe(0.5);
+  expect(pose(29)).toMatchObject({ x: 0.625, scale: 0 });
+  expect(canvasTransformToBase(target, 39, pose(29))).toBeNull();
+  expect(topmostAt([{ left: 0, top: 0, width: 1, height: 1 }, { left: 0.625, top: 0.5, width: 0, height: 0 }],
+    { x: 0.625, y: 0.5 })).toBe(0);
+});

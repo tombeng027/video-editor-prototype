@@ -1,6 +1,7 @@
 import { framesToSeconds, type RenderPlan } from "@ve/timeline-core";
-import { CREATOR_LAYOUTS, resolveExportSettings, type ResolvedExportSettings } from "@ve/schema";
-import { animationExpressions } from "./animationExpressions.js";
+import { strengthExpression } from "./effectExpressions.js";
+import { COMPLEMENTARY_SHAKE_FRACTION, COMPLEMENTARY_TINT_AMOUNT, CREATOR_LAYOUTS, clipCanvasRect, cropWindow, regionCanvasRect, resolveExportSettings, type ResolvedExportSettings } from "@ve/schema";
+import { animationExpressions, regionalPlacement } from "./animationExpressions.js";
 
 export type ExportAsset = { path: string; hasAudio: boolean; kind?: "video" | "image"; durationFrames?: number };
 
@@ -80,7 +81,7 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
             `settb=expr=${plan.fps.den}/${plan.fps.num},setpts=N[${still}]`);
           visualInput = still;
         }
-        if (crop) {
+        if (crop && !layer.regionalAnimation) {
           const prefix = `crop${i}_${layerIndex}`;
           // Restore the original transparent footprint so fit, position and motion never depend on crop.
           chains.push(`[${visualInput}]format=rgba,split[${prefix}Source][${prefix}Window]`);
@@ -105,12 +106,16 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
           : transform
           ? `scale=${Math.max(2, Math.round(width * transform.scale))}:${Math.max(2, Math.round(height * transform.scale))},colorchannelmixer=aa=${transform.opacity},`
           : "";
+        // Keep regional sources intact until their partitions are sampled. A project-sized
+        // intermediate would clip offscreen content and split transparent padding.
+        const inputFit = layer.regionalAnimation && layer.regionalSource ? "format=rgba,"
+          : `scale=${width}:${height}:force_original_aspect_ratio=decrease,format=rgba,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black@0,`;
+        const transformFilter = layer.regionalAnimation ? opacityFilter : visualTransform;
         chains.push(
-          `[${visualInput}]${layer.speed ? `setpts=(PTS-STARTPTS)/${layer.speed},` : ""}scale=${width}:${height}:force_original_aspect_ratio=decrease,` +
-          `format=rgba,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black@0,setsar=1,fps=${rate},` +
+          `[${visualInput}]${layer.speed ? `setpts=(PTS-STARTPTS)/${layer.speed},` : ""}${inputFit}setsar=1,fps=${rate},` +
           (animated
-            ? `tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${segment.durationFrames},setpts=PTS-STARTPTS,${visualTransform}`
-            : `${visualTransform}tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${segment.durationFrames},setpts=PTS-STARTPTS,`) +
+            ? `tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${segment.durationFrames},setpts=PTS-STARTPTS,${transformFilter}`
+            : `${transformFilter}tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${segment.durationFrames},setpts=PTS-STARTPTS,`) +
           `null[${foreground}]`,
         );
         const composite = `comp${i}_${layerIndex}`;
@@ -118,30 +123,52 @@ export function buildExportCommand(plan: RenderPlan, assets: ReadonlyMap<string,
           : transform ? `x=${width * transform.x}-overlay_w/2:y=${height * transform.y}-overlay_h/2:` : "";
         if (layer.regionalAnimation && layer.clipDurationFrames !== undefined) {
           const prefix = `regional${i}_${layerIndex}`;
-          chains.push(`[${background}]split[${prefix}Background][${prefix}Blank]`);
-          chains.push(`[${prefix}Blank]format=rgba,colorchannelmixer=aa=0[${prefix}Transparent]`);
-          chains.push(`[${prefix}Transparent][${foreground}]overlay=${position}eof_action=pass:shortest=1:format=auto[${prefix}Canvas]`);
           const regions = CREATOR_LAYOUTS[layer.regionalAnimation.layout];
+          const object = clipCanvasRect(undefined, { width, height }, layer.regionalSource, crop);
+          const window = crop ? cropWindow(crop, layer.regionalSource) : { left: 0, top: 0, width: 1, height: 1 };
           if (regions.length > 1) {
-            chains.push(`[${prefix}Canvas]split=${regions.length}${regions.map((_, n) => `[${prefix}Source${n}]`).join("")}`);
+            chains.push(`[${foreground}]split=${regions.length}${regions.map((_, n) => `[${prefix}Source${n}]`).join("")}`);
           }
-          background = `${prefix}Background`;
           regions.forEach((region, regionIndex) => {
-            const left = Math.round(region.x * width), top = Math.round(region.y * height);
-            const regionWidth = Math.round((region.x + region.width) * width) - left;
-            const regionHeight = Math.round((region.y + region.height) * height) - top;
-            const base = { x: region.x + region.width / 2, y: region.y + region.height / 2, scale: 1, opacity: 1 };
+            const src = regionCanvasRect(window, region);
+            const dest = regionCanvasRect(object, region);
+            const dimensions = regionalPlacement(dest, width, height, animated!.size);
+            const center = regionalPlacement(dest, width, height, animated!.position);
+            const pose = { x: center.x.center, y: center.y.center,
+              width: `${dest.width}*${animated!.position.scale}`, height: `${dest.height}*${animated!.position.scale}`,
+              clearance: `max(1,${Math.max(dest.width, dest.height)}*${animated!.position.scale})` };
             const effects = layer.regionalAnimation!.regions[regionIndex];
-            const size = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, scaleFrame, base);
-            const alpha = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "N", base);
-            const pos = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "n-1", base);
-            const source = regions.length > 1 ? `${prefix}Source${regionIndex}` : `${prefix}Canvas`;
+            const size = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, scaleFrame);
+            const alpha = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "N");
+            const pos = animationExpressions(effects, layer.clipDurationFrames!, layer.clipOffsetFrames!, "n-1", undefined, undefined, undefined, pose);
+            // GEQ starts at zero, overlay starts at one. Both reset at segment boundaries.
+            const tintWeight = effects?.effects ? strengthExpression(effects, layer.clipDurationFrames!,
+              effects.effects, "tint", `(N+${layer.clipOffsetFrames})`) : "0";
+            const tint = `(${COMPLEMENTARY_TINT_AMOUNT}*${tintWeight})`;
+            const shake = (axis: "x" | "y") => {
+              if (!effects?.effects) return "";
+              const weight = strengthExpression(effects, layer.clipDurationFrames!, effects.effects,
+                "shake", `(n-1+${layer.clipOffsetFrames})`, axis);
+              return weight === "0" ? "" : `+${width * COMPLEMENTARY_SHAKE_FRACTION}*${weight}`;
+            };
+            const colors = tintWeight === "0" ? "r='r(X,Y)':g='g(X,Y)':b='b(X,Y)'"
+              : `r='r(X,Y)*(1-${tint})+255*${tint}':g='g(X,Y)*(1-${tint})':b='b(X,Y)*(1-${tint})'`;
+            const source = regions.length > 1 ? `${prefix}Source${regionIndex}` : foreground;
             const part = `${prefix}Part${regionIndex}`;
             const result = `${prefix}Result${regionIndex}`;
-            chains.push(`[${source}]crop=${regionWidth}:${regionHeight}:${left}:${top}:exact=1,` +
-              (alpha.opacity !== "1" ? `format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${alpha.opacity}',` : "") +
-              `scale=w='max(1,round(${regionWidth}*${size.scale}))':h='max(1,round(${regionHeight}*${size.scale}))':eval=frame,format=rgba[${part}]`);
-            chains.push(`[${background}][${part}]overlay=x='${width}*${pos.x}-overlay_w/2':y='${height}*${pos.y}-overlay_h/2':eval=frame:eof_action=pass:shortest=1:format=auto[${result}]`);
+            const sourceSpan = (dim: string, start: number, extent: number) =>
+              `max(1,round(${dim}*${start + extent})-round(${dim}*${start}))`;
+            chains.push(`[${source}]crop=w='${sourceSpan("iw", src.left, src.width)}':h='${sourceSpan("ih", src.top, src.height)}':` +
+              `x='round(iw*${src.left})':y='round(ih*${src.top})':exact=1,` +
+              (alpha.opacity !== "1" || tintWeight !== "0" ? `format=gbrap,geq=${colors}:a='alpha(X,Y)*${alpha.opacity}',` : "") +
+              `scale=w='max(1,round(${dimensions.x.length}*${size.scale}))':h='max(1,round(${dimensions.y.length}*${size.scale}))':eval=frame,format=rgba[${part}]`);
+            // FFmpeg scale requires at least one pixel. Hide a collapsed partition
+            // instead of painting an extra pixel over the adjacent object.
+            const x = `round(${width}*${pos.x}-overlay_w/2${shake("x")})`;
+            const minZoom = Math.min(1, ...(layer.zoomRanges ?? []).flatMap(z => [z.startScale, z.endScale]));
+            const minPixels = Math.min(dest.width * width, dest.height * height) * (transform?.scale ?? 1) * minZoom;
+            const visibleX = minPixels >= 1 ? x : `if(gt(${center.x.length},0)*gt(${center.y.length},0),${x},NAN)`;
+            chains.push(`[${background}][${part}]overlay=x='${visibleX}':y='round(${height}*${pos.y}-overlay_h/2${shake("y")})':eval=frame:eof_action=pass:shortest=1:format=auto[${result}]`);
             background = result;
           });
         } else {

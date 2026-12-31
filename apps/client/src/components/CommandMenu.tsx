@@ -45,7 +45,7 @@ export function CommandMenu({ disabled, label, actions, children, className }: {
 
   return <>
     <button type="button" ref={trigger} disabled={disabled} aria-haspopup="menu"
-      aria-label={label} title={label} className={className}
+      aria-label={label} data-hint={label} className={className}
       aria-expanded={!!initial} aria-controls={initial ? id : undefined}
       onMouseDown={event => { if (initial) event.preventDefault(); }}
       onKeyDown={event => {
@@ -76,7 +76,7 @@ export function CommandMenu({ disabled, label, actions, children, className }: {
       {actions.map((action, index) => <Fragment key={action.id ?? action.label}>
         {action.group && action.group !== actions[index - 1]?.group && <span className="command-group">{action.group}</span>}
         <button type="button" role="menuitem" tabIndex={-1}
-        disabled={disabled || action.disabled} title={action.title} onClick={() => { close(); action.run(); }}>{action.label}</button></Fragment>)}
+        disabled={disabled || action.disabled} data-hint={action.title} onClick={() => { close(); action.run(); }}>{action.label}</button></Fragment>)}
     </div>, document.body)}
   </>;
 }

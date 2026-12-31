@@ -48,7 +48,7 @@ export function SubtitleAssets({ project, config, disabled, review, apply }: Pro
     }} />
     <div className="row">
     <button type="button" disabled={blocked} onClick={() => picker.current?.click()}
-      title="Save a copy in the project’s subtitles folder. Requires this version or newer.">Add SRT</button>
+      data-hint="Save a copy in the project’s subtitles folder. Requires this version or newer.">Add SRT</button>
     <TrackMenu disabled={blocked} manage="SRT options" actions={[
       { label: "Import once without saving a copy…", run: () => once.current?.click() },
     ]} />

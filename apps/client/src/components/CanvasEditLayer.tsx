@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { animatedTransform, clipCanvasRect, fittedSize, type CanvasRect, type ClipCrop, type Project, type Transform } from "@ve/schema";
+import { animatedTransform, motionGeometry, clipCanvasRect, fittedSize, type CanvasRect, type ClipCrop, type Project, type Transform } from "@ve/schema";
 import { canLockCrop, editCrop, NO_CROP, type CropControls, type CropMode, type CropSide } from "../cropEdit.js";
 import { clipDuration } from "@ve/timeline-core";
 import type { PlayheadClock } from "../clock.js";
@@ -80,7 +80,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
   const displayFrame = Math.min(frame, Math.max(0, timelineDuration(project) - 1));
   const transforms = useMemo(() => layers.map(({ clip, asset }) =>
     animatedTransform(clip.animations, clipDuration(clip), displayFrame - clip.timelineStart,
-      clip.transform, clip.zoomRanges, fittedSize(project.settings, asset))), [displayFrame, layers, project.settings]);
+      clip.transform, clip.zoomRanges, motionGeometry(project.settings, asset, clip.crop))), [displayFrame, layers, project.settings]);
   const rects = useMemo(() => layers.map(({ clip, asset }, index) =>
     clipCanvasRect(transforms[index], project.settings, asset, clip.crop)), [layers, project.settings, transforms]);
   const selectedIndex = layers.findIndex(({ clip }) => clip.id === selectedClipId);
@@ -141,7 +141,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     if (disabledReason || track.locked) return;
     const { x, y } = pointAt(event);
     const base = transforms[index]!;
-    if (!canvasTransformToBase(clip, displayFrame, base, fittedSize(project.settings, layers[index]!.asset))) return;
+    if (!canvasTransformToBase(clip, displayFrame, base, motionGeometry(project.settings, layers[index]!.asset, clip.crop))) return;
     drag.current = {
       mode, clipId: clip.id, pointerId: event.pointerId, start: { x, y }, base, rect: rects[index]!,
       others: rects.filter((_, other) => other !== index), moved: false, latest: base,
@@ -238,7 +238,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     }
     const clip = layers.find(({ clip }) => clip.id === current.clipId)!.clip;
     const layer = layers.find(({ clip: item }) => item.id === current.clipId)!;
-    const saved = canvasTransformToBase(clip, current.frame, next, fittedSize(project.settings, layer.asset));
+    const saved = canvasTransformToBase(clip, current.frame, next, motionGeometry(project.settings, layer.asset, clip.crop));
     if (!saved) return;
     current.latest = {
       x: tidy(clamp(saved.x, -10, 10)), y: tidy(clamp(saved.y, -10, 10)),
@@ -279,9 +279,9 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
     setMenu({ clipId: clip.id, x: event.clientX, y: event.clientY });
   };
 
-  const selected = !playing && selectedIndex >= 0 ? rects[selectedIndex]! : null;
+  const selected = !playing && selectedIndex >= 0 && transforms[selectedIndex]!.scale > 0 ? rects[selectedIndex]! : null;
   const animationEditable = selectedIndex >= 0 && canvasTransformToBase(layers[selectedIndex]!.clip, displayFrame, transforms[selectedIndex]!,
-    fittedSize(project.settings, layers[selectedIndex]!.asset));
+    motionGeometry(project.settings, layers[selectedIndex]!.asset, layers[selectedIndex]!.clip.crop));
   const editable = selected && !disabledReason && !layers[selectedIndex]!.track.locked && animationEditable;
   const cropTarget = layers[selectedIndex];
   const cropSize = cropTarget?.asset.width && cropTarget.asset.height ? { width: cropTarget.asset.width, height: cropTarget.asset.height } : null;
@@ -289,7 +289,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
   const percent = (value: number) => `${value * 100}%`;
   return (
     <div ref={box} className="canvas-edit" aria-label="Canvas: click a picture to select it, drag to move, drag a corner to resize, right-click for layer order"
-      title={disabledReason ?? (cropControls?.active && cropUnavailable ? "Crop needs source dimensions and a project ratio within the source crop limits. Choose Free-form in Properties."
+      data-hint={disabledReason ?? (cropControls?.active && cropUnavailable ? "Crop needs source dimensions and a project ratio within the source crop limits. Choose Free-form in Properties."
         : selected && !animationEditable ? "Move the playhead inside the slide animation before editing this picture." : undefined)}
       tabIndex={0} onKeyDown={(event) => {
         if (event.key === "Escape" && cropDrag.current) {
@@ -305,7 +305,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
         <div className={`canvas-selection${editable ? croppingActive ? " cropping" : " editable" : ""}`} data-testid="canvas-selection"
           style={{ left: percent(selected.left), top: percent(selected.top), width: percent(selected.width), height: percent(selected.height) }}>
           {editable && !cropControls?.active && CORNERS.map((corner) => (
-            <span key={corner} className={`canvas-handle ${corner}`} aria-label={`Resize from ${corner} corner`}
+            <span key={corner} className={`canvas-handle ${corner}`} data-hint="Drag to resize the picture." aria-label={`Resize from ${corner} corner`}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.stopPropagation();
@@ -314,7 +314,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
               }} />
           ))}
           {editable && cropControls?.active && !cropUnavailable && (["nw", "n", "ne", "w", "e", "sw", "s", "se"] as const).map((edge) => (
-            <span key={edge} className={`canvas-handle ${edge}`} aria-label={`Crop from ${edge} edge`}
+            <span key={edge} className={`canvas-handle ${edge}`} data-hint="Drag to crop the picture." aria-label={`Crop from ${edge} edge`}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.stopPropagation(); clock.pause();
@@ -350,13 +350,13 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
               onClick={() => { cropControls.onActive(!cropControls.active); setMenu(null); }}>{cropControls.active ? "Exit crop mode" : "Enter crop mode"}</button>
             {(["free", "locked"] as const).map((mode) => <button key={mode} role="menuitemradio" aria-checked={cropControls.mode === mode}
               disabled={!croppingActive || Boolean(disabledReason) || layers.find(({ clip }) => clip.id === menu.clipId)?.track.locked}
-              title={!croppingActive ? "Enter Crop mode to change the crop constraint." : undefined}
+              data-hint={!croppingActive ? "Enter Crop mode to change the crop constraint." : undefined}
               onClick={() => { if (!croppingActive) return; cropControls.onMode(mode); setMenu(null); }}>
               <span className="menu-choice-indicator" aria-hidden="true">{cropControls.mode === mode ? "\u25cf" : "\u25cb"}</span>
               {mode === "free" ? "Free-form crop" : "Project aspect locked crop"}</button>)}
           </>}
           <button role="menuitem" disabled={croppingActive || Boolean(disabledReason) || layers.find(({ clip }) => clip.id === menu.clipId)?.track.locked}
-            title={disabledReason ?? (croppingActive ? "Exit Crop mode before resizing or fitting the picture." : "Center the clip and reset its base scale to 100%. Crop, opacity and animations stay unchanged.")}
+            data-hint={disabledReason ?? (croppingActive ? "Exit Crop mode before resizing or fitting the picture." : "Center the clip and reset its base scale to 100%. Crop, opacity and animations stay unchanged.")}
             onClick={() => {
               const target = layers.find(({ clip }) => clip.id === menu.clipId);
               if (!target || croppingActive || disabledReason || target.track.locked) return;
@@ -367,7 +367,7 @@ export function CanvasEditLayer({ project, clock, offline, selectedClipId, snapp
           {LAYER_ACTIONS.map(([action, label]) => {
             const plan = planLayerClip(project, menu.clipId, action);
             const reason = disabledReason ?? (plan.ok ? undefined : plan.message);
-            return <button key={action} role="menuitem" disabled={Boolean(reason)} title={reason}
+            return <button key={action} role="menuitem" disabled={Boolean(reason)} data-hint={reason}
               onClick={() => { setMenu(null); onLayer(menu.clipId, action); }}>{label}</button>;
           })}
         </div>, document.body

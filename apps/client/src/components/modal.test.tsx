@@ -1,3 +1,4 @@
+import { ControlHints } from "./ControlHints.js";
 import { toStoredProject } from "@ve/schema";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -48,6 +49,7 @@ vi.mock("./Preview.js", async (importOriginal) => {
   const { PreviewText } = await import("./PreviewText.js");
   return { PreviewExperiments, Preview: ({ project, clock, textControls, experiments, regionalPreview }: ComponentProps<typeof import("./Preview.js").Preview>) =>
     <div data-end-frame={experiments.endFrame} data-conservative-end-frame={experiments.conservativeEndFrame}
+      data-motion={project.tracks[0]?.clips[0]?.regionalAnimation?.name ?? ""}
       data-segments={experiments.segments} data-timings={experiments.timings} data-regional-design={regionalPreview?.design.name ?? ""}>
       Preview fixture<PreviewText project={project} clock={clock} controls={textControls} />
     </div> };
@@ -228,14 +230,14 @@ describe("shared modal input policy", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("opens and closes the animation creator without sending a project edit", () => {
+  it("opens and closes the Motion Lab without sending a project edit", () => {
     render(<Editor config={config} project={response.project} folder={response.folder} health={health} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
-    expect(screen.getByRole("dialog", { name: "Animation creator" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Motion Lab" }));
+    expect(screen.getByRole("dialog", { name: "Motion Lab" })).toBeDefined();
     fireEvent.change(screen.getByRole("combobox", { name: "Entrance" }), { target: { value: "entrance.fade" } });
-    fireEvent.click(screen.getByRole("button", { name: "Close animation creator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Motion Lab" }));
     fireEvent.click(screen.getByRole("button", { name: "Discard changes and close" }));
-    expect(screen.queryByRole("dialog", { name: "Animation creator" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Motion Lab" })).toBeNull();
     expect(api.sendCommands).not.toHaveBeenCalled();
   });
 
@@ -259,28 +261,110 @@ describe("shared modal input policy", () => {
     expect(api.sendCommands).not.toHaveBeenCalled();
   });
 
-  it("passes the selected clip and playhead to the creator without editing the project", () => {
+  it("uses the sample by default and isolates the developer still preview", () => {
     const view = render(<Editor config={config} project={clipboardProject()} folder={response.folder} health={health} onClose={vi.fn()} />);
     const content = view.container.querySelector<HTMLElement>(".tl-content")!;
     Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
     fireEvent(content, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 220 }));
     fireEvent(content, new MouseEvent("pointerup", { bubbles: true, button: 0, clientX: 220 }));
     fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, clientX: 220, pointerId: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
-    const dialog = screen.getByRole("dialog", { name: "Animation creator" });
-    expect(within(dialog).getByRole("combobox", { name: "Preview picture" })).toHaveProperty("value", "clip");
-    expect(within(dialog).getByText(/Still: still at/).textContent).toContain("00:00:01:00");
-    expect(dialog.querySelector("img")?.getAttribute("src")).toContain("/media/copy-media/source?");
+    fireEvent.click(screen.getByRole("button", { name: "Motion Lab" }));
+    const dialog = screen.getByRole("dialog", { name: "Motion Lab" });
+    expect(within(dialog).queryByLabelText("Preview picture")).toBeNull();
+    expect(within(dialog).getByRole("group", { name: "Sample animation preview" })).toBeDefined();
+    expect(dialog.querySelector("img")).toBeNull();
     expect(within(dialog).queryByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close animation creator" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close Motion Lab" }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Developer" }));
     fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
     fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
-    fireEvent.click(screen.getByRole("button", { name: "Animation creator" }));
-    expect(within(screen.getByRole("dialog", { name: "Animation creator" }))
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Pop sample" }));
+    const pop = within(screen.getByRole("dialog", { name: "Pop sample" }));
+    expect(pop.getByText(/70% of resting size/)).toBeDefined();
+    fireEvent.change(pop.getByLabelText("Overshoot"), { target: { value: "12" } });
+    expect(pop.getByText(/112% of resting size/)).toBeDefined();
+    fireEvent.click(pop.getByRole("button", { name: "Exit" }));
+    expect(pop.getByText(/100% of resting size/)).toBeDefined();
+    fireEvent.click(pop.getByRole("button", { name: "Close" }));
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open Bounce sample" }));
+    const bounce = within(screen.getByRole("dialog", { name: "Bounce sample" }));
+    expect(bounce.getByText(/20% above rest/)).toBeDefined();
+    expect(bounce.queryByRole("button", { name: "Exit" })).toBeNull();
+    fireEvent.change(bounce.getByLabelText("Bounce frame"), { target: { value: "12" } });
+    expect(bounce.getByText(/6% above rest/)).toBeDefined();
+    expect(bounce.getByLabelText("Bounciness")).toHaveProperty("value", "50");
+    fireEvent.change(bounce.getByLabelText("Bounciness"), { target: { value: "100" } });
+    expect(bounce.getByText(/5 rebounds/)).toBeDefined();
+    expect(bounce.getByText(/16% above rest/)).toBeDefined();
+    fireEvent.change(bounce.getByLabelText("Bounciness"), { target: { value: "0" } });
+    expect(bounce.getByText(/0 rebounds/)).toBeDefined();
+    expect(bounce.getByText(/· 0% above rest/)).toBeDefined();
+    fireEvent.change(bounce.getByLabelText("Drop height"), { target: { value: "40" } });
+    expect(bounce.getByText(/40% above rest/)).toBeDefined();
+    fireEvent.click(bounce.getByRole("button", { name: "Close" }));
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open Shake and Tint sample" }));
+    const sample = screen.getByRole("dialog", { name: "Motion Lab" });
+    expect(within(sample).getByText(/Synthetic sample only/)).toBeDefined();
+    expect(sample.querySelector("img")).toBeNull();
+    fireEvent.click(within(sample).getByRole("button", { name: "Close Motion Lab" }));
+    expect(screen.queryByText(/Synthetic sample only/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Motion Lab" }));
+    expect(screen.queryByText(/Synthetic sample only/)).toBeNull();
+    expect(within(screen.getByRole("dialog", { name: "Motion Lab" }))
       .getByRole("checkbox", { name: "Preview transparent regions (experiment)" })).toBeDefined();
     expect(api.sendCommands).not.toHaveBeenCalled();
+  });
+
+  it("previews a custom animation from Properties and clears it without editing the project", async () => {
+    const project = clipboardProject();
+    const before = structuredClone(project);
+    vi.mocked(api.getAnimationLibrary).mockResolvedValue({ ok: true, data: { version: 1, revision: 1, lastOperationId: null,
+      designs: [{ id: "00000000-0000-4000-8000-000000000001", name: "Two parts", layout: "vertical",
+        regions: [{ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 } }, {}] }] } });
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, pointerId: 1 });
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    fireEvent.change(screen.getByLabelText("Animation type"), { target: { value: "custom" } });
+    const option = await screen.findByRole("option", { name: "Two parts" });
+    fireEvent.change(screen.getByLabelText("Custom design"), { target: { value: option.getAttribute("value") } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview entrance" }));
+    expect(view.container.querySelector('[data-motion="Two parts"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "End preview" }));
+    expect(view.container.querySelector('[data-motion="Two parts"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview entrance" }));
+    fireEvent.click(screen.getByText("Animations", { selector: "summary" }));
+    expect(view.container.querySelector('[data-motion="Two parts"]')).toBeNull();
+    expect(project).toEqual(before);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
+  });
+
+  it("tries Bounce on the selected clip without editing the project", () => {
+    const project = clipboardProject();
+    const before = structuredClone(project);
+    const view = render(<Editor config={config} project={project} folder={response.folder} health={health} onClose={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    fireEvent.pointerDown(content.querySelector('[data-clip-id="copy-source"]')!, { button: 0, pointerId: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show developer tools", checked: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Developer tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Bounce sample" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try on selected clip" }));
+    expect(view.container.querySelector('[data-regional-design="Bounce"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear regional preview" }));
+    expect(view.container.querySelector('[data-regional-design=""]')).not.toBeNull();
+    expect(project).toEqual(before);
+    expect(api.sendCommands).not.toHaveBeenCalled();
+    expect(api.writeAnimationLibrary).not.toHaveBeenCalled();
   });
 
   it("previews a saved regional design temporarily without editing the project", async () => {
@@ -1838,7 +1922,7 @@ describe("shared modal input policy", () => {
       fireEvent.change(within(pane).getByRole("combobox", { name: "Exit animation" }), { target: { value: "exit.fade" } });
       fireEvent.submit(within(pane).getByRole("form", { name: "Clip animations" }));
       await waitFor(() => expect(project.tracks[0]!.clips[0]!.animations).toEqual({
-        entrance: { id: "entrance.zoom", version: 1, durationPercent: 33 },
+        entrance: { id: "entrance.zoom", version: 2, scalePercent: 0, durationPercent: 33.333333 },
         exit: { id: "exit.fade", version: 1, durationPercent: 33 },
       }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(false));
@@ -1887,7 +1971,7 @@ describe("shared modal input policy", () => {
     expect(screen.getByText(/Saving your edit\./).closest('[role="status"]')?.className).toBe("muted");
     expect(screen.queryByText(/Command outcome is unresolved/)).toBeNull();
     expect(screen.getByText("Resolve the pending edit using the recovery controls before importing or changing assets.")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Undo" }).title).toBe("Resolve the pending edit before using Undo");
+    expect(screen.getByRole("button", { name: "Undo" }).dataset.hint).toBe("Resolve the pending edit before using Undo");
     expect(screen.getByRole("button", { name: "Add track" }).hasAttribute("disabled")).toBe(true);
     const applied = applyCommands(response.project, vi.mocked(api.sendCommands).mock.calls[0]![1]);
     if (!applied.ok) throw new Error(applied.error.message);
@@ -2242,6 +2326,11 @@ describe("shared modal input policy", () => {
     await act(async () => fireEvent.click(addAction));
     expect(screen.getByRole("alert").textContent).toContain("This edit could not be applied");
     expect(screen.getByRole("alert").textContent).toContain(`Diagnostic ID: ${diagnosticId}`);
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(screen.getByRole("alert").querySelector("strong")!);
+    expect(fireEvent.keyDown(document.body, { key: "c", ctrlKey: true })).toBe(true);
+    selection.removeAllRanges();
+    expect(fireEvent.keyDown(document.body, { key: "c", ctrlKey: true })).toBe(false);
     expect(api.sendCommands).toHaveBeenCalledTimes(1);
   });
 
@@ -3210,6 +3299,7 @@ describe("export dialog input isolation", () => {
   });
 
   it("explains muted audio-only export and opens the MP4 dialog after confirmed Unmute", async () => {
+    render(<ControlHints />);
     const project = structuredClone(response.project);
     project.assets = [{ id: "a", name: "Music", kind: "audio", mediaMode: "reference", sourcePath: "C:\\Music.wav",
       contentHash: "hash", durationFrames: 2000, fps: { num: 1000, den: 1 }, width: null, height: null, hasAudio: true, proxyPath: null }];

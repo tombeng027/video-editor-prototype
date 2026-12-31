@@ -113,6 +113,32 @@ describe("clip animation commands", () => {
     expect(tiny.project.tracks[0]!.clips[0]!.animations?.entrance).toMatchObject({ durationPercent: 100 });
     expect(apply(tiny.project, tiny.inverse).project).toEqual(saved);
   });
+  it("retains each phase's effects through project reopen, split and undo", () => {
+    const effects = { entrance: { shake: 25, tint: 50 }, exit: { tint: 100 } };
+    const regional = regionalAnimationFromDesign({
+      id: "00000000-0000-4000-8000-000000000001", name: "Both", layout: "whole",
+      regions: [{ entrance: { id: "entrance.fade", version: 1, durationFrames: 15 },
+        exit: { id: "exit.zoom", version: 1, durationFrames: 15 }, effects }],
+    }, 20, 25);
+    const applied = apply(fixture(), [{ type: "SetClipAnimations", clipId: "c", regionalAnimation: regional }]);
+    effects.entrance.shake = 75;
+    const reopened = ProjectSchema.parse(JSON.parse(JSON.stringify(applied.project)));
+    expect(reopened.tracks[0]!.clips[0]!.regionalAnimation?.regions[0]?.effects?.entrance.shake).toBe(25);
+    expect(parseStoredProject(reopened)).toMatchObject({ ok: true, project: reopened });
+    const video = { ...reopened, assets: reopened.assets.map(item => ({ ...item, kind: "video" as const, fps: reopened.settings.fps })) };
+    for (const command of [{ type: "SetClipSpeed", clipId: "c", speed: 2 },
+      { type: "TrimClip", clipId: "c", sourceOut: 30 }] satisfies Command[]) {
+      const changed = apply(video, [command]);
+      expect(changed.project.tracks[0]!.clips[0]!.regionalAnimation).toEqual(regional);
+      expect(apply(changed.project, changed.inverse).project).toEqual(video);
+    }
+    const split = apply(reopened, [{ type: "SplitClip", clipId: "c", newClipId: "right", frame: 20 }]);
+    expect(split.project.tracks[0]!.clips.map(clip => clip.regionalAnimation?.regions[0]?.effects)).toEqual([
+      { entrance: { shake: 25, tint: 50 }, exit: {} }, { entrance: {}, exit: { tint: 100 } },
+    ]);
+    expect(apply(split.project, split.inverse).project).toEqual(reopened);
+  });
+
   it("snapshots regional designs, replaces modes atomically and preserves them through split and undo", () => {
     const design = { id: "00000000-0000-4000-8000-000000000001", name: "Two", layout: "vertical" as const,
       regions: [{ entrance: { id: "entrance.fade" as const, version: 1 as const, durationFrames: 15 },

@@ -46,7 +46,7 @@ export function ApplicationHeader({ health, locked = false, commands = [], navig
             <Menu size={17} aria-hidden="true" />
           </CommandMenu>
           : actions.map(action => <button type="button" key={action.id} id={`toggle-${action.id}`}
-            data-group={action.group} title={action.title} disabled={action.disabled} onClick={action.run}>
+            data-group={action.group} data-hint={action.title} disabled={action.disabled} onClick={action.run}>
             {action.label}
           </button>)}
       </div>

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { animatedTransform, cropWindow, fittedSize, type Project, type ProxyState, type Transform } from "@ve/schema";
+import { animatedTransform, motionGeometry, cropWindow, fittedSize, type Project, type ProxyState, type Transform } from "@ve/schema";
 import { clipDuration, clipEnd } from "@ve/timeline-core";
 import { activeKey, assignVisualSlots, releasePreviewPlayer, type VisualSlot } from "../previewPlayers.js";
 import { indexPreviewMedia, selectPreviewMedia, usesExpandedPreparation } from "../previewPreparation.js";
@@ -197,9 +197,18 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     clock.release(owner);
   }, [cancelStart, clearTimer, clock, finish, owner]);
   const timeout = useCallback((el: HTMLMediaElement) => {
-    if (timer.current !== null) return;
+    if (timer.current !== null || (!waiting.current && !pending.current)) return;
+    const from = clock.frame;
     timer.current = setTimeout(() => {
       timer.current = null;
+      if (!waiting.current && !pending.current) return;
+      // Capture before cancellation and pause change the evidence.
+      const problem = previewProblem("PREVIEW_READY_TIMEOUT", `Preview ${kind} did not become ready to play within 5 seconds.`);
+      problem.timeoutState = {
+        player: kind, pending: pending.current ? "start" : waiting.current || "unknown",
+        from, frame: clock.frame, readyState: el.readyState, networkState: el.networkState,
+        seeking: el.seeking, paused: el.paused, ended: el.ended,
+      };
       failed.current = true;
       finish("seek", "timeout");
       finish("readiness", "timeout");
@@ -209,7 +218,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
       setLoading(false);
       waiting.current = false;
       clock.release(owner);
-      onError(previewProblem("PREVIEW_READY_TIMEOUT", `Preview ${kind} did not become ready to play within 5 seconds.`));
+      onError(problem);
     }, 5000);
   }, [cancelStart, clock, finish, kind, onError, owner]);
   const wait = useCallback((el: HTMLMediaElement, reason: "frame" | "playback" = "frame") => {
@@ -219,6 +228,9 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     begin("readiness");
     setLoading(true);
     clock.hold(owner);
+    // Holding can synchronously run sync → ready and even begin a new play().
+    // Leave that recovered player and its own start deadline alone.
+    if (!waiting.current) return;
     cancelStart();
     timeout(el);
   }, [begin, cancelStart, clock, owner, timeout]);
@@ -555,7 +567,7 @@ function PreviewLayer({
       }
       const element = current.clip.crop ? cropFrame.current : mediaElement;
       if (element) {
-        const focusGeometry = fittedSize(project.settings, current.asset);
+        const focusGeometry = motionGeometry(project.settings, current.asset, current.clip.crop);
         const transform = animatedTransform(current.clip.animations, clipDuration(current.clip),
           frame - current.clip.timelineStart, current.clip.transform, current.clip.zoomRanges, focusGeometry);
         element.style.transform = `translate(${(transform.x - 0.5) * 100}%, ${(transform.y - 0.5) * 100}%) scale(${transform.scale})`;
@@ -1354,27 +1366,27 @@ export function Preview({ config, project: currentProject, folder, clock, experi
     </div>
         <div className="preview-tools">
           <div className="preview-view-zoom" aria-label="Preview view zoom" data-preview-view-control>
-            <button aria-label="Zoom out preview view" title="Zoom out the editor view; export is unchanged"
+            <button aria-label="Zoom out preview view" data-hint="Zoom out the editor view; export is unchanged"
               disabled={viewZoom <= 25} onClick={() => changeViewZoom(viewZoom - 25)}>−</button>
             <span>{viewZoom}% of fit</span>
-            <button aria-label="Zoom in preview view" title="Zoom in the editor view; export is unchanged"
+            <button aria-label="Zoom in preview view" data-hint="Zoom in the editor view; export is unchanged"
               disabled={viewZoom >= 400} onClick={() => changeViewZoom(viewZoom + 25)}>+</button>
-            <button onClick={() => changeViewZoom(100)} title="Fit the export frame in the preview viewport">Fit preview</button>
+            <button onClick={() => changeViewZoom(100)} data-hint="Fit the export frame in the preview viewport">Fit preview</button>
           </div>
           {hasGuidance && <button onClick={() => viewport.current?.scrollTo({ top: 0 })}>View preview problem</button>}
           {canvas && <>
           {canvas.cropControls && <button aria-pressed={canvas.cropControls.active} disabled={Boolean(fitDisabledReason)}
-            title={fitDisabledReason ?? "Toggle crop edge and corner handles. Choose the crop constraint in Properties or the right-click menu."}
+            data-hint={fitDisabledReason ?? "Toggle crop edge and corner handles. Choose the crop constraint in Properties or the right-click menu."}
             onClick={() => { clock.pause(); canvas.cropControls?.onActive(!canvas.cropControls.active); }}>Crop</button>}
           <button disabled={Boolean(fitDisabledReason) || canvas.cropControls?.active}
-            title={fitDisabledReason ?? (canvas.cropControls?.active ? "Exit Crop mode before resizing or fitting the picture." : "Center the clip and reset its base scale to 100%. Crop, opacity and animations stay unchanged.")}
+            data-hint={fitDisabledReason ?? (canvas.cropControls?.active ? "Exit Crop mode before resizing or fitting the picture." : "Center the clip and reset its base scale to 100%. Crop, opacity and animations stay unchanged.")}
             onClick={() => {
               if (!fitTarget || fitDisabledReason || canvas.cropControls?.active) return;
               clock.pause();
               canvas.onCommit(fitTarget.clip.id, fitToCanvasTransform(fitTarget.clip));
             }}>Fit to canvas</button>
           <button aria-pressed={snapping} onClick={() => setSnapping((on) => !on)}
-            title="Snap pictures to the canvas center, edges and other pictures while dragging. Hold Alt to move freely.">
+            data-hint="Snap pictures to the canvas center, edges and other pictures while dragging. Hold Alt to move freely.">
             Snap {snapping ? "on" : "off"}
           </button>
           </>}

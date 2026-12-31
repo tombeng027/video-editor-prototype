@@ -490,7 +490,7 @@ export function Timeline({
         aria-label={`Select ${description}`} aria-pressed={track.id === selectedTrackId}
         onClick={() => onSelectTrack(track.id)}>{track.locked ? "[L] " : ""}{name}</button>
       <button className="track-icon" aria-label={mute} aria-pressed={track.muted}
-        title={audio ? mute : track.muted ? "Play this track's video sound again" : "Silence this track's video sound (picture stays visible)"}
+        data-hint={audio ? mute : track.muted ? "Play this track's video sound again" : "Silence this track's video sound (picture stays visible)"}
         disabled={mutationsDisabled} onClick={() => onToggleTrackMuted(track.id, !track.muted)}>
         <Sound size={15} aria-hidden="true" />
       </button>
@@ -555,13 +555,13 @@ export function Timeline({
       <div className="transport">
         {followPreference.error && <span role="alert" className="error">{followPreference.error}</span>}
         <button onClick={() => clock.stepFrame(-1)} disabled={duration === 0}
-          aria-label="Previous frame" title="Pause and move back one project frame (Left arrow)"><SkipBack size={16} aria-hidden="true" /></button>
+          aria-label="Previous frame" data-hint="Pause and move back one project frame (Left arrow)"><SkipBack size={16} aria-hidden="true" /></button>
         <button className="primary" onClick={() => clock.toggle()} disabled={duration === 0}         aria-label={playing ? "Pause" : "Play"}
-                  title={playing ? "Pause (Space)" : "Play (Space)"}>
+                  data-hint={playing ? "Pause (Space)" : "Play (Space)"}>
           {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
         </button>
         <button onClick={() => clock.stepFrame(1)} disabled={duration === 0}
-          aria-label="Next frame" title="Pause and move forward one project frame (Right arrow)"><SkipForward size={16} aria-hidden="true" /></button>
+          aria-label="Next frame" data-hint="Pause and move forward one project frame (Right arrow)"><SkipForward size={16} aria-hidden="true" /></button>
         <Timecode clock={clock} project={project} />
         <span className="muted">/ {formatTimecode(duration, fps)}</span>
         <TooltipButton onClick={onSplit} disabled={duration === 0 || mutationsDisabled} label="Split"
@@ -580,7 +580,7 @@ export function Timeline({
           <ClipboardPaste size={16} aria-hidden="true" /></TooltipButton>}
         {onSplitAudio && (
           <button onClick={onSplitAudio} disabled={!canSplitAudio || mutationsDisabled}
-            title={canSplitAudio ? "Move the selected video clip's sound to an audio track" : "Select a video clip that still plays its own sound"}>Split audio</button>
+            data-hint={canSplitAudio ? "Move the selected video clip's sound to an audio track" : "Select a video clip that still plays its own sound"}>Split audio</button>
         )}
         <TrackMenu disabled={mutationsDisabled} actions={[
           { label: "Visual", run: onAddVisualTrack },
@@ -599,7 +599,7 @@ export function Timeline({
         <span className="spacer" />
         {blockedDrop && <span role="status">No room on either side. Move or trim first.</span>}
         {message && <span role="alert" className="error">{message}</span>}
-        <button aria-pressed={following} title="Manual horizontal scrolling turns follow off; enable to return to the playhead"
+        <button aria-pressed={following} data-hint="Manual horizontal scrolling turns follow off; enable to return to the playhead"
           onClick={() => {
             const next = !followEnabled.current;
             followEnabled.current = next;
@@ -609,7 +609,7 @@ export function Timeline({
         <button onClick={() => {
           const box = scroller.current;
           if (box) changeZoom(Math.max(1, box.clientWidth - TRACK_LABEL_WIDTH - 80) / (totalSeconds + TAIL_SECONDS), true);
-        }} disabled={duration === 0} title="Show the entire timeline">Fit timeline</button>
+        }} disabled={duration === 0} data-hint="Show the entire timeline">Fit timeline</button>
         <button onClick={() => changeZoom(zoom / 1.5)} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">−</button>
         <button onClick={() => changeZoom(zoom * 1.5)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">+</button>
       </div>
@@ -861,9 +861,9 @@ export function Timeline({
                     )}
                     {(!compact || zoom === MAX_ZOOM) && !mutationsDisabled && !track.locked && (
                       <>
-                        <button className="tl-trim-handle left" data-trim-handle="left"
+                        <button className="tl-trim-handle left" data-trim-handle="left" title="" data-hint="Drag to trim the start of this clip."
                           aria-label={`Trim start of ${asset?.name ?? "clip"}`} />
-                        <button className="tl-trim-handle right" data-trim-handle="right"
+                        <button className="tl-trim-handle right" data-trim-handle="right" title="" data-hint="Drag to trim the end of this clip."
                           aria-label={`Trim end of ${asset?.name ?? "clip"}`} />
                       </>
                     )}
