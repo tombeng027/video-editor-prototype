@@ -1,3 +1,4 @@
+import { mediaAttempt } from "../diagnosticEvents.js";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { animatedTransform, motionGeometry, cropWindow, fittedSize, type Project, type ProxyState, type Transform } from "@ve/schema";
@@ -164,6 +165,8 @@ function PreviewTimings({ kind, row, values }: { kind: "video" | "audio"; row: n
 function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem) => void, kind: "video" | "audio",
   timingEnabled: boolean, clipStart: number, row: number, recordTrace: RecordTrace, inactive?: { current: boolean }) {
   const { begin, finish, values } = usePreviewTimings(timingEnabled, clock, kind, clipStart, row, recordTrace);
+  const readinessReport = useRef<ReturnType<typeof mediaAttempt>>(undefined);
+  const startReport = useRef<ReturnType<typeof mediaAttempt>>(undefined);
   const owner = useRef(Symbol("media readiness")).current;
   const starter = useRef(Symbol("media playback")).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -180,6 +183,8 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
   const cancelStart = useCallback(() => {
     if (!pending.current) return;
     pending.current = false;
+    startReport.current?.("cancelled");
+    startReport.current = undefined;
     finish("start", "cancelled");
     request.current++;
     clearTimer();
@@ -188,6 +193,8 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
   }, [clearTimer, clock, finish, starter]);
   const reset = useCallback(() => {
     finish("seek", "cancelled");
+    readinessReport.current?.("cancelled");
+    readinessReport.current = undefined;
     finish("readiness", "cancelled");
     clearTimer();
     cancelStart();
@@ -209,6 +216,9 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
         from, frame: clock.frame, readyState: el.readyState, networkState: el.networkState,
         seeking: el.seeking, paused: el.paused, ended: el.ended,
       };
+      const report = pending.current ? startReport : readinessReport;
+      report.current?.(problem.timeoutState);
+      report.current = undefined;
       failed.current = true;
       finish("seek", "timeout");
       finish("readiness", "timeout");
@@ -223,6 +233,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
   }, [cancelStart, clock, finish, kind, onError, owner]);
   const wait = useCallback((el: HTMLMediaElement, reason: "frame" | "playback" = "frame") => {
     if (failed.current) return;
+    if (import.meta.env.DEV && !waiting.current) readinessReport.current = mediaAttempt(clock, kind, "wait");
     // A nested sync during a stall must not downgrade the playback hold.
     if (waiting.current !== "playback") waiting.current = reason;
     begin("readiness");
@@ -239,6 +250,8 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     const required = waiting.current === "playback" && clock.playing ? el.HAVE_FUTURE_DATA : el.HAVE_CURRENT_DATA;
     if (failed.current || !waiting.current || el.readyState < required || el.seeking) return;
     waiting.current = false;
+    readinessReport.current?.("recovered");
+    readinessReport.current = undefined;
     finish("readiness");
     clearTimer();
     setLoading(false);
@@ -247,6 +260,7 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
   const start = useCallback((el: HTMLMediaElement, local = false) => {
     if (failed.current || waiting.current || pending.current || !clock.playing || clock.buffering || !el.paused) return;
     pending.current = true;
+    if (import.meta.env.DEV) startReport.current = mediaAttempt(clock, kind, "start");
     begin("start");
     const current = ++request.current;
     setLoading(true);
@@ -263,6 +277,8 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
         return;
       }
       pending.current = false;
+      startReport.current?.("started");
+      startReport.current = undefined;
       finish("start");
       clearTimer();
       setLoading(false);
@@ -271,6 +287,8 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
     }).catch((error: unknown) => {
       if (current !== request.current) return;
       pending.current = false;
+      startReport.current?.("start-failed");
+      startReport.current = undefined;
       finish("start", "failed");
       failed.current = true;
       clearTimer();
@@ -281,6 +299,8 @@ function useMediaBuffer(clock: PlayheadClock, onError: (problem: PreviewProblem)
   }, [begin, cancelStart, clearTimer, clock, finish, inactive, onError, starter, timeout]);
   useEffect(() => () => {
     finish("seek", "cancelled");
+    readinessReport.current?.("cancelled");
+    readinessReport.current = undefined;
     finish("readiness", "cancelled");
     clearTimer();
     cancelStart();
@@ -1219,10 +1239,11 @@ export function Preview({ config, project: currentProject, folder, clock, experi
   }, [clock]);
 
   const retry = useCallback(() => {
+    if (import.meta.env.DEV) mediaAttempt(clock, "video", "retry");
     setPreviewError(null);
     setOverlay("none");
     setRetryToken((token) => token + 1);
-  }, []);
+  }, [clock]);
 
   const offlineLayers = [...layers, ...audioLayers].filter(({ asset }) => offline?.has(asset.id));
   const mediaUnavailable = offlineLayers.length > 0;
@@ -1273,7 +1294,7 @@ export function Preview({ config, project: currentProject, folder, clock, experi
       {audioError && !mediaUnavailable && (
         <div className="audio-preview-error">
           <RecoveryErrorNotice config={config} problem={audioError} />
-          <button onClick={() => { setAudioError(null); setRetryToken((token) => token + 1); }}>Retry audio</button>
+          <button onClick={() => { if (import.meta.env.DEV) mediaAttempt(clock, "audio", "retry"); setAudioError(null); setRetryToken((token) => token + 1); }}>Retry audio</button>
           {refreshControl}
         </div>
       )}

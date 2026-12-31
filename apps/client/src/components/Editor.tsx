@@ -1,3 +1,4 @@
+import { animationAttempt, observeTransport } from "../diagnosticEvents.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CANVAS_ASPECT_PRESETS, canvasSizeForAspect, findErrorDefinition, type ClipAnimations, type ClipZoom, type ErrorContext, type EditOperation, type Asset, type Command, type CommandsResponse, type Project, type ProjectResponse, type RegionalAnimation, type TextClip, type Transform } from "@ve/schema";
 import { PlayheadClock } from "../clock.js";
@@ -7,6 +8,8 @@ import type { EngineConfig } from "../engine.js";
 import { forgetDialogueHistory, diagnosticMessage, getCommandOperation, getMediaStatus, getProject, recordUnknownEditError, sendCommands, updatePreviewJob } from "../projectApi.js";
 import { editOperation, safeErrorContext } from "../editErrors.js";
 import { EditErrorNotice, ErrorHelpProvider } from "./EditErrorNotice.js";
+import { createDiagnosticRecorder } from "../diagnosticRecorder.js";
+import { RecorderExit, RecordingStatus } from "./RecorderPanel.js";
 import { DeveloperTools } from "./DeveloperTools.js";
 import { useDeveloperTools } from "../useDeveloperTools.js";
 import {
@@ -51,6 +54,25 @@ type Props = { config: EngineConfig; project: Project; folder: string; health: H
 export function Editor({ config, project: initialProject, folder, health, warnings, recoveredFromBackup = false, onClose, importEnabled = true }: Props) {
   const [project, setProject] = useState(initialProject);
   const developerTools = useDeveloperTools();
+  const [recorder] = useState(() => import.meta.env.DEV ? createDiagnosticRecorder() : null);
+  const [reviewExit, setReviewExit] = useState(false);
+  const [, updateRecorder] = useState(0);
+  const disconnectRecorder = useRef<(() => void) | undefined>(undefined);
+  const stopRecording = useCallback(() => {
+    disconnectRecorder.current?.();
+    disconnectRecorder.current = undefined;
+    recorder?.stop();
+    updateRecorder(n => n + 1);
+  }, [recorder]);
+  useEffect(() => {
+    if (!developerTools.enabled && recorder?.current) stopRecording();
+  }, [developerTools.enabled, recorder, stopRecording]);
+  useEffect(() => () => { disconnectRecorder.current?.(); recorder?.clear(); }, [recorder]);
+  function leaveProject() {
+    if (!recorder?.status().hasReport) return onClose();
+    stopRecording();
+    setReviewExit(true);
+  }
   const [developerToolsOpen, setDeveloperToolsOpen] = useState(false);
   const [diagnosticsTarget, setDiagnosticsTarget] = useState<HTMLDivElement | null>(null);
   const developerToolsButton = useRef<HTMLButtonElement>(null);
@@ -129,7 +151,28 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [previewTimings, setPreviewTimings] = useState(false);
   const [warmPlayback, setWarmPlayback] = useState(false);
   const previewExperiments = { endFrame: experimentalEndFrame, conservativeEndFrame, segments: experimentalSegments, timings: previewTimings, warmPlayback };
+  const recording = recorder && {
+    recorder,
+    start: () => {
+      const { width, height, fps } = project.settings;
+      const session = recorder.start({ width, height, fps, experiments: previewExperiments });
+      if (import.meta.env.DEV && session) {
+        disconnectRecorder.current = observeTransport(clock, session);
+        if (selectedClipId) session.emit(clock.frame, { kind: "select", initial: true, clip: session.clip(selectedClipId) });
+      }
+      updateRecorder(n => n + 1);
+    },
+    mark: () => {
+      recorder.current?.emit(clock.frame, { kind: "marker" });
+      updateRecorder(n => n + 1);
+    },
+    stop: stopRecording,
+  };
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  useEffect(() => {
+    const session = recorder?.current;
+    if (session && selectedClipId) session.emit(clock.frame, { kind: "select", clip: session.clip(selectedClipId) });
+  }, [clock, recorder, selectedClipId]);
   const [regionalPreview, setRegionalPreview] = useState<RegionalPreview | null>(null);
   const [selectedZoomRangeId, setSelectedZoomRangeId] = useState<string | null>(null);
   const [focusEditRangeId, setFocusEditRangeId] = useState<string | null>(null);
@@ -262,7 +305,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [backupNeedsSave, setBackupNeedsSave] = useState(recoveredFromBackup);
   const [importSaveStatus, setImportSaveStatus] = useState<"saving" | "unknown" | null>(null);
   const [failedSave, setFailedSave] = useState<{ plan: Plan; action: HistoryAction; project: Project } | null>(null);
-  const pendingEdit = useRef<{ plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus; directSave: boolean } | null>(null);
+  const pendingEdit = useRef<{ report: ReturnType<typeof animationAttempt>; plan: Plan; action: HistoryAction; project: Project; previousStatus: SaveStatus; directSave: boolean } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [creatorMode, setCreatorMode] = useState<"design" | "experiment" | null>(null);
   const animationCreatorOpen = creatorMode !== null;
@@ -274,6 +317,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   const [, setHistoryRevision] = useState(0);
 
   const completeCommand = useCallback((nextProject: Project, inverse: Command[]) => {
+    pendingEdit.current?.report?.("applied");
     const plan = pendingEdit.current?.plan;
     if (plan?.ok && plan.selectClipId) {
       const track = [...nextProject.tracks, ...nextProject.textTracks].find((track) => track.clips.some((clip) => clip.id === plan.selectClipId));
@@ -300,6 +344,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
   const failCommand = useCallback((code: string, message: string, stage: ErrorContext["stage"] = "status", diagnosticId?: string) => {
     const pending = pendingEdit.current;
+    pending?.report?.("rejected");
     commandAttempt.current = null;
     historyAction.current = null;
     pendingEdit.current = null;
@@ -382,7 +427,8 @@ export function Editor({ config, project: initialProject, folder, health, warnin
       setEditMessage(null);
       setCommandWarnings([]);
       historyAction.current = action;
-      pendingEdit.current = { plan, action, project: projectRef.current, previousStatus: saveStatus, directSave };
+      const report = import.meta.env.DEV && action === "record" ? animationAttempt(clock, plan.commands[0]) : undefined;
+      pendingEdit.current = { plan, action, project: projectRef.current, previousStatus: saveStatus, directSave, report };
       setFailedSave(null);
       const attemptId = crypto.randomUUID();
       commandAttempt.current = attemptId;
@@ -394,6 +440,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
           failCommand(result.code, result.message, "submit", result.diagnosticId);
           return false;
         }
+        report?.("unconfirmed");
         setSaveStatus("unknown");
         showEditProblem(result.code, result.message, "submit", result.outcome ?? "unconfirmed", result.diagnosticId);
         const status = await getCommandOperation(config, attemptId);
@@ -895,7 +942,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
   return (
     <ErrorHelpProvider health={health}><div className="editor">
       <ApplicationHeader health={health}
-        navigation={<button onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(onClose)} disabled={commandLocked || activeStatus === "invalid"} title={activeStatus === "invalid" ? "Finish or correct the current edit first" : commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>}
+        navigation={<button onMouseDown={keepEditFocus} onClick={() => afterDirectEdit(leaveProject)} disabled={commandLocked || activeStatus === "invalid"} title={activeStatus === "invalid" ? "Finish or correct the current edit first" : commandLocked ? "Resolve the pending edit before leaving this project" : undefined}>← Projects</button>}
         identity={<>
           <strong title={project.name}>{project.name}</strong>
         <span className={projectStatus === "error" || (projectStatus === "saved" && draftStatus === "invalid") ? "error" : "muted"}
@@ -1236,7 +1283,7 @@ export function Editor({ config, project: initialProject, folder, health, warnin
 
           />
         </section>
-        {developerTools.enabled && <DeveloperTools open={developerToolsOpen}
+        {developerTools.enabled && <DeveloperTools recording={recording} open={developerToolsOpen}
           onOpenExperiment={() => setCreatorMode("experiment")} onClose={() => {
           setDeveloperToolsOpen(false);
           developerToolsButton.current?.focus();
@@ -1281,8 +1328,11 @@ export function Editor({ config, project: initialProject, folder, health, warnin
         </div>
       </Modal>}
 
+      {import.meta.env.DEV && recorder && reviewExit && <RecorderExit recorder={recorder}
+        stay={() => setReviewExit(false)} leave={() => { recorder.clear(); setReviewExit(false); onClose(); }} />}
       <footer className={`statusbar${developerTools.enabled ? " developer-statusbar" : ""}`}>
         <StatusArea result={health} />
+        {import.meta.env.DEV && developerTools.enabled && recording?.recorder.current && <RecordingStatus {...recording} />}
         {developerTools.enabled && <button ref={developerToolsButton} aria-expanded={developerToolsOpen} aria-controls="developer-tools"
           onClick={() => setDeveloperToolsOpen((open) => !open)}>Developer tools</button>}
       </footer>

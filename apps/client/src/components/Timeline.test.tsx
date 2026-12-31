@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { observeTransport } from "../diagnosticEvents.js";
+import { createDiagnosticRecorder } from "../diagnosticRecorder.js";
 import { ControlHints } from "./ControlHints.js";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -195,6 +197,39 @@ describe("Timeline visual editing", () => {
     expect(screen.getByRole("button", { name: "Previous frame" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Next frame" }).hasAttribute("disabled")).toBe(true);
     clock.dispose();
+  });
+
+  it("records one completed scrub and ignores a gesture from a previous session", () => {
+    const clock = new PlayheadClock();
+    clock.configure(fps, 90);
+    const view = render(<Timeline project={project} clock={clock} selectedClipId={null} offline={new Set()}
+      message={null} onSelect={vi.fn()} onSplit={vi.fn()} onDelete={vi.fn()} onTrim={vi.fn()} onMoveClip={vi.fn()}
+      onAddVisualTrack={vi.fn()} onReorderVisualTrack={vi.fn()} />);
+    const content = view.container.querySelector<HTMLElement>(".tl-content")!;
+    Object.defineProperty(content, "setPointerCapture", { configurable: true, value: vi.fn() });
+    const recorder = createDiagnosticRecorder();
+    const start = () => observeTransport(clock, recorder.start({ width: 640, height: 360, fps })!);
+    const pointer = (event: string, clientX: number) =>
+      fireEvent(content, pointerEvent(event, { pointerId: 1, clientX }));
+    const disconnect = start();
+    pointer("pointerdown", 170);
+    pointer("pointermove", 200);
+    pointer("pointermove", 210);
+    expect(recorder.status().count).toBe(0);
+    pointer("pointerup", 210);
+    const frame = clock.frame;
+    expect(frame).toBeGreaterThan(0);
+    pointer("pointerdown", 180);
+    disconnect();
+    recorder.stop();
+    expect(recorder.status().count).toBe(1);
+    expect(JSON.parse(recorder.review().split("\n")[1]!)).toMatchObject({ frame, event: { kind: "seek" } });
+    recorder.clear();
+    const end = start();
+    pointer("pointerup", 180);
+    expect(recorder.status().count).toBe(0);
+    end();
+    recorder.stop();
   });
 
   it("keeps narrow clips movable without trim shortcuts and restores handles at maximum zoom", () => {

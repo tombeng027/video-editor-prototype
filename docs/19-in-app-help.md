@@ -11,12 +11,10 @@ changing selection, or intentionally pausing/resuming playback.
 - **About**: client package version, connected engine version when available,
   development-prototype status, local processing and no automatic error-report
   upload. No source revision/build ID is fabricated when none is supplied.
-- **How to use**: project/import, timeline navigation/editing, Properties/speed,
-  autosave/recovery, relinking and export.
-- **Current features**: available features, limitations/experimental behavior,
-  and planned features explicitly labelled as unavailable.
+- **How to use**: searchable task guides across nine categories, with a first-video walkthrough and illustrations.
+- **Current features**: Available, Available with limitations, Experimental and On the roadmap. Keep delivery dates and speculative ideas out of Help.
 - **Animation catalog**: live shared entrance/exit presets, descriptions, stable
-  IDs/versions, defaults, duration/split rules and the preview-only creator limits.
+  IDs/versions, defaults, duration/split rules, on-demand Ube Pao examples and Motion Lab application guidance.
 - **Errors & troubleshooting**: searchable live edit/save, import, preview and export catalog, including
   outcome/stage/operation applicability and safe next actions. Unknown-error
   fallback explains uncertainty, file-only failures, preview availability and
@@ -46,6 +44,12 @@ changing selection, or intentionally pausing/resuming playback.
    on reload and are unavailable in release builds. The preference is local
    to this browser profile, not a saved-project property. Storage failures are
    shown explicitly rather than claiming the preference was saved.
+
+The source development Recorder guide covers manual markers, starting
+settings, clip selection, submitted animations and results, playback,
+completed timeline scrubs, waits, retry and manual review. It states the
+limits of capture. Only the user can choose to copy the summary.
+The production client omits this guide and the Recorder tab.
 
 The Experiments tab contains an opt-in Preview timing trace; the Console tab
 shows the latest per-player seek-event, readiness-wait and play-promise
@@ -109,6 +113,15 @@ The error tab reads the same
 [executable catalog](../packages/schema/src/errorCatalog.ts) used by recovery UI;
 the [error definitions document](./18-error-catalog-and-recovery.md) explains
 matching, safety and the unknown-error lifecycle.
+
+## Accuracy checks
+
+When changing a user-facing control, verify its visible label, location, default,
+commit action, build availability and failure path against the implementation.
+Check both How to use and Current features. Keep developer samples separate
+from regular Motion Lab effects. Reuse the shared error and preset catalogs.
+Search tests guard discoverability. Confirm results in the application before
+marking the [candidate Help row](28-release-review.md#local-candidate-checklist) passed.
 
 ## Interaction and acceptance
 

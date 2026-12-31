@@ -89,7 +89,7 @@ Copyright 2026 tombeng027 and contributors.
 
 Original code and documentation in this project are licensed under the [Apache License, Version 2.0](./LICENSE). You may not use the licensed work except in compliance with that license. It is provided on an "AS IS" basis, without warranties or conditions of any kind, subject to the license's terms.
 
-Third-party software, model weights, media and other separately licensed material retain their own terms; this license does not grant rights to them or to unrelated repositories, games or assets. It does not grant general trademark rights. Binary/model distribution still requires the [publication gates](./docs/16-review-plan-and-system-status.md#legal-and-publication-gate-status).
+Third-party software, model weights, media and other separately licensed material retain their own terms; this license does not grant rights to them or to unrelated repositories, games or assets. For the Ube Studio name, logos, Ube Pao mascot and fork attribution, see the [brand guidelines](./TRADEMARK.md). Binary/model distribution still requires the [publication gates](./docs/16-review-plan-and-system-status.md#legal-and-publication-gate-status).
 
 The [third-party inventory and blockers](./docs/22-third-party-inventory.md)
 identify the reviewed local ZIP, existing license files and unresolved notice/

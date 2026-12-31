@@ -25,6 +25,49 @@ const select = (name: string, value: string) => fireEvent.change(screen.getByRol
 const settingsGroup = () => screen.getByText(/^(Output settings|Next export settings)$/).closest("fieldset")!;
 
 describe("export settings form", () => {
+  it("uses reviewed subtitle counts and separates a completed SRT from the next MP4", async () => {
+    const project = createEmptyProject({ id: "p", name: "Test", ...projectSettings });
+    project.captionCues = [{ id: "cue", start: 0, end: 30, text: "Hello" }];
+    vi.mocked(api.exportTicket).mockResolvedValue({ ok: true, data: { generation: 1, sequence: 1 } });
+    vi.mocked(api.openExportReview).mockResolvedValue({ ok: true, data: { dialogId: "dialog" } });
+    vi.mocked(api.reviewExport).mockImplementation(async (_, dialogId, revision, settings, delivery) => ({
+      ok: true, data: { dialogId, revision, token: "review", blocked: false, totalFrames: 90,
+        outputFps: projectSettings.fps, missed: [],
+        captionCount: settings.burnCaptions && !delivery?.overrides?.length ? 1 : 0,
+        files: delivery?.srt === "combined" ? [{ name: "Combined", count: 1 }] : [] },
+    }));
+    render(<ExportDialog config={config} project={project} folder="folder" projectSettings={projectSettings}
+      captionCount={1} onClose={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "Export" })).toBeDefined();
+    const summary = screen.getByLabelText("Output summary");
+    fireEvent.click(screen.getByLabelText("Burn in captions"));
+    await screen.findByText("1 subtitle cue selected for burn-in");
+    fireEvent.click(screen.getByLabelText("Burn into MP4"));
+    await screen.findByText("No subtitle cues to burn in.");
+    expect(summary.textContent).not.toContain("Saved captions will be burned");
+    select("Subtitle files", "combined");
+    await screen.findByText("2 files");
+    expect(summary.textContent).toContain("SRT 1 · Combined · 1 cue");
+    fireEvent.click(screen.getByLabelText("Include MP4"));
+    await screen.findByText("1 file");
+    expect(summary.textContent).toContain("Subtitles only");
+    expect(summary.textContent).not.toMatch(/MP4|Duration|burn-in/);
+    expect(api.startReviewedExport).not.toHaveBeenCalled();
+    vi.mocked(api.startReviewedExport).mockImplementationOnce(async (_, attemptId) => ({
+      ok: true, data: { state: "done", percent: 100, attemptId, outputPath: "captions.srt",
+        outputPaths: ["captions.srt"], settings: resolveExportSettings(projectSettings) },
+    }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Start export" })));
+    expect(screen.getByText("captions.srt")).toBeDefined();
+    fireEvent.click(screen.getByText("Export options"));
+    fireEvent.click(screen.getByLabelText("Include MP4"));
+    await screen.findByText("2 files");
+    expect(summary.textContent).toContain("Subtitles only · SRT");
+    expect(summary.textContent).toContain("1 file created.");
+    expect(screen.getByLabelText("Next video settings").textContent).toContain("MP4");
+    expect(api.startReviewedExport).toHaveBeenCalledTimes(1);
+  });
+
   it("retries a failed review and reconciles a lost reviewed start without resubmission", async () => {
     const project = createEmptyProject({ id: "p", name: "Preview", ...projectSettings });
     vi.mocked(api.exportTicket).mockResolvedValue({ ok: true, data: { generation: 1, sequence: 1 } });
@@ -144,6 +187,8 @@ describe("export settings form", () => {
     } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Check active export" })));
     expect(screen.getByLabelText("Export settings summary").textContent).toContain("720 x 1280, 24 fps, standard");
+    expect(screen.getByLabelText("Output summary").textContent).toContain("Output file choices are unavailable");
+    expect(screen.getByLabelText("Output summary").textContent).not.toContain("MP4");
     expect(api.startExport).toHaveBeenCalledTimes(1);
     expect(settingsGroup().disabled).toBe(true);
   });

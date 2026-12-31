@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLIP_ANIMATION_OPTIONS, EDIT_ERROR_DEFINITIONS } from "@ve/schema";
 import { EditErrorNotice, ErrorHelpProvider } from "./EditErrorNotice.js";
 import { HelpDialog } from "./HelpDialog.js";
-import { APP_VERSION, CREDIT_NAME, SUPPORT_LINKS } from "../helpContent.js";
+import { demoFrames } from "./HelpMotion.js";
+import { GUIDE_CATEGORIES, HELP_GUIDES, APP_VERSION, CREDIT_NAME, SUPPORT_LINKS } from "../helpContent.js";
 import { readManualReports } from "../manualReports.js";
 
 function fillReport() {
@@ -62,7 +63,7 @@ describe("offline Help", () => {
     expect(within(toggle).getByText("Off")).toBeDefined();
   });
 
-  it("lists the shared animation catalog without engine requests and marks the custom editor as future", () => {
+  it("lists the shared animation catalog without engine requests and explains applying Motion Lab designs", () => {
     render(<HelpDialog health={null} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("tab", { name: "Animation catalog" }));
     for (const preset of CLIP_ANIMATION_OPTIONS) {
@@ -154,7 +155,7 @@ describe("offline Help", () => {
     const view = render(<HelpDialog health={{ state: "ok", health: { ok: true, version: "engine-test", components: [] } }} onClose={onClose} />);
     expect(screen.getByText("Editing engine version: engine-test")).toBeDefined();
     fireEvent.click(screen.getByRole("tab", { name: "Current features" }));
-    const planned = screen.getByRole("heading", { name: "Planned - not available yet" }).closest("section")!;
+    const planned = screen.getByRole("heading", { name: "On the roadmap" }).closest("section")!;
     expect(within(planned).getByText(/Conversational Ollama assistant/)).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Close help" }));
     expect(onClose).toHaveBeenCalledOnce();
@@ -272,5 +273,74 @@ describe("error actions", () => {
     expect(help.getAllByRole("article").length).toBeGreaterThan(1);
     fireEvent.click(help.getByRole("button", { name: "Close help" }));
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("task guides and examples", () => {
+  it("covers each category and searches outside the active category", () => {
+    expect(new Set(HELP_GUIDES.map(g => g.id)).size).toBe(HELP_GUIDES.length);
+    expect(new Set(HELP_GUIDES.map(g => g.category))).toEqual(new Set(GUIDE_CATEGORIES));
+    render(<HelpDialog health={null} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("tab", { name: "How to use" }));
+    expect(screen.getByText("Your first video").closest("details")?.open).toBe(true);
+    const search = screen.getByLabelText("Search guides");
+    fireEvent.change(search, { target: { value: "SpLiT timeline" } });
+    const summary = screen.getByText("Split or delete a clip");
+    expect(summary.tabIndex).toBe(0);
+    fireEvent.click(summary);
+    expect(summary.closest("details")?.open).toBe(true);
+    fireEvent.change(search, { target: { value: "zzzzzzz" } });
+    expect(screen.getByText(/Try a shorter term/)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(screen.getByLabelText("Guide category"), { target: { value: "Export" } });
+    expect(screen.getByRole("heading", { name: "Export" })).toBeDefined();
+  });
+
+  it("keeps delivery choices distinct and regular effects discoverable outside experiments", () => {
+    const steps = (id: string) => HELP_GUIDES.find(g => g.id === id)!.steps.join(" ");
+    expect(steps("crop")).toContain("Reset crop");
+    expect(steps("speed")).toContain("Clip volume (%)");
+    expect(steps("history")).toContain("Ctrl+Y");
+    expect(steps("burn")).toContain("Burn into MP4");
+    expect(steps("burn")).toContain("Include in SRT");
+    expect(steps("burn")).toContain("Visible Text still appears");
+    expect(steps("subtitles")).toContain("Add subtitle");
+    expect(steps("subtitles")).toContain("Text color");
+    expect(steps("lab")).toContain("+ Add effect");
+    for (const label of ["Bounciness", "Drop height", "Starting scale", "Ending scale"]) {
+      expect(steps("animate")).toContain(label);
+    }
+  });
+
+  it("samples finite, changing poses for every catalog entry", () => {
+    for (const preset of CLIP_ANIMATION_OPTIONS) {
+      const frames = demoFrames(preset);
+      expect(frames).toHaveLength(60);
+      expect(frames[0]).not.toEqual(frames.at(-1));
+      expect(frames.every(f => Number.isFinite(f.opacity) && !/NaN|Infinity/.test(f.transform))).toBe(true);
+    }
+  });
+
+  it("plays on request, stops the previous example and cancels when leaving Help", () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const view = render(<HelpDialog health={null} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Animation catalog" }));
+    const animate = vi.fn(() => ({ cancel: vi.fn(), onfinish: null }));
+    const sprites = view.container.querySelectorAll(".motion-stage .guide-pao");
+    expect(sprites.length).toBe(CLIP_ANIMATION_OPTIONS.length);
+    sprites.forEach(el => Object.defineProperty(el, "animate", { value: animate }));
+    const buttons = screen.getAllByRole("button", { name: /^Play .* example$/ });
+    expect(buttons).toHaveLength(sprites.length);
+    fireEvent.click(buttons[0]!);
+    fireEvent.click(buttons[1]!);
+    expect(animate.mock.results[0]!.value.cancel).toHaveBeenCalledOnce();
+    fireEvent.click(buttons[1]!);
+    expect(animate.mock.results[1]!.value.cancel).toHaveBeenCalledOnce();
+    fireEvent.click(buttons[0]!);
+    view.unmount();
+    expect(animate.mock.results[2]!.value.cancel).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

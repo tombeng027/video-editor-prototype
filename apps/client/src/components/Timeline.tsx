@@ -1,3 +1,4 @@
+import { captureFor } from "../diagnosticEvents.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Copy, ClipboardPaste, Pause, Play, Scissors, SkipBack, SkipForward, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -79,7 +80,7 @@ type ZoomMarkerDrag = {
   initial: ClipZoom[]; draft: ClipZoom[];
 };
 type Gesture =
-  | { kind: "scrub" }
+  | { kind: "scrub"; session?: ReturnType<typeof captureFor> }
   | { kind: "trim"; pointerId: number; pointerStartFrame: number; initial: TrimDraft; draft: TrimDraft; edge: "left" | "right" }
   | {
       kind: "move";
@@ -748,7 +749,7 @@ export function Timeline({
                 return;
               }
             }
-            gesture.current = { kind: "scrub" };
+            gesture.current = { kind: "scrub", session: import.meta.env.DEV ? captureFor(clock) : undefined };
             e.currentTarget.setPointerCapture(e.pointerId);
             seekFromPointer(e.clientX);
           }}
@@ -775,6 +776,7 @@ export function Timeline({
               (current.initial.sourceIn !== current.draft.sourceIn || current.initial.sourceOut !== current.draft.sourceOut)) {
               onTrim(current.draft.clipId, current.draft.sourceIn, current.draft.sourceOut);
             }
+            if (current?.kind === "scrub") current.session?.emit(clock.frame, { kind: "seek" });
             if (current?.kind === "move") finishMove(event.clientX, event.clientY);
             clearGesture();
           }}
