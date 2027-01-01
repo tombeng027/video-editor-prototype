@@ -1,63 +1,94 @@
-# Video Editor Prototype
+<p align="center"><img src="apps/client/src/brand/ube.svg" width="80" height="80" alt=""></p>
 
-A Windows-first desktop video editor prototype. Local Ollama guidance and CLIP-based jump-cut candidates are planned for M4-M6, not implemented yet.
+# Ube Studio
 
-**Stack:** Electron shell, React + Vite client, Node/TypeScript engine (Fastify, FFmpeg), Python vision service (CLIP), shared Zod schema and a pure timeline reducer.
+A free, open-source video editor for Windows. Cut clips on a multitrack
+timeline, style titles, animate visual clips and export an MP4 with optional subtitles.
+Editing and export run locally. Setup downloads dependencies, and the engine can check configured services such as Ollama.
+
+**Developer preview · Source only.** The GitHub ZIP requires setup. There is
+no public Windows installer or portable build yet.
+
+[Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Documentation](docs/README.md)
+
+![Ube Studio editing the Meet Ube Pao title, with the media bin on the left, title properties on the right and three timeline tracks below](docs/images/ube-studio-editor.png)
+
+## What you can do
+
+| Task | Tools |
+| --- | --- |
+| Assemble a cut | Import video, audio and stills by reference or copy. Trim, split, move and undo edits. Lock tracks to protect finished work. |
+| Frame a shot | Crop, resize and reposition clips in the preview. Set opacity, playback speed and zoom ranges. |
+| Add motion | Apply entrance and exit effects to a clip. Use Motion Lab to create, save and exchange `.ubeanim` presets. |
+| Work with text | Style titles in Properties. Review timing and track placement before adding an SRT as Text or Subtitles. |
+| Deliver a video | Choose resolution, frame rate and quality. Choose MP4, combined SRT, one SRT per track, or video plus subtitles. |
 
 ## Status
 
-Milestone 1 (foundation) and M2 (manual vertical slice) are complete. M3 (timeline usability) is in progress; the current build can already edit and export a short video end to end:
+Use copies of important projects and media. Older builds may be unable to
+open newer projects. During sustained playback the preview can drift from
+the playhead, and rapid cuts can cause brief changes in perceived audio
+speed. Check the exported file before sharing.
 
-- Projects: create/save/open with backup recovery, media import by reference or copy, optional proxies.
-- Timeline: multiple video/overlay/audio tracks, split, trim, move, delete, undo/redo, track mute/lock, split audio onto an audio track.
-- Clip properties: speed (0.25x-4x), per-clip volume (0-100%), position/scale/opacity with on-canvas resize, crop (free-form or aspect-locked), entrance/exit presets, regional animation designs and multiple zoom ranges.
-- Text: separate editable text tracks with rich formatting, positioning, resizing and backgrounds; visible text exports by default.
-- Subtitles: review SRT imports from Assets, edit timed entries in the timeline and Properties, and choose MP4 burn-in or separate SRT delivery. Selected subtitle color is under local review. Automatic captions remain planned.
-- Export: MP4 with frame-rate, resolution and quality settings, progress, cancel and verified output.
-- Recovery: error catalog, in-app Help and diagnostic IDs for failed operations.
+Text animations are unavailable. Automatic captions, transitions between clips, AI guidance and suggested
+jump cuts are planned. The assistant panel is a placeholder. See the
+[current milestones](docs/09-milestones.md#current-handoff) and
+[release review](docs/28-release-review.md) for remaining checks.
 
-See the [current M3 checklist](docs/09-milestones.md#current-handoff) for
-open acceptance items and the [December 24 review](docs/16-review-plan-and-system-status.md#project-health-snapshot--2026-12-24)
-for the baseline. Paired frame preparation remains experimental. Sustained
-playback can still drift relative to the playhead.
+## Run the GitHub source ZIP on Windows
 
-Package layout:
+The GitHub archive contains source code. Extract it to a short, writable
+path such as `C:\Dev\Ube` before installing dependencies. Open PowerShell
+in the folder containing `pnpm-workspace.yaml`. Long nested paths can
+cause an “os error 3” during Electron setup. If that happens, start from
+a fresh extraction at a shorter path.
 
-- `@ve/schema` and `@ve/timeline-core`: validated commands with exact inverse commands (used for undo/redo).
-- `apps/engine`: Fastify with token and Origin auth, project persistence, media import and FFmpeg export.
-- `apps/client`: React editor UI (assets, preview, timeline, properties).
-- `apps/desktop`: Electron shell that launches the engine.
-- `apps/vision`: FastAPI stub with `/health` (Python 3.11-3.12, managed by `uv`).
+Install the [source prerequisites](docs/13-run-and-manual-testing.md#prerequisites-source-setup)
+first. For manual editing use Node 24, pnpm 12.9.1 and both FFmpeg tools
+on PATH. Python and Ollama are optional. Run each command separately and
+stop if it fails. Using `pnpm.cmd` avoids PowerShell script shim restrictions.
 
-Not yet available: subtitle styling controls, automatic caption generation, between-clip transitions, the AI assistant (M4-M5) and jump-cut candidates (M6).
+```powershell
+node -v
+pnpm.cmd -v
+ffmpeg -version
+ffprobe -version
+pnpm.cmd install --frozen-lockfile
+pnpm.cmd --filter @ve/desktop setup:electron
+powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1
+```
 
-How to run and test: [docs/13-run-and-manual-testing.md](./docs/13-run-and-manual-testing.md). Public participation and demo guidance: [docs/14-content-and-marketing.md](./docs/14-content-and-marketing.md). Future idea: [auto-captions concept](./docs/15-captions-concept.md).
+**Keep projects safe when updating.** The source launcher defaults to
+`sample-projects\` inside the extracted folder. Deleting that folder can
+delete your work. Extract updates separately. Back up the entire project
+folder and any referenced media, then verify that your project reopens
+before removing the old extraction.
 
-Known limitations are tracked in [docs/10-future-features.md](./docs/10-future-features.md).
+On later launches run just the last command. See the
+[launcher guide](docs/13-run-and-manual-testing.md#quick-start-daily-use)
+for troubleshooting. Use disposable projects and copies of media for testing.
 
-## Local Windows preview
+## Make your first edit
 
-The current unsigned Windows x64 ZIP is for local validation only, **not approved
-for public distribution**. Extract the complete archive and run
-`VideoEditorAlpha.exe`; keep its adjacent files/resources and read the included
-instructions. Manual editing uses its bundled runtime and media tools; it does
-not require separate Node, pnpm, FFmpeg, Python or Ollama installations.
+1. Choose **Create new project**. Set **Location** outside the extracted
+   editor folder, then import a short test video in **Assets**.
+2. Drag the video onto a visual track. Importing alone leaves it in Assets.
+3. Move the playhead inside the clip, select the clip and choose **Split**.
+   Try **Undo** and **Redo** to see how the cut changes.
+4. Wait for autosave. Open **Export**, leave **Include MP4** on and check
+   **Selected output**. Choose **Start export**.
+5. Choose **Show in folder** and play the finished video.
 
-Local package validation was performed on Windows 11 Pro x64, OS version
-10.0.26300 (build 26300). This is one development machine, not clean-Windows
-certification or a supported-Windows-version matrix. The owner reports the five
-basic manual checks pass; exact scope is recorded in the
-[run guide](./docs/13-run-and-manual-testing.md#owner-manual-acceptance---2026-12-01).
-Use project/media copies and do not open the same project in two app instances.
-The reviewed ZIP remains unchanged and predates the latest local caption/Text
-development; manual captions in that artifact are Preview-only. A new build and
-acceptance are required before claiming those capabilities in a packaged app.
-Auto-captions and the AI assistant are not available.
+For the title shown above, add a Text track, choose **+ Text** and select
+the title. Change its wording and typography in **Properties**.
 
-Updates are manual: close the app fully and extract a newer compatible build to
-a separate folder. Its persistent alpha profile is separate from the application
-folder and source-development profile. Deleting the app folder does not delete
-projects or the alpha profile. See the [data paths and update instructions](./docs/13-run-and-manual-testing.md#local-windows-x64-zip-not-approved-for-distribution).
+### Choose how subtitles appear
+
+Choose **Add SRT** in Assets, then open the imported file to review its impact.
+**Text** is the default. Visible Text stays in the picture even when **Burn
+in captions** is off. For subtitles you can leave out of the picture, choose
+**Subtitles (optional burn-in)** during import. In Export, select the subtitle
+tracks to burn in, deliver as plain SRT, or both. SRT files do not carry text color.
 
 ## Feedback and support
 
@@ -68,7 +99,7 @@ unknown), Windows version, reproduction steps, expected behavior and actual
 behavior. Help > Report a problem creates a **local-only** report: review/redact
 its sharing text and manually copy it into an issue. Saving does not submit it.
 
-Public issues are public. Do not include tokens, private paths/filenames, raw logs,
+Anyone can read public issues. Omit tokens, private paths/filenames, raw logs,
 personal details, footage or project contents by default. Use synthetic examples;
 include report/follow-up IDs only when relevant. For sensitive/security reports,
 follow the [private-reporting guidance](./CONTRIBUTING.md#reports-and-sponsorship)
@@ -76,12 +107,6 @@ rather than posting details publicly. No private contact address is designated h
 
 Support is volunteer and best-effort. There is no guaranteed response time, fix
 deadline or commitment to implement requests.
-
-Review workflow, subsystem status and acceptance gates: [Review Plan and System Status](./docs/16-review-plan-and-system-status.md). Project/job ownership and persistence integrity are verified locally; M3 expansion remains gated on UI/error recovery and diagnostics stabilization.
-
-Before an approved fix, compare QA evidence and acceptance criteria with the engineering assessment using [QA and Fix Readiness](./docs/17-qa-and-fix-readiness.md).
-
-See [docs/README.md](./docs/README.md) for the full documentation index, architecture and milestones.
 
 ## License and participation
 
@@ -100,25 +125,38 @@ See [how to contribute, branch and version releases](./CONTRIBUTING.md). This is
 
 ## Development
 
-Start and finish each session with the [Development Session Checklist](./docs/20-development-session-checklist.md). Review documentation, in-app Help, error definitions and unknown-error follow-ups as part of delivery, using focused validation and the agreed credit budget.
+Start with the [architecture](docs/ARCHITECTURE.md) and
+[development session checklist](docs/20-development-session-checklist.md).
+Compare [QA evidence](docs/17-qa-and-fix-readiness.md) with the
+[system review](docs/16-review-plan-and-system-status.md) before changing behavior.
 
-Requires Node 22+ and pnpm.
+Package layout:
 
+- `@ve/schema` and `@ve/timeline-core`: validated commands with exact inverse commands (used for undo/redo).
+- `apps/engine`: Fastify with token and Origin auth, project persistence, media import and FFmpeg export.
+- `apps/client`: React editor UI (assets, preview, timeline, properties).
+- `apps/desktop`: Electron shell that launches the engine.
+- `apps/vision`: FastAPI stub with `/health` (Python 3.11-3.12, managed by `uv`).
+
+After [source setup](#run-the-github-source-zip-on-windows), run the JavaScript checks with these commands.
+
+```powershell
+pnpm.cmd test
+pnpm.cmd typecheck
+pnpm.cmd lint
 ```
-pnpm install
-pnpm --filter @ve/desktop setup:electron
-pnpm test
-pnpm typecheck
-pnpm lint
-```
 
-The desktop setup command explicitly installs the Electron binary. Run it on first setup and after Electron upgrades; dependency installation alone does not provision it.
+The [run guide](docs/13-run-and-manual-testing.md) covers focused tests and
+[production startup](docs/13-run-and-manual-testing.md#production-launch-proof-not-a-downloadable-release).
+See [demo guidelines](docs/14-content-and-marketing.md) before sharing recordings.
 
-The [production-launch proof](./docs/13-run-and-manual-testing.md#production-launch-proof-not-a-downloadable-release)
-builds/loads static UI and a compiled engine with a separate persistent alpha
-profile. The [local ZIP packaging workflow](./docs/13-run-and-manual-testing.md#local-windows-x64-zip-not-approved-for-distribution)
-also assembles an unsigned Windows x64 preview with bundled media tools. It is
-for local validation only, not an approved public release.
+## Local Windows preview
+
+The separate unsigned Windows x64 ZIP is for internal testing only.
+The previously tested ZIP predates recent Text and caption work. Its
+manual captions are preview-only. See [package setup, updates and data paths](docs/13-run-and-manual-testing.md#local-windows-x64-zip-not-approved-for-distribution)
+and [the previous acceptance record](docs/13-run-and-manual-testing.md#owner-manual-acceptance---2026-12-01).
+Do not open a project in two instances at once.
 
 ### Vision service
 

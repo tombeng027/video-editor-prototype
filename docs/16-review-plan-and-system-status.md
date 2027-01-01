@@ -9,6 +9,92 @@ for current priorities. Keep dated snapshots intact. At the next review,
 add a dated entry with the comparison commit, workload, measurements,
 acceptance changes, unresolved risks and decisions that changed direction.
 
+## Critical checkpoint review
+
+Use this method for a requested project assessment, a milestone decision
+or a release review. Apply the existing [scope table](#efficient-future-reviews).
+Routine changes need only the relevant checks. A single reviewer may use
+all five perspectives. Record independent acceptance only when it happened.
+
+1. **Define the decision first.** State who will use the result, the exact
+   commit and local differences, artifact if any, comparison point, acceptance
+   criteria and conditions that would stop or reverse the recommendation.
+2. **Challenge the strongest claim.** Find a plausible counterexample and
+   the smallest check that could expose it. Reuse applicable evidence. Label
+   each result as observed, inferred or unverified and record its method.
+   If evidence conflicts, show both results and the next discriminating test.
+3. **Prioritize findings** by user harm, frequency, reversibility, effort and
+   regression risk. Mark unknown frequency explicitly. A credible risk of
+   irreversible data loss merits attention even without many reports.
+4. **Decide separately** on internal work, demonstrations, source release
+   and binary distribution where relevant. Include the strongest objection
+   to proceeding and the cost of delay. Use the release checklist for scores.
+   Avoid numerical ratings without defined criteria and evidence.
+
+| Perspective | Question that could change the decision |
+| --- | --- |
+| Senior QA | Could the test pass with broken output? Check a failure path, then inspect the saved, reopened or exported result. |
+| Systems architect | Which shared invariant could break for another caller, project format or launch mode? Who owns recovery? |
+| Senior developer | Can someone reproduce this from the revision alone? What depends on cached state, local changes or a test harness? |
+| CEO / product | Can the intended user reach the promised outcome unaided? What evidence would make us narrow the promise or drop the work? |
+| Project manager | What actually gates the next milestone? Which dependency has no owner, and what do we defer if it slips? |
+
+**Compact record for a material finding**
+
+> Claim and user impact → strongest contrary evidence or missing check →
+> decision and rationale → responsible role → observable retest and reopen trigger.
+
+For example, a successful export request does not establish audible continuity.
+Compare the same dense cuts in live playback and the exported file. If only
+playback is affected, investigate preview separately. If the file also fails,
+hold the affected delivery claim and preserve the reproduction.
+
+Keep a dated comparison here when a review is authorized for documentation.
+Link live issues, build results and priorities to their [owning records](README.md#where-to-read-and-update).
+For the next review, start with the [January 2 baseline](#project-health-snapshot--2027-01-02)
+and report prior findings as resolved, unchanged, worse or unverified.
+
+## Project health snapshot — 2027-01-02
+
+**Decision.** The documentation checkpoint is ready for PR review with its
+screenshot. Keep M3 in stabilization. Prepare demonstrations using disposable
+media. Hold a source tag until setup and archive checks pass. Keep January 3
+as a target for local Windows testing only. See the [release record](28-release-review.md#january-2-review)
+for decisions, owners and retests.
+
+### Comparison and evidence
+
+The December 24 snapshot included uncommitted changes. Use the merged PR #11
+commit `b418ba8` as a reproducible comparison instead. Through `ec86f5c`,
+PRs #12–14 added ten non-merge commits. The diff touched 161 files,
+including 33 test files, with 13,256 insertions and 1,718 deletions.
+This measures review scope. The editing workflow was already usable in
+December. The strongest new evidence is that a GitHub extraction can
+produce a saved, reopened and exported edit on the development machine.
+The one-second fixture cannot establish long-session performance.
+
+### Five perspectives
+
+| Perspective | Assessment | Decision criterion |
+| --- | --- | --- |
+| Senior QA | Automated recovery and delivery checks are useful. The prior muted comparison recorded pauses in controls as well as recorded runs. It cannot establish what users hear or whether an export is affected. | Replay the same dense-cut section twice with continuous audio, seek back and compare the exported file at matching timestamps. Record a negative result too. |
+| Systems architecture | The client Export Manager owns choices while the engine validates delivery. The editor projects older formats into a shared model. Development and packaged launches deliberately resolve different project folders and tools. | Preserve these boundaries. Test the same project across launch modes using separate copies. Keep playback timing and storage changes outside this checkpoint. |
+| Senior development | Windows CI covers the launcher and log retention. Linux checks types, lint and tests. Neither job accepts the final Windows ZIP. The source smoke used cached dependencies and a modified test entry. | First reproduce the public steps with a fresh dependency cache and unchanged launcher. Consider automating the archive test after one clean pass. |
+| Product and business | The strongest demonstration is a short, finished edit with titles, motion and subtitle delivery. Source setup limits the audience to technical testers. | Measure whether an independent tester can install, export and reopen without coaching. Track setup failures separately from editor defects. |
+| Project management | Three candidate improvements reached the production stage. Recorder remains development-only. Packaging and acceptance are the schedule risks. | Freeze feature scope. Prioritize recoverability and output correctness over adding an installer, expanding AI or rewriting playback. |
+
+### What would change our January 2 recommendations?
+
+These are decision triggers, not approved implementation tasks. Track live
+release results in the [release record](28-release-review.md#january-2-review).
+
+| Decision | Revisit when | Evidence to bring |
+| --- | --- | --- |
+| Source installation and project safety | Before tagging a source preview | A tester follows the README without coaching and reopens a project from a second extraction. Record where the project was saved and any intervention needed. If the default leads to unsafe storage, review the default before expanding access. |
+| Editor coordination | The next cross-feature change duplicates a rule or a fix misses a caller | Show both callers and a failing case. Extract only the shared rule and verify cancel, failure and Undo where applicable. |
+| Distribution workflow | Packaging remains blocked or a dependency changes | Compare guided setup, bundled tools and continued source-only delivery on setup effort, offline restart, maintenance and unresolved obligations. |
+| Product reach | First voluntary tester feedback | Report attempts, successful exports, successful reopens and where people stopped. State the sample size. Separate installation trouble from editing defects. No automatic telemetry is assumed. |
+
 ## Project health snapshot — 2026-12-24
 
 **Assessment.** The Windows prototype can take a manual edit from import
