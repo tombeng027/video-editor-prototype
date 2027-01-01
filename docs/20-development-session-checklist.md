@@ -14,6 +14,10 @@ export architecture, dependencies or agreed scope before implementation.
 Review the diff against those invariants before validation; update the summary
 when an invariant changes.
 
+Use the [documentation map](README.md#where-to-read-and-update) to route changes.
+For milestone or release decisions, follow the [critical checkpoint review](16-review-plan-and-system-status.md#critical-checkpoint-review).
+For a small fix, keep the review focused on the affected behavior.
+
 ## 1. Start the session
 
 - [ ] Read this checklist and the relevant [milestone](./09-milestones.md).

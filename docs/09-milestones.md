@@ -6,6 +6,25 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**January 2, 2027 · Review workflow.** Route updates through the
+[documentation map](README.md#where-to-read-and-update). At the next major
+checkpoint use the [critical review](16-review-plan-and-system-status.md#critical-checkpoint-review)
+and revisit the [January decisions](16-review-plan-and-system-status.md#what-would-change-our-january-2-recommendations).
+
+**January 2, 2027 · Checkpoint review.** [Project assessment](16-review-plan-and-system-status.md#project-health-snapshot--2027-01-02)
+and [release decisions](28-release-review.md#january-2-review) cover main
+`ec86f5c` plus the local documentation and screenshot. Include the screenshot
+in the PR and exclude the personal test preset. No package or tag approved.
+The next source check is an independent install, edit, restart and export
+from a fresh extraction with projects stored outside the app folder.
+
+**January 1, 2027 · Post-merge preflight.** PRs #13 and #14 are merged.
+Main `ec86f5c` passed CI and isolated production launch, edit/reopen and
+basic MP4 checks. See [D14–D18 and remaining gates](28-release-review.md#preflight-decisions).
+Keep the January 2 review and January 3 local candidate target separate.
+Recorder stays development-only. Packaging and public distribution have
+not been approved.
+
 **January 1, 2027 · Launcher fixed and PR #13 merged.**
 [PR #13](https://github.com/tombeng027/video-editor-prototype/pull/13)
 merged into main at `c69e47f` with the playback deadline fix and close-during-startup
@@ -968,7 +987,7 @@ checks passed. Owner acceptance pending. TEXT-01 now saves directly on
 `feat/direct-text-properties`. Owner feedback on the basic workflow at
 6162a73 was positive. CROP-01 implemented on `feat/direct-crop-properties`
 based on 4f12631. Focused desktop checks passed. Owner accepted the basic
-workflow at 1c8e635. [CAP-02](24-product-polish.md#resume-here) implemented
+workflow at 1c8e635. [CAP-02](24-product-polish.md#dialogue-integration) implemented
 on `feat/direct-caption-edits` based on 4919112. Focused checks and isolated
 desktop exports passed. Owner reported the basic workflow working at e69caad.
 New captions still require Add. Continue with the [unified Text and subtitle

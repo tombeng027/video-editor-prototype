@@ -497,7 +497,8 @@ production app remains open on this isolated project; the ZIP was not rebuilt.
   does not draw; its duration remains. Review font fallback/wrapping.
 - [ ] Close/reopen to verify saved text/style/timing. Open copies of v1 and v2
   projects, plus v3/v4/v5 projects containing Text: migration leaves files unchanged
-  until a normal save, which writes v6 and retains the old validated main as backup.
+  until a normal save, which writes v9 for these fixtures without managed SRT
+  sources and retains the old validated main as backup.
   Never test backward opening
   against the only copy of an important project.
 
@@ -548,18 +549,18 @@ previously tested ZIP remains unchanged.
 
 | Tool | Needed for | Check |
 |---|---|---|
-| Node 22+ (24 tested) and pnpm | Everything | `node -v`, `pnpm -v` |
+| Node 22+ (24 tested) and pnpm 12.9.1 | Everything | `node -v`, `pnpm.cmd -v` |
 | FFmpeg and ffprobe on PATH | Import, proxies, export | `ffmpeg -version`, `ffprobe -version` |
 | Python 3.11-3.12 and `uv` | Vision service (stub for now) | `python -m uv --version` |
 | Ollama with `qwen3:8b` | AI assistant (from M4; not used yet) | `ollama list` |
 
 Install FFmpeg with `winget install Gyan.FFmpeg`, then **open a new terminal**. A terminal opened before the install will not see it (known issue K1).
 
-First time only:
+First time only, from a short, writable source path ([Windows ZIP guide](../README.md#run-the-github-source-zip-on-windows)):
 
 ```powershell
-pnpm install
-pnpm --filter @ve/desktop setup:electron
+pnpm.cmd install --frozen-lockfile
+pnpm.cmd --filter @ve/desktop setup:electron
 ```
 
 Electron 44 exposes an explicit binary installer rather than an automatic package-install hook. Run `setup:electron` after the first dependency install or an Electron upgrade; it checks the installed version and reuses a matching binary. A successful `pnpm install` alone does not prove desktop readiness. Installer failures are nonzero and must be resolved before launching; startup does not download dependencies.
@@ -839,7 +840,7 @@ Launcher failures print `[CODE]`, a brief explanation, the log directory, and th
 | `STATE_INVALID` | Process-state JSON has invalid structure or identities | Close this app's processes manually; rename the reported state file, then retry; do not guess ownership or delete active state |
 | `CONFIG_INVALID` | Unsupported quick-start URL or relative executable path | Use absolute executable paths or PATH command names; use the manual launch flow for a custom client URL |
 | `TOOL_MISSING` | A required executable cannot be found | Verify PATH, `FFMPEG_PATH`, and `FFPROBE_PATH`; open a new terminal after installation |
-| `DEPENDENCIES_MISSING` | The required Vite entry or Electron executable is missing; the message names the path | Run `pnpm install` in the app folder; for Electron also run `pnpm --filter @ve/desktop setup:electron`, then retry |
+| `DEPENDENCIES_MISSING` | The required Vite entry or Electron executable is missing; the message names the path | Run `pnpm.cmd install --frozen-lockfile` in the app folder. For Electron also run `pnpm.cmd --filter @ve/desktop setup:electron`, then retry |
 | `BUILD_FAILED` | Desktop compilation failed before startup | Read the terminal build errors; fix them before retrying |
 | `OLLAMA_UNREACHABLE` | Configured existing Ollama endpoint did not respond | Start the configured service manually, check its URL, or omit `-Ollama` for manual editing |
 | `STARTUP_EXITED` | A launched process exited before readiness | Read the corresponding client/desktop/Ollama logs; verify configuration |
@@ -1599,13 +1600,14 @@ Mark each as Pass, Fail or N/A with the date and build (`git rev-parse --short H
 - [ ] With "Copy files into the project" on, the file appears under `media/`.
 - [ ] Delete a proxy in `proxies/` while the test project is closed, then reopen: its missing reference clears, the original is used, and no conversion starts. Explicit preparation can regenerate it.
 
-### Caption foundation compatibility (schema v2)
+### Legacy caption compatibility
 
 - [ ] After relaunching the new build, open a **copy** of an existing v1 project.
-  A migration notice explains that it is converted in memory and later saves
-  use v2. Opening alone must not rewrite the main or backup files.
+  Check the migration notice. The project is converted in memory. Opening alone must not rewrite the main or backup files.
 - [ ] Make a normal undoable media edit on that copy, close and reopen: media
-  edits remain intact, saved schema is v2 and the caption lane is empty.
+  edits remain intact and there are no invented subtitles. For this media-only
+  fixture the disk format is v9. Projects with stored SRT sources use v10.
+  See [the writer](../apps/engine/src/projectStore.ts) and [storage conversion](../packages/schema/src/dialogueStorage.ts).
   Keep the original copy separate; do not open upgraded work in older builds.
 - Caption cue add/edit/remove, malformed/overlapping timing, exact Undo/Redo,
   autosave/reopen, legacy backup recovery and unsupported-version no-overwrite
@@ -1766,8 +1768,8 @@ Use a project copy, keeping the pre-upgrade original out of older app builds.
 - [ ] Change selection while values are unsubmitted: drafts must not leak to the next clip. Locked tracks, pending edits and project close disable property edits with an explanation. No per-keystroke save, duplicate Apply during a pending edit, or automatic playback resume.
 - [ ] On a short video with audio, set speed with the slider (saves on release), − / + (0.05x) or by typing, at 0.25x, 0.5x, 1.33x, 2x and 4x. Start/source bounds stay fixed; timeline duration rounds to whole frames and every later same-track clip shifts by the duration change while preserving gaps. Other video/audio rows stay fixed. Preview and a short export should agree on source content, duration and preserved pitch.
 - [ ] Change speed on an independent audio row, including a loop-extended clip. Confirm looping occurs in source time and compare preview/export. Undo/Redo restores all affected timing; close/reopen preserves the saved speed. Invalid speed, locked tracks and pending edits must not save changes.
-- [ ] Drag both trim edges, split and move a sped-up/slowed clip. Trim deltas are speed-aware and split halves preserve source continuity and total duration. At very slow speed, an unrepresentable whole-source-frame split explains how to retry nearby instead of silently shifting timing. If a move/extension cannot trim a neighbor's head exactly, that neighbor moves intact.
-- [ ] Entrance/exit animations and between-clip transitions remain labeled planned. The timeline transport's playback speed remains a preview-only control and does not change saved clip speed/export.
+- [ ] Drag both trim edges, split and move a sped-up/slowed clip. Trim deltas are speed-aware and split halves preserve source continuity and total duration. At very slow speed, an unrepresentable whole-source-frame split explains how to retry nearby instead of silently shifting timing. Ordinary moves preserve neighboring clips. Check a blocked drop cancels without a history entry. Test explicit trim extensions separately.
+- [ ] Apply an entrance and exit to a visual clip and compare playback with a short export. Between-clip transitions remain planned. The timeline transport's playback speed remains a preview-only control and does not change saved clip speed/export.
 ### Zoom range acceptance
 
 #### Adjacent ranges after splitting (ZOOM-01)

@@ -12,7 +12,7 @@
 ## Non-goals (prototype)
 
 - Mobile or standalone on-device editing (planned, see [Future Features](./10-future-features.md)).
-- Effects, transitions, text, captions, keyframes, speed changes.
+- Between-clip transitions, a general keyframe editor and automatic speech transcription. Manual Text, subtitles, clip speed and entrance/exit effects are available.
 - Real-time GPU compositing, collaboration, cloud sync.
 - Frame-accurate semantic detection guarantees (the vision output is a ranked suggestion).
 
@@ -36,11 +36,11 @@ This table describes the target through M6. M1 and M2 are complete, M3 is in sta
 | Area | In scope |
 |------|----------|
 | Projects | Create, save, open, autosave, missing-media relink |
-| Assets | Video/audio/image import and metadata are implemented; video proxies are generated on import; temporary AI candidates are planned for M6 |
+| Assets | Video/audio/image import and metadata are implemented; supported originals can play directly and optimized previews are optional; temporary AI candidates are planned for M6 |
 | Timeline | Multiple tracks, drag/drop, move, trim, split, undo/redo, snapping |
-| Preview | Playback synced to the playhead, scrub, rate control |
+| Preview | Playback, scrub and preview rate control. Sustained playback can drift from the playhead |
 | Export | Configurable MP4 output, subtitle delivery options, progress and cancellation |
-| AI | Streaming chat, suggestive answers, confirmed `jump_cut_sequence` action |
+| AI | Planned streaming chat, suggestive answers and confirmed `jump_cut_sequence` action |
 
 ## Target platform
 

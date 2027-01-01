@@ -21,10 +21,10 @@ Bug reports, isolated reproductions, documentation improvements and reviewed cod
 | Modal input policy | Component and prior native-browser smoke evidence; not complete screen-reader/native-picker acceptance |
 | Multi-track controls, undo/redo, relink | Implemented: track naming/lock/mute, layered visuals, independent audio, confirmed session Undo/Redo and matching-original relink. This is not complete platform acceptance |
 | Editable Text tracks | Implemented locally: rich text, object styling/placement, backgrounds and default inclusion in video export. Native acceptance for recent text work remains pending |
-| Manual captions | Editable cue lane with SRT import/export and optional burned-in MP4 output (off by default). Native acceptance remains pending; subtitle styling and generation are not implemented |
+| Manual captions | SRT imports default to Text. Choose Subtitles for overlapping cues, optional burn-in and subtitle color. Older single-lane captions retain default styling. Check Preview against an actual MP4 before demonstrating color. SRT stays plain. Automatic generation is planned |
 | AI guidance/proposals/jump-cut candidates | Planned M4-M6; not demo-ready |
 
-Use the [review record](./16-review-plan-and-system-status.md) and [backlog](./10-future-features.md) for current verification and limitations. Do not use an older green CI run as proof of newly changed, unpushed code.
+Use the [review record](./16-review-plan-and-system-status.md) and [release checklist](./28-release-review.md) for current verification and limitations. Do not use an older green CI run as proof of newly changed, unpushed code.
 
 ## Accurate design statements
 
@@ -56,3 +56,47 @@ Do not commit credentials, private agreements, raw support logs, personal data o
 - [ ] Preserve applicable dependency/binary/model notices and obligations; Apache-2.0 does not replace third-party terms.
 
 Promotion, sponsorship or commercial interest does not automatically expand the approved roadmap.
+
+## Source preview and demo plan
+
+Proposed fallback if Windows distribution remains on hold. Lead with a
+watchable walkthrough for editors and link a GitHub prerelease for developers.
+Keep the download expectation visible above the fold.
+
+**Draft title** — Ube Studio · Windows developer preview (source only)
+
+> Try the editor from source or watch the walkthrough. The GitHub ZIP and
+> tarball contain source code. There is no Windows executable or installer
+> in this release. Use copies of your media and projects. Preview audio may
+> briefly change speed around dense cuts. Please report reproducible issues
+> through GitHub Issues with private paths and personal details removed.
+
+Before publication:
+
+1. Select the reviewed commit and version under [release conventions](../CONTRIBUTING.md#versions-and-releases).
+   Inspect that exact source archive for rights, private data, accidental
+   binaries and missing inputs. Review brand files and sample subtitles.
+2. On Windows, extract outside a Git checkout into a path with spaces.
+   Verify Node and the pinned pnpm version, FFmpeg and ffprobe on PATH,
+   then run `pnpm.cmd install --frozen-lockfile`,
+   `pnpm.cmd --filter @ve/desktop setup:electron` and
+   `powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1`.
+   Check import, split, save, reopen, MP4 export, close and restart.
+   Record working versions, setup failures and evidence before claiming support.
+3. Add verified setup instructions, known limitations and demo links.
+   Obtain approval for tag and publication. Mark as a
+   [GitHub prerelease](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository),
+   leave Latest off and attach no packaged app, dependencies or project data.
+
+### Recording order
+
+Use the same short, rights-cleared landscape shot and a disposable profile
+throughout. Record real UI at readable scale. Show the result first. Label
+any time cuts. Apply the publication checklist above to each final recording.
+
+| Audience and length | Shot sequence | Check before posting |
+| --- | --- | --- |
+| Editors · 45–60 s | Open on the exported result, cut back to Assets, split a clip, add a title, export and replay the MP4 | Compare the final file with the demonstrated edit. End with “Watch the guide · Source available on GitHub”. |
+| Editors · 60–90 s | Add an SRT in Assets, choose Subtitles (optional burn-in), inspect two overlapping cues in the impact preview, confirm and adjust a cue in Properties. Export with burn-in on and off and compare with a separate SRT | Show the existing manual title preserved and verify both outputs. |
+| Editors · 30–45 s | Show a cropped clip, apply Bounce and Pop, replay and compare the exported result | Check crop and placement through both effects. |
+| Developers · 2–3 min | Walk through the verified source setup above, launch, import and close | Capture from a clean extraction. Hide usernames, terminals with secrets and recent projects. |

@@ -1,26 +1,39 @@
-# Video Editor Prototype - Documentation Index
+# Ube Studio documentation
 
-Status: **Draft v0.1** (prototype scope). This file is the entry point that links all documentation.
+[Run the source on Windows](../README.md#run-the-github-source-zip-on-windows) · [First edit](../README.md#make-your-first-edit) · [Release evidence](28-release-review.md)
 
-Current implementation: M1-M2 capabilities and Windows launcher stabilization, with M3 timeline usability in progress (multi-track editing, Properties, animations, zoom, split audio); M4-M6 remain planned. Settings currently contains import and timeline-follow defaults and developer-tools visibility; the product summary also describes planned AI, settings and UI features. For current evidence and review gates, start with [Review Plan and System Status](./16-review-plan-and-system-status.md).
+The source preview supports multitrack editing, Motion Lab, Text and
+subtitle workflows, MP4 and SRT export. Settings include appearance,
+media import defaults, timeline behavior and developer tools.
+M3 is in stabilization. AI assistance and jump-cut suggestions remain planned.
 
-Start development sessions at the [current M3 handoff and checklist](./09-milestones.md#current-handoff).
-Compare future progress with the [December 24 project health snapshot](./16-review-plan-and-system-status.md#project-health-snapshot--2026-12-24).
-Older checkpoints retain evidence for their dates. The
-[product polish backlog](./24-product-polish.md) tracks findings and acceptance checks.
+## Where to read and update
 
-Start with the [runtime architecture and strict rules](./ARCHITECTURE.md).
-Use the [system ownership audit and roadmap](25-system-ownership.md) when changing behavior shared by several features.
-For every development session, use the [Development Session Checklist](./20-development-session-checklist.md): budget, scope, documentation, Help, error definitions, follow-ups, validation and handoff.
+Start at the [current handoff](09-milestones.md#current-handoff). Read the
+relevant owner below. When one decision affects several pages, record the
+decision once and link to it. Update user instructions wherever the steps change.
 
-For issues, pull requests, branches and release versioning, see the
-[contribution workflow](../CONTRIBUTING.md).
+| Question | Primary record | What belongs there |
+| --- | --- | --- |
+| How do I try it? | [Public README](../README.md) | Current capabilities, safe setup and first edit. Link detailed procedures. |
+| How do we work? | [AGENTS](../AGENTS.md), [session checklist](20-development-session-checklist.md), [contribution workflow](../CONTRIBUTING.md) | Assistant boundaries, session steps and Git rules respectively. |
+| What happens next? | [Milestones](09-milestones.md#current-handoff) | Current objective, approved scope, blockers and one next action. |
+| What remains unresolved? | [Backlog](10-future-features.md) | Issue status, priority, acceptance and deferred ideas. Link [polish investigations](24-product-polish.md) and feature plans for detail. |
+| Where does a rule live? | [Runtime architecture](ARCHITECTURE.md) and [system ownership](25-system-ownership.md#ownership-map) | Implemented boundaries and responsible components. Label proposed designs separately. |
+| How do I verify a claim? | [Run guide](13-run-and-manual-testing.md) and [QA guidance](17-qa-and-fix-readiness.md) | Reproduction steps and expected results, with guidance for diagnosing failures. |
+| What changed and why? | [Patch notes](23-patch-notes.md) and [project assessments](16-review-plan-and-system-status.md#current-development-status) | User-facing changes and dated engineering assessments respectively. |
+| Can this build ship? | [Release plan](21-public-test-release-plan.md) and [release review](28-release-review.md) | The plan defines criteria. The review records evidence and decisions for a particular build. Link the [inventory](22-third-party-inventory.md) for distribution questions. |
+
+**When sources disagree**, compare the same revision and launch mode.
+Use observed behavior to describe what happens and approved criteria to
+describe what should happen. Record the gap before deciding whether the
+implementation or instructions need correction. Preserve dated observations.
+A roadmap entry or a successful CI run alone cannot establish a shipped feature.
 
 ## Product summary
 
-A Windows-first video editor with a planned local LLM assistant (Ollama). The assistant is conversational and suggestive by default, and can run a small set of confirmed "quick actions". The first quick action is the **jump-cut sequence**: given a time range and an action description, find the matching half-second moments and assemble them into a candidate sequence.
-
-The prototype targets **PC first**. Mobile and standalone on-device editing are future upgrades, and the architecture avoids decisions that would block them.
+The Windows editor supports manual editing. Local AI guidance and a
+user-confirmed jump-cut workflow are proposals. Mobile editing is deferred.
 
 ## Documents
 
@@ -40,7 +53,7 @@ The prototype targets **PC first**. Mobile and standalone on-device editing are 
 | 12 | [Testing and Settings](./12-testing-and-settings.md) | Test strategy, app settings, logging |
 | 13 | [Running and Manual Testing](./13-run-and-manual-testing.md) | Launch steps, test media, manual test checklist |
 | 14 | [Public Participation and Demo Guidance](./14-content-and-marketing.md) | Public purpose, participation, verified demo limits and disclosure checklist |
-| 15 | [Text and captions](./15-captions-concept.md) | Current editing and export, unified workspace plan, speaker-aware import feasibility and deferred generation |
+| 15 | [Text and captions](./15-captions-concept.md) | Text and subtitle delivery, styling scope, speaker grouping and deferred generation |
 | 16 | [Review Plan and System Status](./16-review-plan-and-system-status.md) | Subsystem matrix, specialist review perspectives, evidence, findings and acceptance gates |
 | 17 | [QA and Fix Readiness](./17-qa-and-fix-readiness.md) | QA issue assessment, engineering pre-fix review, reconciliation and post-fix acceptance |
 | 18 | [Error Catalog and Recovery](./18-error-catalog-and-recovery.md) | User-facing error definitions, safe recovery and temporary unknown-error development inbox |
@@ -60,12 +73,12 @@ The prototype targets **PC first**. Mobile and standalone on-device editing are 
 - **Desktop shell:** Electron hosting the React client and launching the engine. Native dialogs, engine lifecycle, production launch and a local-only Forge ZIP exist; public distribution remains gated. Path drag-and-drop is planned.
 - **Client:** React + TypeScript + Vite, responsive-ready, so Tauri/Capacitor wrappers remain possible later.
 - **Media handling:** imported media is referenced by path by default, with an optional per-import "copy into project" setting.
-- **AI model:** `qwen3:8b` via Ollama (thinking mode off), fallback `llama3.1:8b`; configurable.
-- **Engine:** Node/TypeScript (Fastify) service owning files, FFmpeg, export and the Ollama proxy.
-- **Vision:** Python (FastAPI) service with OpenCV and CLIP, called only by the engine.
+- **Planned AI model:** `qwen3:8b` via Ollama (thinking mode off), fallback `llama3.1:8b`; configurable.
+- **Engine:** Node/TypeScript (Fastify) service owning files, FFmpeg, export and configured service checks.
+- **Vision:** FastAPI health stub. CLIP-based analysis is planned.
 - **Time:** integer frames with a rational frame rate, never floating-point seconds.
-- **Edits:** every change is a typed command; AI proposes, the user confirms. The client sends each command batch to the engine, which applies it with the shared reducer and returns the new project.
-- **Preview vs export:** proxy-based HTML video preview; FFmpeg for final export.
+- **Edits:** every change is a typed command; AI proposals and confirmation are planned. The client sends each command batch to the engine, which applies it with the shared reducer and returns the new project.
+- **Preview vs export:** supported originals or optimized previews for playback. FFmpeg uses originals for export.
 
 ## Source material
 
