@@ -4,6 +4,8 @@ Ube Studio is the name of this video editor. Its visual identity includes
 the [U logo](apps/client/src/brand/ube.svg), [small icon](apps/client/src/brand/ube-small.svg)
 and [Ube Pao mascot](apps/client/src/brand/ube-pao-tb.png).
 
+See the [asset record](ASSETS.md) for the origins of the artwork and the scope of the maintainer’s permission.
+
 ## Referring to the project
 
 Use the name accurately in reviews, tutorials, bug reports and compatibility
