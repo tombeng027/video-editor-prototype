@@ -19,7 +19,7 @@ The version change leaves the saved-project format alone.
 - See [acceptance evidence](28-release-review.md#evidence-log) for tested workflows
   and remaining limits. Public Windows binary distribution is still on hold.
 
-## Unreleased
+## Unreleased · v0.2.0-alpha.2 candidate
 
 - New projects default to Documents → Ube Studio → Projects. Change the
   location in Settings → Storage. Existing projects stay where they are.

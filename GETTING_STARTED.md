@@ -1,7 +1,8 @@
 # Your first video on Windows
 
-[Download the public alpha](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1)
-and choose **Source code (zip)**. This is a source preview. There is no installer yet.
+If you already extracted the source ZIP, continue below. Otherwise open
+[Ube Studio releases](https://github.com/tombeng027/video-editor-prototype/releases)
+and choose the version you want. Under **Assets**, select **Source code (zip)**. This is a source preview. There is no installer yet.
 Use a short test clip you can share or replace. Setup downloads software from the internet.
 
 ## 1. Prepare Windows
@@ -54,7 +55,7 @@ path and repeat setup. Close other copies before restarting.
 1. Choose **Create new project**. Check **Location** before creating.
    In **alpha.1**, choose a folder outside the extracted app, for example
    Documents\Ube Studio\Projects. The old default is inside the download.
-   In the updated source, **Settings → Storage** sets the default for future projects.
+   In **alpha.2**, **Settings → Storage** sets the default for future projects.
 2. Under **Assets**, select **Import media** and choose a short video.
    Right-click the imported item and choose **Add to timeline**.
 3. Press Play, pause inside the clip, select it and choose **Split**.
@@ -65,8 +66,7 @@ path and repeat setup. Close other copies before restarting.
 
 ## If something goes wrong
 
-- Optional AI services can be offline during ordinary editing. In the updated
-  source, open **Service details** to see which tool needs attention.
+- Optional AI services can be offline during ordinary editing. In alpha.2, open **Service details** to see which tool needs attention.
 - If importing or exporting fails, check FFprobe and FFmpeg again and restart
   the editor after correcting PATH. A successful check cannot guarantee that
   a particular media format will work.
