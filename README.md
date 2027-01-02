@@ -9,7 +9,7 @@ Editing and export run locally. Setup downloads dependencies, and the engine can
 **Developer preview · Source only.** The GitHub ZIP requires setup. There is
 no public Windows installer or portable build yet.
 
-[Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Documentation](docs/README.md)
+[Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Version log](docs/23-patch-notes.md) · [Documentation](docs/README.md)
 
 ![Ube Studio editing the Meet Ube Pao title, with the media bin on the left, title properties on the right and three timeline tracks below](docs/images/ube-studio-editor.png)
 

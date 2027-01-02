@@ -62,7 +62,7 @@ Promotion, sponsorship or commercial interest does not automatically expand the 
 The first public source preview invites voluntary feedback. No signup,
 private test group, demo or minimum number of responses is required.
 
-**Draft title** — Ube Studio v0.1.0-alpha.1 · Windows source preview
+**Draft title** — Ube Studio v0.2.0-alpha.1 · Windows source preview
 
 > Ube Studio is a free, open-source video editor in active development.
 > You can cut and layer clips, add motion and titles, import subtitles

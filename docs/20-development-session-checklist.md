@@ -156,6 +156,8 @@ Important invariants:
   State the branch and whether the work is local, committed, pushed or merged.
   Follow the same review expectations for maintainer and external work; obtaining
   repository access is not permission to bypass review.
+- [ ] At a user-visible milestone, review the [version log](23-patch-notes.md)
+  and record the version decision in the handoff, including a reason if unchanged.
 - [ ] If a release is in scope, consult the
   [version conventions](../CONTRIBUTING.md#versions-and-releases) and
   [public test release plan](./21-public-test-release-plan.md). Confirm version

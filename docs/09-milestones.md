@@ -6,6 +6,12 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**January 2, 2027 · Version decision.** Target `0.2.0-alpha.1` for the
+first Windows source preview. The minor increment recognizes the editing
+and delivery capabilities added since the internal baseline. See the
+[version log](23-patch-notes.md) for milestones and release status.
+No saved-project format change, release tag or publication is implied.
+
 **January 2, 2027 · Public feedback decision.** Prepare the
 [source preview](14-content-and-marketing.md#source-preview-and-demo-plan)
 to invite voluntary feedback. This supersedes the earlier suggestion to
