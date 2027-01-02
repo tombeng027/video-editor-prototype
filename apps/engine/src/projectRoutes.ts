@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import {
   DialogueReviewRequestSchema, type DialogueReviewResponse,
@@ -46,7 +45,6 @@ export function registerProjectRoutes(
   session: ProjectSession,
   recent: RecentProjects,
   hooks: ProjectHooks,
-  projectsDir: string,
 ) {
   const operations = new Map<string, { status: ProjectOperation; version?: number }>();
   const commandOperations = new Map<string, { status: CommandOperation; version: number }>();
@@ -113,20 +111,6 @@ export function registerProjectRoutes(
       return { ...operation.status, response: { ...active, warnings: operation.status.response.warnings } };
     }
     return operation.status;
-  });
-
-  app.get("/projects/default-folder", async (_req, reply) => {
-    try {
-      await mkdir(projectsDir, { recursive: true });
-    } catch (error) {
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code === "EACCES" || code === "EPERM" || code === "EEXIST" || code === "ENOTDIR" || code === "ENOENT" || code === "EROFS") {
-        return reply.code(422).send(apiError("PROJECT_LOCATION_UNAVAILABLE",
-          `The default project folder cannot be created (${code}). Choose a writable folder in Location or set PROJECTS_DIR to an accessible directory.`));
-      }
-      throw error;
-    }
-    return { folder: projectsDir };
   });
 
   app.get("/projects/recent", async (_req, reply) => {

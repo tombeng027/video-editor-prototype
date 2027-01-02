@@ -444,6 +444,7 @@ describe("exitWhenParentGone", () => {
 
 describe("project routes", () => {
   const probes: Probes = {
+    ffprobe: async () => ({ name: "ffprobe", status: "ok" }),
     ffmpeg: async () => ({ name: "ffmpeg", status: "ok" }),
     ollama: async () => ({ name: "ollama", status: "unknown" }),
     vision: async () => ({ name: "vision", status: "unknown" }),

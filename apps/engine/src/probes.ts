@@ -3,6 +3,7 @@ import type { ComponentStatus } from "@ve/schema";
 import type { EngineConfig } from "./config.js";
 
 export type Probes = {
+  ffprobe: (config: EngineConfig) => Promise<ComponentStatus>;
   ffmpeg: (config: EngineConfig) => Promise<ComponentStatus>;
   ollama: (config: EngineConfig) => Promise<ComponentStatus>;
   vision: (config: EngineConfig) => Promise<ComponentStatus>;
@@ -24,24 +25,24 @@ async function probeHttp(
   }
 }
 
+function checkTool(name: "ffmpeg" | "ffprobe", binary: string): Promise<ComponentStatus> {
+  return new Promise(resolve => {
+    execFile(binary, ["-version"], { timeout: TIMEOUT_MS * 2 }, (error, stdout) => {
+      if (error || !stdout.toLowerCase().startsWith(name + " version")) {
+        resolve({ name, status: "unavailable", detail: name + " could not be verified",
+          hint: "Install both FFmpeg tools or check " + name.toUpperCase() + "_PATH, then restart." });
+      } else {
+        resolve({ name, status: "ok", detail: stdout.split("\n")[0]?.trim() });
+      }
+    });
+  });
+}
+
 export const defaultProbes: Probes = {
-  ffmpeg: (config) =>
-    new Promise((resolve) => {
-      execFile(config.ffmpegPath, ["-version"], { timeout: TIMEOUT_MS * 2 }, (error, stdout) => {
-        if (error) {
-          resolve({
-            name: "ffmpeg",
-            status: "unavailable",
-            detail: "FFmpeg was not found",
-            hint: "Install FFmpeg or set FFMPEG_PATH.",
-          });
-          return;
-        }
-        resolve({ name: "ffmpeg", status: "ok", detail: stdout.split("\n")[0]?.trim() });
-      });
-    }),
+  ffmpeg: config => checkTool("ffmpeg", config.ffmpegPath),
+  ffprobe: config => checkTool("ffprobe", config.ffprobePath),
   ollama: (config) =>
     probeHttp("ollama", `${config.ollamaUrl}/api/tags`, "Start Ollama and pull the model (see docs)."),
   vision: (config) =>
-    probeHttp("vision", `${config.visionUrl}/health`, "The vision service starts on demand in a later milestone."),
+    probeHttp("vision", `${config.visionUrl}/health`, "Visual analysis is planned. No setup is needed."),
 };

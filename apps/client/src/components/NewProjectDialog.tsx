@@ -50,7 +50,7 @@ export function NewProjectDialog({ config, onCancel, onCreated }: Props) {
   const lastResolution = useRef(new Map<string, number>());
   const shape = shapeFor(RESOLUTION_PRESETS[form.resolutionIndex]!);
 
-  // Start in the app's sample-projects folder unless the user already typed a location.
+  // Use the saved project location unless the user already typed a location.
   const loadDefaultFolder = useCallback(async () => {
     const request = ++locationRequest.current;
     setLoadingLocation(true);

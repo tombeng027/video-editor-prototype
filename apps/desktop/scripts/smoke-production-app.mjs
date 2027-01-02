@@ -99,7 +99,8 @@ app.on("browser-window-created", (_event, win) => {
         const folder = ${JSON.stringify(path.join(root, "project"))};
         if (phase === "first") {
           const home = await api("/projects/default-folder");
-          check(home.folder.includes("Video Editor Projects"), "Writable project default missing.");
+          check(home.folder === ${JSON.stringify(path.join(app.getPath("documents"), "Ube Studio", "Projects"))},
+            "Expected the default project folder under Windows Documents.");
           await api("/project/create", { folder, name: "Production smoke", fps: { num: 30, den: 1 }, width: 160, height: 90 });
           const imported = await api("/project/import", { paths: [${JSON.stringify(path.join(root, "source.mp4"))}], mode: "reference" });
           check(imported.project.assets.length === 1, "Compiled engine import/probe failed.");

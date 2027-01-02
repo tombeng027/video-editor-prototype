@@ -26,13 +26,14 @@ export type HelpGuide = { id: string; category: GuideCategory; title: string; st
 export const HELP_GUIDES: readonly HelpGuide[] = [
   { id: "first", category: "Getting started", title: "Your first video", steps: [
     "Choose Create new project. Name it, check the folder and choose a canvas size.",
-    "Import a short video in Assets. Drag it onto a visual track.",
+    "Import a short video in Assets. Right-click it and choose Add to timeline to create the first track.",
     "Press Play to check the picture and sound. Drag a clip edge to trim it.",
     "Wait for autosave. Open Export, keep Include MP4 on and check Selected output.",
     "Choose Start export. When it finishes, use Show in folder and play the MP4.",
   ] },
   { id: "new-project", category: "Getting started", title: "Create or reopen a project", steps: [
     "Create a project with a frame rate and canvas size, or open an existing project folder.",
+    "Settings → Storage changes the default folder for new projects only. Existing projects stay in place. Service details separates required tools from optional AI services.",
     "In New project, choose a parent folder under Location and check the project folder shown below it. Landscape, Portrait and Square select a resolution preset. Switching back restores the last resolution you chose for that shape in this dialog.",
     "Match frame rate to the first imported video adjusts the frame rate only. Your selected canvas dimensions stay the same.",
     "Recent projects shows the folder and last opened time. The artwork is decorative. If a project is unavailable, choose Open project and select its current folder to check it.",

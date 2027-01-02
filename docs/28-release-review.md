@@ -2,9 +2,9 @@
 
 [Release gates](21-public-test-release-plan.md#january-2027-readiness-review) · [Milestones](09-milestones.md#current-handoff) · [Manual checks](13-run-and-manual-testing.md)
 
-**January 2, 2027 · Review complete.** Documentation PR recommended.
-Source prerelease pending verification. Windows candidate pending separate
-packaging approval and acceptance. Public binary distribution on hold.
+**January 2, 2027 · Published [v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1) as a source-only prerelease.**
+Windows packaging and public binary distribution remain separate decisions.
+The scores below apply to Windows candidate and binary distribution gates.
 All dates use Singapore time.
 
 ## How to score
@@ -102,6 +102,7 @@ and [R1–R5](10-future-features.md#legal-and-publication-readiness-backlog) for
 | D30 · Jan 2 | L6/L9/L10 · Electron fixture | Theme check initially sampled outside the zoomed region at frame 1 (6.4 px wide). At frame 5 it was 127.7 px wide. Diagnostic run took 76 s against the original 75 s suite timeout. Test now verifies frame and sample position, with separate 75 s layout and motion deadlines and unchanged 10 s UI waits. Passed 1440×900, 900×680 and 600×740, including Tint, Shake, preset review and Help checks. Fixture UI does not establish real project playback or packaged accessibility. |
 | D31 · Jan 2 | Owner manual acceptance · current app, exact running build unspecified | Owner completed the manual session and judged current behavior acceptable. On replay of the original scenario, brief static at visual transitions sounded like extra beats. The owner no longer perceives a genuine tempo change. Cause and occurrence in that project's exported file are unconfirmed. No separate per-step or packaged sign-off inferred. |
 | D32 · Jan 2 | P1/P4 · maintainer account and tracked files at `04593ed` | [Asset record](../ASSETS.md) documents the five files and permission for project use within the maintainer’s rights. Provider terms, third-party rights and trademark clearance are not independently verified. No change to the distribution hold. |
+| D33 · Jan 2 | Owner-authorized [v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1) · 13:49 Singapore time | Tag resolves to `2211e3210afeb7ac7a5e20be5cbd1d00bd0d9e29`. [Main CI passed](https://github.com/tombeng027/video-editor-prototype/actions/runs/53234362729). Verified public prerelease status and zero attached binaries. Downloaded the ZIP and tar.gz without authentication. All 393 paths and file contents in each matched Git’s archive of the release commit. |
 
 For new entries include ID, date, reviewer, row, revision or package, method,
 expected and observed behavior, redacted evidence link and any retest ID.
@@ -118,7 +119,7 @@ expected and observed behavior, redacted evidence link and any retest ID.
 
 Target a free Windows x64 download. itch.io is the proposed first store,
 with Steam still an option. Keep Apache-2.0 for original code and documentation
-and the existing [brand guidelines](../TRADEMARK.md). No publication approved.
+and the existing [brand guidelines](../TRADEMARK.md). Only the GitHub source preview has been published.
 
 - **P1.** See [asset origins and permissions](../ASSETS.md). Retain the
   original creation records and review the chosen store's
@@ -224,7 +225,7 @@ not rate feature completeness or authorize a source release.
 | Decision | Owner and smallest next check |
 | --- | --- |
 | Documentation checkpoint · proceed to review | Maintainer includes the new PNG and only the reviewed docs. Verify rendering and CI on the PR. |
-| GitHub source prerelease · prepare | Maintainer checks the exact archive, permissions, setup and known limitations before seeking tag and publication approval. Independent feedback follows publication. No tester quota or clean-machine claim. |
+| GitHub source prerelease · published | D33 verifies the release. Collect voluntary feedback without a tester quota or clean-machine claim. |
 | Demonstrations · prepare privately | Creator checks the actual output, rights and redaction before posting. Do not advertise an installer. |
 | Local Windows candidate · conditional | Release owner approves packaging separately. Record exact commit, filename, checksum and OS. Run L2–L11 on that artifact. Slide the date if core checks fail or are incomplete. |
 | Public Windows download · hold | Release owner resolves P1–P6, including separate CLI and Electron obligations. The supplier inquiry is pending. Changing hosts does not clear P2. |
@@ -283,6 +284,7 @@ Do not count the engine pass as packaged acceptance.
 | Jan 1 · preflight | ec86f5c · assistant | Both 3/11 (27.3%) | Both 0/6 (0%) | Staged evidence only. No failed rows. Local acceptance pending, public hold at P2. |
 | Jan 2 · review | ec86f5c · assistant | Both 3/11 (27.3%) | Both 0/6 (0%) | Stage only. No new pass or failure. D24–25. Hold binary distribution. |
 | Jan 2 · follow-up | 7bf44d4 · assistant | Both 4/11 (36.4%) | Both 0/6 (0%) | Source and stage only. L7 passed at engine level. Recheck on candidate. P2 remains blocked. |
+| Jan 2 · publication | 2211e32 | Unchanged | Unchanged | Source only, D33. No Windows package approved. |
 | Jan 3 · target | Pending | Unscored | Unscored | Record actual candidate results and separate decisions |
 
 
@@ -303,3 +305,36 @@ below remain guidance for applying that workflow to release evidence.
 
 Keep the shared version short. Leave product-specific checks, scoring choices
 and deadlines in each project's own release record.
+
+## Onboarding regression checks
+
+January 2, 2027 · Local source only. Client, desktop and engine type checks
+passed. The focused onboarding run passed 240 tests in 10 files. After
+isolating preferences by default root, 66 tests passed in five overlapping
+engine, launch and schema suites. This is separate from alpha.1 archive evidence.
+
+January 2, 2027 · The owner accepted the appearance of Settings → Storage
+and Service details in the local build. The candidate checks below remain
+open, including theme coverage and clean Windows setup.
+
+The full local JavaScript gate passed type checks, lint and 1,665 tests
+across 97 files after repairing a missing jsdom target from the frozen lockfile.
+The local production build passed the isolated two-launch smoke check.
+It verified the exact Documents default, authenticated media access,
+saved project and report persistence after relocating the app, and engine
+shutdown. This machine already had the developer prerequisites installed.
+
+Before shipping the next candidate, record the tested revision and environment.
+
+- [ ] Follow [Getting started](../GETTING_STARTED.md) from the candidate download
+      on Windows without existing prerequisites. Confirm a second launch works.
+- [ ] Check the resolved Documents folder, Browse, relaunch, one-project override
+      and Restore default. Disconnect a test drive and verify recovery.
+- [ ] Open an existing project after replacing the application extraction.
+      Keep a backup and verify referenced media and saved edits.
+- [ ] Check Service details in both themes and narrow windows with keyboard
+      and pointer. Optional outages must leave core readiness intact.
+- [ ] Check missing FFprobe independently of FFmpeg, then restore it.
+- [ ] Import, add to timeline, split, undo, redo, reopen, play and export.
+      Decode the result and verify picture, sound and duration.
+- [ ] Confirm public setup links and version-specific storage guidance.

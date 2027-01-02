@@ -1808,6 +1808,9 @@ describe("shared modal input policy", () => {
     fireEvent.keyDown(button("Media"), { key: "End" });
     expect(document.activeElement).toBe(button("Developer"));
     fireEvent.keyDown(button("Developer"), { key: "ArrowUp" });
+    expect(document.activeElement).toBe(button("Storage"));
+    expect(await screen.findByText("C:\\Samples")).toBeDefined();
+    fireEvent.keyDown(button("Storage"), { key: "ArrowUp" });
     expect(document.activeElement).toBe(button("Appearance"));
     fireEvent.change(await screen.findByLabelText("Startup window"), { target: { value: "custom" } });
     fireEvent.change(screen.getByLabelText("Width (px)"), { target: { value: "1010" } });

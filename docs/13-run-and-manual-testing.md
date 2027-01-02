@@ -589,7 +589,7 @@ executable in Node mode, not `tsx` or the engine source.
 | Static client/engine code | Staged app directory; never the default save location |
 | Settings and manual reports | Origin-bound Chromium storage under `%APPDATA%\VideoEditorAlpha` |
 | Recent projects, automatic follow-ups and engine diagnostics | `engine\` under that alpha profile |
-| Default new-project location | Windows Documents directory (including Windows redirection), then `Video Editor Projects` |
+| Default new-project location | Windows Documents directory (including Windows redirection), then `Ube Studio\Projects` |
 
 The alpha profile is independent of the extracted/staged folder and app version.
 Moving/updating the app does not intentionally reset it; deleting the app folder
@@ -783,7 +783,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1
 - "App launched" means the client responds and the window is open, not that all component diagnostics are green.
 - If process-state JSON is corrupt, the scripts refuse to guess ownership. Close this app's processes manually, rename the reported `processes.json`, then retry. Never delete state while its owned processes are running.
 - Quick start uses `http://127.0.0.1:5173`. If you set `VE_CLIENT_URL` to a different address, use the manual launch instructions instead.
-- New projects default to `sample-projects\` in this folder. Demo clips live in `demo-media\`. Both are gitignored, so they stay local.
+- Current source defaults to Documents → Ube Studio → Projects. Settings → Storage changes the default for future projects. Published alpha.1 used `sample-projects\` inside the app. Demo clips live in `demo-media\`. Storage preferences are kept in engine data separately for each default root, including explicit PROJECTS_DIR overrides.
 - What each part is: **FFmpeg** is a command-line tool, not a service, and the engine calls it when needed, so there is nothing to start or stop (it only has to be on PATH). **Engine** is started and stopped by the desktop app. **Vision** stays red until the AI milestones. **Ollama** is only needed from M4.
 
 If the window opens but FFmpeg is red, FFmpeg is not on that terminal's PATH. Open a new terminal (or use the script, which refreshes PATH) and check `ffmpeg -version`.

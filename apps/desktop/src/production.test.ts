@@ -10,7 +10,7 @@ describe("production resources and data", () => {
     const next = productionPaths(path.resolve("extract-two"), appData, documents);
     expect(next.profileDir).toBe(first.profileDir);
     expect(next.dataDir).toBe(path.join(first.profileDir, "engine"));
-    expect(next.projectsDir).toBe(path.join(documents, "Video Editor Projects"));
+    expect(next.projectsDir).toBe(path.join(documents, "Ube Studio", "Projects"));
     expect(next.clientDir).not.toBe(first.clientDir);
     expect(next.engineDir).not.toBe(first.engineDir);
   });

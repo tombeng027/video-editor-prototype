@@ -5,7 +5,7 @@ import { LiveProjectSchema } from "./dialogueStorage.js";
 import { ExportSettingsSchema, ResolvedExportSettingsSchema } from "./exportSettings.js";
 
 export const ComponentStatusSchema = z.object({
-  name: z.enum(["engine", "ffmpeg", "ollama", "vision"]),
+  name: z.enum(["engine", "ffmpeg", "ffprobe", "ollama", "vision"]),
   status: z.enum(["ok", "unavailable", "unknown"]),
   detail: z.string().optional(),
   hint: z.string().optional(),

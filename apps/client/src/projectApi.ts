@@ -158,6 +158,9 @@ export const startReviewedExport = (c: EngineConfig, attemptId: string, settings
 export const cancelExport = (c: EngineConfig, f?: typeof fetch) =>
   call<ExportState>(c, "POST", "/project/export/cancel", ExportStateSchema, {}, f, RECOVERY_TIMEOUT_MS);
 
+export const setDefaultFolder = (c: EngineConfig, folder: string | null) =>
+  call(c, "POST", "/projects/default-folder", DefaultFolderResponseSchema, { folder }, undefined, RECOVERY_TIMEOUT_MS);
+
 export const getDefaultFolder = (c: EngineConfig, f?: typeof fetch) =>
   call(c, "GET", "/projects/default-folder", DefaultFolderResponseSchema, undefined, f, RECOVERY_TIMEOUT_MS);
 

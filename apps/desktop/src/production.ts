@@ -9,7 +9,7 @@ export function productionPaths(appPath: string, appDataDir: string, documentsDi
   return {
     profileDir,
     dataDir: path.join(profileDir, "engine"),
-    projectsDir: path.join(documentsDir, "Video Editor Projects"),
+    projectsDir: path.join(documentsDir, "Ube Studio", "Projects"),
     engineDir: path.join(appPath, "engine"),
     clientDir: path.join(appPath, "client"),
   };

@@ -4,16 +4,13 @@
 
 ## Published releases
 
-No published releases or tags as of January 2, 2027. Add the newest release
-here when published, with its date, exact tag, delivery format, user-visible
-changes, compatibility notes, known limitations and verification link.
+### [v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1) · January 2, 2027
 
-## Unreleased
+**Windows source preview** · `2211e32` · GitHub prerelease
 
-**Windows source preview** — [PR #16](https://github.com/tombeng027/video-editor-prototype/pull/16)
-targets `0.2.0-alpha.1`. The minor increment reflects the first public
-preview of the editing workflows developed since the internal 0.1.0 baseline. The engine now reads its version from its package.
-This change leaves the saved-project format alone.
+The first public preview includes the editing workflows developed since the
+internal 0.1.0 baseline. The engine now reads its version from its package.
+The version change leaves the saved-project format alone.
 
 - Cut and layer video, edit audio, crop and animate clips, and reuse Motion Lab presets.
 - Review SRT imports, style titles and choose burned-in subtitles or separate SRT files.
@@ -21,6 +18,15 @@ This change leaves the saved-project format alone.
   Older builds may not open newer projects. Brief static has been reported near cuts.
 - See [acceptance evidence](28-release-review.md#evidence-log) for tested workflows
   and remaining limits. Public Windows binary distribution is still on hold.
+
+## Unreleased
+
+- New projects default to Documents → Ube Studio → Projects. Change the
+  location in Settings → Storage. Existing projects stay where they are.
+- Service details lists required tools separately from optional services
+  and checks FFprobe independently of FFmpeg.
+- [Getting started](../GETTING_STARTED.md) covers Windows setup and the
+  first edit on an empty timeline.
 
 ## Development history
 
