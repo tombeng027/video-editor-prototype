@@ -308,6 +308,29 @@ and deadlines in each project's own release record.
 
 ## Onboarding regression checks
 
+### Alpha.2 candidate evidence · January 2, 2027
+
+PR #18 merged at `f5316d8` with [passing main CI](https://github.com/tombeng027/video-editor-prototype/actions/runs/53262054021).
+Tested local source tree `09192164edd5aea9a7f6f2f92ce30f2cedd2ed43`
+before adding this evidence. This is a Git tree ID, not a release tag.
+The root, desktop, client and engine packages matched 0.2.0-alpha.2.
+
+- On Windows with existing Node 24, pnpm 12.9.1 and media tools, the
+  extracted ZIP installed 388 packages from an empty store and set up Electron.
+- A disposable Electron harness used an isolated profile, project root and
+  simulated file picker. Import, Add to timeline, Split, Undo, Redo and
+  export produced a three-second MP4. All 90 H.264 frames and AAC audio
+  decoded without errors. A second extraction reopened both clips from
+  Recents and played to the project end. The first extraction remained on disk.
+- At 420 CSS pixels the service panel fit horizontally in both themes.
+  A missing FFprobe path injected after launcher checks left FFmpeg available.
+  Restoring the path returned the ready summary with Vision offline.
+  Return opened the panel and Escape dismissed it in the dark theme.
+- Pending for the final archive: clean Windows prerequisite installation,
+  real drive removal, physical pointer checks and public download verification.
+
+### Earlier local checks and distribution checklist
+
 January 2, 2027 · Local source only. Client, desktop and engine type checks
 passed. The focused onboarding run passed 240 tests in 10 files. After
 isolating preferences by default root, 66 tests passed in five overlapping

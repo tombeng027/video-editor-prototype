@@ -6,7 +6,7 @@ A free, open-source video editor for Windows. Cut clips on a multitrack
 timeline, style titles, animate visual clips and export an MP4 with optional subtitles.
 Editing and export run locally. Setup downloads dependencies, and the engine can check configured services such as Ollama.
 
-**[v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1) · Windows source preview.** The GitHub ZIP requires setup. There is
+**Windows source preview · v0.2.0-alpha.2 candidate.** [Public releases](https://github.com/tombeng027/video-editor-prototype/releases) include source archives. The GitHub ZIP requires setup. There is
 no public Windows installer or portable build yet.
 
 [Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Version log](docs/23-patch-notes.md) · [Documentation](docs/README.md)
@@ -60,7 +60,7 @@ pnpm.cmd --filter @ve/desktop setup:electron
 powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1
 ```
 
-**Keep projects safe when updating.** The published alpha.1 defaults to `sample-projects\` inside the extracted app. Deleting it can delete your work. Current source defaults to Documents → Ube Studio → Projects. Settings → Storage changes future projects only. Extract updates separately. Back up the entire project
+**Keep projects safe when updating.** Version alpha.1 defaults to `sample-projects\` inside the extracted app. Deleting it can delete your work. Alpha.2 defaults to Documents → Ube Studio → Projects. Settings → Storage changes future projects only. Extract updates separately. Back up the entire project
 folder and any referenced media, then verify that your project reopens
 before removing the old extraction.
 
