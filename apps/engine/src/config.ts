@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import metadata from "../package.json" with { type: "json" };
 
 export type EngineConfig = {
   dataDir: string;
@@ -50,6 +51,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EngineConfig {
     ffprobePath: env.FFPROBE_PATH || siblingTool(env.FFMPEG_PATH, "ffprobe"),
     ollamaUrl: env.OLLAMA_URL || "http://127.0.0.1:11434",
     visionUrl: env.VISION_URL || "http://127.0.0.1:7879",
-    version: "0.1.0",
+    version: metadata.version,
   };
 }
