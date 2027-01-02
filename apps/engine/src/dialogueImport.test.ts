@@ -32,7 +32,7 @@ beforeEach(async () => {
   const recent = new RecentProjects(path.join(root, "recent.json"));
   session = new ProjectSession(recent);
   app = Fastify();
-  registerProjectRoutes(app, session, recent, { onOpened: async () => {}, onClosed: async () => {} }, root);
+  registerProjectRoutes(app, session, recent, { onOpened: async () => {}, onClosed: async () => {} });
   await session.create({ folder, name: "Test", width: 640, height: 360, fps: { num: 30, den: 1 } });
   expect(await session.apply([{ type: "AddCaptionCue", cue: old }])).toMatchObject({ ok: true });
 });

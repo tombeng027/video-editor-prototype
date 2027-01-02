@@ -37,6 +37,8 @@ jump cuts are planned. The assistant panel is a placeholder. See the
 
 ## Run the GitHub source ZIP on Windows
 
+**First time here?** [Install the tools and make a first cut](GETTING_STARTED.md).
+
 The GitHub archive contains source code. Extract it to a short, writable
 path such as `C:\Dev\Ube` before installing dependencies. Open PowerShell
 in the folder containing `pnpm-workspace.yaml`. Long nested paths can
@@ -58,9 +60,7 @@ pnpm.cmd --filter @ve/desktop setup:electron
 powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1
 ```
 
-**Keep projects safe when updating.** The source launcher defaults to
-`sample-projects\` inside the extracted folder. Deleting that folder can
-delete your work. Extract updates separately. Back up the entire project
+**Keep projects safe when updating.** The published alpha.1 defaults to `sample-projects\` inside the extracted app. Deleting it can delete your work. Current source defaults to Documents → Ube Studio → Projects. Settings → Storage changes future projects only. Extract updates separately. Back up the entire project
 folder and any referenced media, then verify that your project reopens
 before removing the old extraction.
 
@@ -72,7 +72,7 @@ for troubleshooting. Use disposable projects and copies of media for testing.
 
 1. Choose **Create new project**. Set **Location** outside the extracted
    editor folder, then import a short test video in **Assets**.
-2. Drag the video onto a visual track. Importing alone leaves it in Assets.
+2. Right-click the video in Assets and choose **Add to timeline**. Importing alone leaves it in Assets.
 3. Move the playhead inside the clip, select the clip and choose **Split**.
    Try **Undo** and **Redo** to see how the cut changes.
 4. Wait for autosave. Open **Export**, leave **Include MP4** on and check

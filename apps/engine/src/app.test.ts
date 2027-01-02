@@ -8,6 +8,7 @@ import type { Probes } from "./probes.js";
 const config = loadConfig({ ENGINE_TOKEN: "secret", ENGINE_ALLOWED_ORIGINS: "http://localhost:5173" });
 
 const probes: Probes = {
+  ffprobe: async () => ({ name: "ffprobe", status: "ok" }),
   ffmpeg: async () => ({ name: "ffmpeg", status: "ok" }),
   ollama: async () => ({ name: "ollama", status: "unavailable", hint: "Start Ollama" }),
   vision: async () => ({ name: "vision", status: "unknown" }),
@@ -81,7 +82,7 @@ describe("GET /health", () => {
       { id: "exit.zoom", version: 1 }, { id: "exit.shrink", version: 1 },
       { id: "entrance.bounce", version: 1 }, { id: "entrance.pop", version: 1 }, { id: "exit.pop", version: 1 },
     ]));
-    expect(body.components.map((c) => c.name)).toEqual(["engine", "ffmpeg", "ollama", "vision"]);
+    expect(body.components.map((c) => c.name)).toEqual(["engine", "ffmpeg", "ffprobe", "ollama", "vision"]);
     expect(body.components.find((c) => c.name === "ollama")?.status).toBe("unavailable");
   });
 });

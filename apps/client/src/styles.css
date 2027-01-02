@@ -242,6 +242,12 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .status { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; color: var(--muted); }
 .status-item { display: inline-flex; align-items: center; gap: 6px; }
 .status-detail.bad { color: var(--bad); }
+.status button.status-item { font-size: inherit; padding: 3px 6px; background: transparent; border-color: transparent; }
+.status button.status-item:hover { border-color: var(--border); }
+.service-panel { width: min(380px, 90vw); max-height: 85vh; overflow: auto; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--pane); color: var(--text); font-size: 14px; }
+.service-panel h3 { font-size: 15px; margin: 12px 0; }
+.service-row { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 9px 0; border-top: 1px solid var(--border); }
+.service-row small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--unknown); }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--bad); }

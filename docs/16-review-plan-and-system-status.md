@@ -742,7 +742,7 @@ Owner-approved option 1: a separate persistent production/alpha profile, without
 automatic development-data migration. Production now loads static client assets
 from `ve-app://editor/`, runs a bundled engine entry through Electron's runtime,
 keeps profile/engine data in stable user storage and defaults new projects to
-Windows Documents > Video Editor Projects. Development startup is preserved.
+Windows Documents > Ube Studio > Projects. Source startup uses the same default.
 The [run guide](./13-run-and-manual-testing.md#production-launch-proof-not-a-downloadable-release)
 documents exact commands, paths and contributor isolation; Help/contribution/release
 guidance disclose the profile boundary and project compatibility.

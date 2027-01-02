@@ -6,6 +6,8 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**Local onboarding update · unpublished.** Review [Getting started](../GETTING_STARTED.md), Settings → Storage and Service details before the next release. Existing projects are never migrated. The published alpha.1 archive still uses the original location. Run the [onboarding checks](28-release-review.md#onboarding-regression-checks) against the next candidate before distribution.
+
 **January 2, 2027 · Published [v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1).** The source-only prerelease points
 to `2211e32`. Both public archive formats passed [verification](28-release-review.md#evidence-log).
 Collect voluntary feedback. Next engineering topic is the

@@ -21,7 +21,12 @@ The version change leaves the saved-project format alone.
 
 ## Unreleased
 
-No additional user-facing changes recorded.
+- New projects default to Documents → Ube Studio → Projects. Change the
+  location in Settings → Storage. Existing projects stay where they are.
+- Service details lists required tools separately from optional services
+  and checks FFprobe independently of FFmpeg.
+- [Getting started](../GETTING_STARTED.md) covers Windows setup and the
+  first edit on an empty timeline.
 
 ## Development history
 

@@ -9,7 +9,9 @@ import { useWindowDraft, WindowSettings } from "./WindowSettings.js";
 import { appearance } from "../appearance.js";
 import { ThemeSettings } from "./ThemeSettings.js";
 
-const sections = ["Media", "Timeline", "Appearance", "Developer"] as const;
+import { StorageSettings } from "./StorageSettings.js";
+
+const sections = ["Media", "Timeline", "Appearance", "Storage", "Developer"] as const;
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<typeof sections[number]>("Media");
@@ -75,7 +77,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             <PreferenceSwitch label="Show subtitle overlaps" preference={overlaps} description="overlap-help" />
             <p id="overlap-help">Show ⇄ markers and overlap details for subtitles. Applies immediately to all projects in this profile. These guides never appear in exports.</p>
             {overlaps.error && <p role="alert" className="error">{overlaps.error}</p>}
-          </> : section === "Appearance" ? <>
+          </> : section === "Storage" ? <StorageSettings /> : section === "Appearance" ? <>
             <h2 id="settings-section-title">Appearance</h2>
             {appearance && <ThemeSettings owner={appearance} />}
             <h3>Control hints</h3>

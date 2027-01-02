@@ -1,6 +1,5 @@
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import metadata from "../package.json" with { type: "json" };
 
 export type EngineConfig = {
@@ -40,8 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): EngineConfig {
     host: "127.0.0.1",
     port,
     dataDir: env.ENGINE_DATA_DIR || path.join(os.homedir(), ".video-editor-prototype"),
-    // Default home for new projects: the repo's sample-projects folder.
-    projectsDir: env.PROJECTS_DIR || fileURLToPath(new URL("../../../sample-projects", import.meta.url)),
+    projectsDir: env.PROJECTS_DIR || path.join(env.VE_DOCUMENTS_DIR || path.join(os.homedir(), "Documents"), "Ube Studio", "Projects"),
     exitWhenParentGone: env.ENGINE_EXIT_WHEN_PARENT_GONE === "1",
     token: env.ENGINE_TOKEN || "dev-token",
     allowedOrigins: env.ENGINE_ALLOWED_ORIGINS

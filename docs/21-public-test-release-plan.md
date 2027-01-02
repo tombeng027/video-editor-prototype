@@ -187,7 +187,7 @@ dependencies are bundled using existing esbuild tooling.
 
 The owner approved a stable `%APPDATA%\VideoEditorAlpha` profile, with engine data
 under its `engine\` directory and new projects defaulting to Windows Documents >
-Video Editor Projects. No automatic import of development reports, follow-ups,
+Ube Studio > Projects (formerly Video Editor Projects). No automatic import of development reports, follow-ups,
 recent projects or settings was added. Existing project folders remain openable
 subject to their format compatibility. The absolute `VE_ALPHA_PROFILE_DIR`
 override is available for contributor isolation, not a fully portable distribution

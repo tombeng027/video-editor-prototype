@@ -4,6 +4,7 @@ import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { CLIP_ANIMATION_VERSIONS, TOKEN_HEADER, TOKEN_QUERY, type ApiError, type HealthResponse } from "@ve/schema";
 import type { EngineConfig } from "./config.js";
+import { registerProjectStorage } from "./projectStorage.js";
 import { defaultProbes, type Probes } from "./probes.js";
 import { Importer, type ProbeFn } from "./importer.js";
 import { Exporter, findOfflineAssets, type DurationProbe, type ExportFileRemover, type ExportRunner } from "./exporter.js";
@@ -73,6 +74,7 @@ export async function buildApp(
   app.get("/health", async (): Promise<HealthResponse> => {
     const components = await Promise.all([
       probes.ffmpeg(config),
+      probes.ffprobe(config),
       probes.ollama(config),
       probes.vision(config),
     ]);
@@ -93,6 +95,7 @@ export async function buildApp(
   const proxies = new ProxyManager(config.ffmpegPath, overrides.proxyRunner);
   const importer = new Importer(session, proxies, config, overrides.probe);
   const exporter = new Exporter(session, config, overrides.exportRunner, overrides.probeDuration, undefined, overrides.exportFileRemover);
+  registerProjectStorage(app, config.projectsDir, config.dataDir);
   registerProjectRoutes(app, session, recent, {
     onRelinked: () => importer.reconcileProxies(),
     onOpened: async () => {
@@ -108,7 +111,7 @@ export async function buildApp(
       exporter.reset();
       await Promise.all([proxies.idle(), exporter.settled(), segments?.reset()]);
     },
-  }, config.projectsDir);
+  });
   registerMediaRoutes(app, session, importer, proxies);
   segments?.register(app);
   if (overrides.enableComplementarySample ?? process.env.VE_EXPERIMENTAL_COMPLEMENTARY === "1") {

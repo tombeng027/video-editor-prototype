@@ -53,7 +53,7 @@ async function startEngine() {
     port,
     token,
     clientUrl: CLIENT_URL,
-    baseEnv: process.env,
+    baseEnv: { ...process.env, VE_DOCUMENTS_DIR: app.getPath("documents") },
     production: paths && { ...paths, mediaToolsDir },
   });
   engine = spawn(launch.command, launch.args, {

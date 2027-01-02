@@ -305,3 +305,36 @@ below remain guidance for applying that workflow to release evidence.
 
 Keep the shared version short. Leave product-specific checks, scoring choices
 and deadlines in each project's own release record.
+
+## Onboarding regression checks
+
+January 2, 2027 · Local source only. Client, desktop and engine type checks
+passed. The focused onboarding run passed 240 tests in 10 files. After
+isolating preferences by default root, 66 tests passed in five overlapping
+engine, launch and schema suites. This is separate from alpha.1 archive evidence.
+
+January 2, 2027 · The owner accepted the appearance of Settings → Storage
+and Service details in the local build. The candidate checks below remain
+open, including theme coverage and clean Windows setup.
+
+The full local JavaScript gate passed type checks, lint and 1,665 tests
+across 97 files after repairing a missing jsdom target from the frozen lockfile.
+The local production build passed the isolated two-launch smoke check.
+It verified the exact Documents default, authenticated media access,
+saved project and report persistence after relocating the app, and engine
+shutdown. This machine already had the developer prerequisites installed.
+
+Before shipping the next candidate, record the tested revision and environment.
+
+- [ ] Follow [Getting started](../GETTING_STARTED.md) from the candidate download
+      on Windows without existing prerequisites. Confirm a second launch works.
+- [ ] Check the resolved Documents folder, Browse, relaunch, one-project override
+      and Restore default. Disconnect a test drive and verify recovery.
+- [ ] Open an existing project after replacing the application extraction.
+      Keep a backup and verify referenced media and saved edits.
+- [ ] Check Service details in both themes and narrow windows with keyboard
+      and pointer. Optional outages must leave core readiness intact.
+- [ ] Check missing FFprobe independently of FFmpeg, then restore it.
+- [ ] Import, add to timeline, split, undo, redo, reopen, play and export.
+      Decode the result and verify picture, sound and duration.
+- [ ] Confirm public setup links and version-specific storage guidance.
