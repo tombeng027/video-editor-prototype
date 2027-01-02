@@ -59,10 +59,10 @@ and [R1–R5](10-future-features.md#legal-and-publication-readiness-backlog) for
 
 | ID | Evidence needed | Status |
 | --- | --- | --- |
-| P1 | R1–R2 review, branding consistency, logo and mascot provenance, permissions and name review | Partial · D18–19 |
+| P1 | R1–R2 review, branding consistency, logo and mascot provenance, permissions and name review | Partial · D18–19/D32 |
 | P2 | R3 exact shipped inventory, notices, matching sources, FFmpeg, codecs and Electron runtime obligations | Blocked · D4/D18/D20 |
 | P3 | R4 model inclusion, download behavior and applicable permissions | Partial · D18 |
-| P4 | R5 demo rights, local data, privacy, network behavior and voluntary support sharing | Partial · D10/D18 |
+| P4 | R5 demo rights, local data, privacy, network behavior and voluntary support sharing | Partial · D10/D18/D32 |
 | P5 | Release hardening, service exposure, credentials and developer defaults | Partial · D15–16 |
 | P6 | Installation, updates, removal, data retention, recovery, tester guidance and known limitations | Partial · D18 |
 
@@ -101,6 +101,7 @@ and [R1–R5](10-future-features.md#legal-and-publication-readiness-backlog) for
 | D29 · Jan 2 | L7–8 · engine and Electron | Reviewed and applied Harbor.srt twice in one project, as Text and Subtitles. Three new Text rows and one Subtitle row. All eight intervals in each mode survived editing a title and reopening at 30 fps. Existing manual title unchanged. Desktop delivery fixture passed cancellation, worker loss, combined, per-track, SRT-only and colored MP4. Extended test checks clean output across 30 decoded frames and unchanged SRT bytes with burn-in disabled. |
 | D30 · Jan 2 | L6/L9/L10 · Electron fixture | Theme check initially sampled outside the zoomed region at frame 1 (6.4 px wide). At frame 5 it was 127.7 px wide. Diagnostic run took 76 s against the original 75 s suite timeout. Test now verifies frame and sample position, with separate 75 s layout and motion deadlines and unchanged 10 s UI waits. Passed 1440×900, 900×680 and 600×740, including Tint, Shake, preset review and Help checks. Fixture UI does not establish real project playback or packaged accessibility. |
 | D31 · Jan 2 | Owner manual acceptance · current app, exact running build unspecified | Owner completed the manual session and judged current behavior acceptable. On replay of the original scenario, brief static at visual transitions sounded like extra beats. The owner no longer perceives a genuine tempo change. Cause and occurrence in that project's exported file are unconfirmed. No separate per-step or packaged sign-off inferred. |
+| D32 · Jan 2 | P1/P4 · maintainer account and tracked files at `04593ed` | [Asset record](../ASSETS.md) documents the five files and permission for project use within the maintainer’s rights. Provider terms, third-party rights and trademark clearance are not independently verified. No change to the distribution hold. |
 
 For new entries include ID, date, reviewer, row, revision or package, method,
 expected and observed behavior, redacted evidence link and any retest ID.
@@ -119,10 +120,8 @@ Target a free Windows x64 download. itch.io is the proposed first store,
 with Steam still an option. Keep Apache-2.0 for original code and documentation
 and the existing [brand guidelines](../TRADEMARK.md). No publication approved.
 
-- **P1.** Owner reports Ube Pao began as their Pixel Studio sprite. Gemini
-  supplied logo/theme references and mascot iterations. Confirm which inputs
-  were incorporated into `ube.svg`, `ube-small.svg` and `ube-pao-tb.png`,
-  retain creation and permission records, and review the chosen store's
+- **P1.** See [asset origins and permissions](../ASSETS.md). Retain the
+  original creation records and review the chosen store's
   [AI disclosure guidance](https://itch.io/docs/creators/quality-guidelines).
   [UBE Studio](https://www.ube-studio.com/) also identifies a footwear and bag
   design business. This initial web search establishes neither conflict nor
