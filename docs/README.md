@@ -21,7 +21,7 @@ decision once and link to it. Update user instructions wherever the steps change
 | What remains unresolved? | [Backlog](10-future-features.md) | Issue status, priority, acceptance and deferred ideas. Link [polish investigations](24-product-polish.md) and feature plans for detail. |
 | Where does a rule live? | [Runtime architecture](ARCHITECTURE.md) and [system ownership](25-system-ownership.md#ownership-map) | Implemented boundaries and responsible components. Label proposed designs separately. |
 | How do I verify a claim? | [Run guide](13-run-and-manual-testing.md) and [QA guidance](17-qa-and-fix-readiness.md) | Reproduction steps and expected results, with guidance for diagnosing failures. |
-| What changed and why? | [Patch notes](23-patch-notes.md) and [project assessments](16-review-plan-and-system-status.md#current-development-status) | User-facing changes and dated engineering assessments respectively. |
+| What changed and why? | [Version log](23-patch-notes.md) and [project assessments](16-review-plan-and-system-status.md#current-development-status) | User-facing changes and dated engineering assessments respectively. |
 | Can this build ship? | [Release plan](21-public-test-release-plan.md) and [release review](28-release-review.md) | The plan defines criteria. The review records evidence and decisions for a particular build. Link the [inventory](22-third-party-inventory.md) for distribution questions. |
 
 **When sources disagree**, compare the same revision and launch mode.
@@ -61,7 +61,7 @@ user-confirmed jump-cut workflow are proposals. Mobile editing is deferred.
 | 20 | [Development Session Checklist](./20-development-session-checklist.md) | Recurring start/change/validation/handoff duties, including documentation, Help, catalog and credit budget |
 | 21 | [Public Test Release Plan](./21-public-test-release-plan.md) | Polish, release gates, voluntary feedback and build-in-public guidance |
 | 22 | [Third-Party Inventory and Release Blockers](./22-third-party-inventory.md) | Exact local ZIP identity, runtime/package inventory, retained materials and outstanding R3 source/notice obligations |
-| 23 | [Patch Notes](./23-patch-notes.md) | Unreleased local change summary with evidence and reference links |
+| 23 | [Version log](./23-patch-notes.md) | Published releases, unreleased work and Git-backed development history |
 | 24 | [Product Polish](24-product-polish.md) | Editor priorities and acceptance evidence |
 | 25 | [System Ownership](25-system-ownership.md) | Shared behavior, responsibilities and boundaries |
 | 26 | [Motion Lab](26-motion-lab.md) | Workspace review, editing roadmap, portable preset proposal and recovery tests |

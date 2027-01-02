@@ -32,22 +32,23 @@ apply and record the scope before scoring. Report the two tables separately.
 | December 31 baseline | fix/animation-design-guidance at 3c56aaa plus local changes. HEAD alone does not reproduce this workspace. |
 | Jan 1 preflight | Assistant · `ec86f5c2bf94dd8d7a1449675fc3660801fcfcae` on main. All 17 rows retained. Tracked files clean before these review notes. Personal test preset excluded from isolated build. |
 | January 2 review | Assistant · `ec86f5c2bf94dd8d7a1449675fc3660801fcfcae` plus local docs and screenshot. D24–25. All rows retained. |
+| January 2 follow-up | GitHub source archive `7bf44d4b58b7c6f1c3f032f22113e942f22bac4b` after PR #15. D26–30. Local test-only changes to desktop theme and delivery checks. |
 | January 3 Windows candidate | Pending full commit, ZIP filename, SHA-256, build configuration, Windows version and test environment |
 
 ## Local candidate checklist
 
 | ID | Evidence needed | Status |
 | --- | --- | --- |
-| L1 | Revision, local changes, PR/CI results, ownership, test gaps and deferred issues reconciled | Pass · D14 |
+| L1 | Revision, local changes, PR/CI results, ownership, test gaps and deferred issues reconciled | Pass · D14/D26 |
 | L2 | Clean Windows launch from extracted package, bundled FFmpeg and ffprobe, close and relaunch | Partial · D15 |
-| L3 | Create and reopen, import media, edit, undo/redo, save and reopen with edits intact | Pass · D15–16 |
-| L4 | Missing media, backup recovery and actionable failure messages without lost edits | Partial · D17 |
-| L5 | Playback across cuts, seek/replay and continuous audio, record any speed change | Partial · D5/D11 |
-| L6 | Motion Lab preset exchange and applied entrance/exit on a cropped clip through playback and export | Partial · D9/D14 |
-| L7 | Text and overlapping SRT import, timing, edits and reopen | Partial · D17 |
-| L8 | Play exported MP4, check audio, burn-in on/off, combined and per-track SRT including subtitle-only output | Partial · D16–17 |
-| L9 | Settings persistence, narrow layout, theme contrast and keyboard access | Partial · D3/D14 |
-| L10 | Help instructions match shipping controls, error recovery, offline guides and examples | Partial · D6/D15 |
+| L3 | Create and reopen, import media, edit, undo/redo, save and reopen with edits intact | Pass · D15–16/D26–27 |
+| L4 | Missing media, backup recovery and actionable failure messages without lost edits | Partial · D17/D27 |
+| L5 | Playback across cuts, seek/replay and continuous audio, record any speed change | Partial · D5/D11/D28/D31 |
+| L6 | Motion Lab preset exchange and applied entrance/exit on a cropped clip through playback and export | Partial · D9/D14/D26/D30 |
+| L7 | Text and overlapping SRT import, timing, edits and reopen | Pass (engine) · D17/D29 |
+| L8 | Play exported MP4, check audio, burn-in on/off, combined and per-track SRT including subtitle-only output | Partial · D16–17/D28–29 |
+| L9 | Settings persistence, narrow layout, theme contrast and keyboard access | Partial · D3/D14/D30 |
+| L10 | Help instructions match shipping controls, error recovery, offline guides and examples | Partial · D6/D15/D26/D30 |
 | L11 | Confirm inclusion or exclusion of all four improvements and verify release configuration | Pass · D15–16 |
 
 ## Public distribution checklist
@@ -94,6 +95,12 @@ and [R1–R5](10-future-features.md#legal-and-publication-readiness-backlog) for
 | D23 · Jan 1 | L10/P6 · assistant, documentation review against `ec86f5c` | Compared source setup, import modes, export choices, motion, drag behavior, stored versions and AI claims with controls, project writer and prior runtime evidence. 116 tests passed across helpDialog, exportSettings, timeline, dialogueStorage and dialogueImport. Recheck the final archive and visible Help before closing either row. |
 | D24 · Jan 2 | L1 · assistant, repository and GitHub | Local HEAD and remote main matched. No open PRs or GitHub releases returned. [CI](https://github.com/tombeng027/video-editor-prototype/actions/runs/53053137692) passed on main. Local documentation and screenshot are outside that run. Exclude the personal preset. |
 | D25 · Jan 2 | L4, L6, L8–9, P6 · assistant, focused Vitest and code inspection | 82 passed in persistence, animationLibrary (engine), deliveryContract, deliveryReview, appearance and engineLaunch. Source defaults traced through engine config, projectRoutes and NewProjectDialog. README now warns about source folder replacement. No clean-machine run or package test today. |
+| D26 · Jan 2 | Source and staged production | [Merged CI](https://github.com/tombeng027/video-editor-prototype/actions/runs/53215834376) passed. GitHub ZIP extracted twice. A installed with empty pnpm store (388 downloaded, zero reused) and separate Electron cache. B used that store offline. B production smoke passed startup, native bridge, import, relocation, reopen and shutdown. 467 focused tests passed in 15 files on A. Existing Windows host, no independent installation claim. |
+| D27 · Jan 2 | L3–4 · disposable engine API | A created a two-second project outside both extractions and split at frame 30. B detected the moved source and relinked it. Damaged only a disposable main file after retaining it. Backup opened at the previous edit, preserving the split and relink. A new edit repaired the main file without changing backup bytes. Reopened again. Export accepted with HTTP 202, polled to done and decoded 60 H.264 frames and two seconds of AAC. Error wording still needs UI review. |
+| D28 · Jan 2 | L5/L8 · export comparison | Control and dense cut both used one continuous 15 s, 48 kHz, 437 Hz test tone and silent 320×180 video at 30 fps. Compare one 450-frame clip with clips of 15,30,60,150,45,15,75,60 frames and two overlays at frames 24 and 252 lasting 45 and 75 frames. Both MP4s contained 450 frames. FFmpeg decoded PCM s16le hashes matched. Live playback and longer projects remain unverified by this check. |
+| D29 · Jan 2 | L7–8 · engine and Electron | Reviewed and applied Harbor.srt twice in one project, as Text and Subtitles. Three new Text rows and one Subtitle row. All eight intervals in each mode survived editing a title and reopening at 30 fps. Existing manual title unchanged. Desktop delivery fixture passed cancellation, worker loss, combined, per-track, SRT-only and colored MP4. Extended test checks clean output across 30 decoded frames and unchanged SRT bytes with burn-in disabled. |
+| D30 · Jan 2 | L6/L9/L10 · Electron fixture | Theme check initially sampled outside the zoomed region at frame 1 (6.4 px wide). At frame 5 it was 127.7 px wide. Diagnostic run took 76 s against the original 75 s suite timeout. Test now verifies frame and sample position, with separate 75 s layout and motion deadlines and unchanged 10 s UI waits. Passed 1440×900, 900×680 and 600×740, including Tint, Shake, preset review and Help checks. Fixture UI does not establish real project playback or packaged accessibility. |
+| D31 · Jan 2 | Owner manual acceptance · current app, exact running build unspecified | Owner completed the manual session and judged current behavior acceptable. On replay of the original scenario, brief static at visual transitions sounded like extra beats. The owner no longer perceives a genuine tempo change. Cause and occurrence in that project's exported file are unconfirmed. No separate per-step or packaged sign-off inferred. |
 
 For new entries include ID, date, reviewer, row, revision or package, method,
 expected and observed behavior, redacted evidence link and any retest ID.
@@ -104,7 +111,7 @@ expected and observed behavior, redacted evidence link and any retest ID.
 | --- | --- | --- |
 | D2 · Help accuracy | Editor maintainer | D6 addressed confirmed copy issues. Verify the six tabs and remaining instructions against the candidate using [Help acceptance](13-run-and-manual-testing.md#help-acceptance), including colored cues and Bounce. |
 | D4 · Public distribution hold | Release owner | Resolve R3-A through R3-D and repeat the package inventory against the final checksum. |
-| D5 · Known playback limitation | Tester | Replay the dense-cut project with continuous audio. Record timestamps and compare with exported audio if reproduced. |
+| D5 → D31 · Static near cuts | Tester | Accepted for now. Collect [real-project feedback](14-content-and-marketing.md#first-real-project-feedback-round). Reopen for reproducible interruption, drift or an export discrepancy. |
 
 ### Public alpha follow-up
 
@@ -218,7 +225,7 @@ not rate feature completeness or authorize a source release.
 | Decision | Owner and smallest next check |
 | --- | --- |
 | Documentation checkpoint · proceed to review | Maintainer includes the new PNG and only the reviewed docs. Verify rendering and CI on the PR. |
-| GitHub source prerelease · hold tag | Maintainer verifies archive contents, artwork and sample permissions. Independent tester follows README with an empty cache and unmodified launcher, saves outside the extraction, exports and reopens from a second extraction. |
+| GitHub source prerelease · prepare | Maintainer checks the exact archive, permissions, setup and known limitations before seeking tag and publication approval. Independent feedback follows publication. No tester quota or clean-machine claim. |
 | Demonstrations · prepare privately | Creator checks the actual output, rights and redaction before posting. Do not advertise an installer. |
 | Local Windows candidate · conditional | Release owner approves packaging separately. Record exact commit, filename, checksum and OS. Run L2–L11 on that artifact. Slide the date if core checks fail or are incomplete. |
 | Public Windows download · hold | Release owner resolves P1–P6, including separate CLI and Electron obligations. The supplier inquiry is pending. Changing hosts does not clear P2. |
@@ -228,6 +235,27 @@ acceptance. Recorder remains development-only. The window title and Help
 use Ube Studio. The internal preview guide still uses the prototype name.
 Verify the final icon and loading screen and preserve existing profile paths.
 The manual run order below still applies.
+
+### Consolidated user acceptance
+
+The owner accepted the current experience (D31). No immediate repeat
+requested. Keep these scenarios for a new candidate or independent test.
+Use a project copy and record the build, timestamp and observed differences.
+
+1. **Listen.** Play a continuous audio track under several short overlapping
+   visuals. Seek back and replay the busiest cut twice. Listen to the exported
+   MP4 at the same point. Describe static, interruptions and timing separately.
+2. **Compare the picture.** Round-trip a Motion Lab preset on a cropped clip.
+   Compare entrance, exit and crop in preview and export. Check overlapping
+   subtitles for legibility and whether the manual title stays visible with
+   burn-in off. Compare color and placement with burn-in on.
+3. **Try the small window.** Change the theme and window size, restart, and
+   use the keyboard to open Help and return to the editor. Check readability,
+   focus visibility and whether recovery guidance makes sense.
+
+A separate Windows package still needs launch, native dialog and recovery
+checks. Independent source setup is a post-publication feedback opportunity.
+Do not count the engine pass as packaged acceptance.
 
 ### Remaining gates in execution order
 
@@ -255,6 +283,7 @@ The manual run order below still applies.
 | --- | --- | --- | --- | --- |
 | Jan 1 · preflight | ec86f5c · assistant | Both 3/11 (27.3%) | Both 0/6 (0%) | Staged evidence only. No failed rows. Local acceptance pending, public hold at P2. |
 | Jan 2 · review | ec86f5c · assistant | Both 3/11 (27.3%) | Both 0/6 (0%) | Stage only. No new pass or failure. D24–25. Hold binary distribution. |
+| Jan 2 · follow-up | 7bf44d4 · assistant | Both 4/11 (36.4%) | Both 0/6 (0%) | Source and stage only. L7 passed at engine level. Recheck on candidate. P2 remains blocked. |
 | Jan 3 · target | Pending | Unscored | Unscored | Record actual candidate results and separate decisions |
 
 

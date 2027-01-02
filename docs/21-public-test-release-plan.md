@@ -15,6 +15,14 @@ and [review status](./16-review-plan-and-system-status.md) remain the sources
 for issue status and evidence. Reconcile older dated notes with the current
 code and latest evidence rather than treating historical status as current.
 
+### Public feedback approach
+
+The owner chose an open preview on January 2. Publish the reviewed source
+once the applicable checks and approvals are complete. Invite feedback
+through the [preview announcement](14-content-and-marketing.md#source-preview-and-demo-plan).
+Independent testing, demo completion and response counts are not launch
+criteria. Evaluate the Windows package separately before distributing it.
+
 ### January 2027 readiness review
 
 Record results in the [January review checklist](28-release-review.md).

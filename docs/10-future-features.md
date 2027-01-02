@@ -4,6 +4,26 @@
 
 This document tracks current prototype issues as well as deferred features. Future features below are not implemented unless explicitly marked.
 
+## FFmpeg strategy after release readiness
+
+**Owner priority · January 2, 2027.** Make the long-term FFmpeg plan the
+first engineering topic after release readiness. Start with a decision
+record. No supplier, encoder, dependency or packaging change is approved here.
+Current [distribution blockers](22-third-party-inventory.md) still apply
+before publishing binaries. Do not wait for public distribution to begin
+planning once the release-readiness work concludes.
+
+Compare the existing pinned supplier, a controlled reproducible build from
+retained sources, and a separately installed tool pair. Treat Electron's
+`ffmpeg.dll` independently. Evaluate setup, offline operation, matching
+sources and notices, update ownership, security maintenance and rollback.
+Measure import, proxy and export on the same fixtures, including crop,
+animation, subtitle delivery and continuous audio under dense cuts.
+Compare capable hardware acceleration with a supported software path.
+Preserve frame timing, audio continuity and output fidelity. Do not assume
+a CLI change fixes live preview. Record the preferred option, cost, strongest
+objection, migration risks and evidence that would change the decision.
+
 ## Deferred ? configurable trim gestures
 
 Wait for key mapping in Settings before considering optional Shift+drag for

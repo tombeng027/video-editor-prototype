@@ -59,17 +59,30 @@ Promotion, sponsorship or commercial interest does not automatically expand the 
 
 ## Source preview and demo plan
 
-Proposed fallback if Windows distribution remains on hold. Lead with a
-watchable walkthrough for editors and link a GitHub prerelease for developers.
-Keep the download expectation visible above the fold.
+The first public source preview invites voluntary feedback. No signup,
+private test group, demo or minimum number of responses is required.
 
-**Draft title** — Ube Studio · Windows developer preview (source only)
+**Draft title** — Ube Studio v0.2.0-alpha.1 · Windows source preview
 
-> Try the editor from source or watch the walkthrough. The GitHub ZIP and
-> tarball contain source code. There is no Windows executable or installer
-> in this release. Use copies of your media and projects. Preview audio may
-> briefly change speed around dense cuts. Please report reproducible issues
-> through GitHub Issues with private paths and personal details removed.
+> Ube Studio is a free, open-source video editor in active development.
+> You can cut and layer clips, add motion and titles, import subtitles
+> and export MP4 and SRT files.
+>
+> **This preview requires setup.** The ZIP contains source code. You'll
+> need Node, pnpm, FFmpeg and ffprobe on Windows. Follow the README in the
+> download. A ready-to-run Windows app isn't included yet.
+>
+> Start with a copy of a short project and keep it outside the extracted
+> folder. Older builds may be unable to reopen newer projects.
+> Preview may drift during longer sessions, and brief static has
+> been reported near cuts. Check the exported video before sharing it.
+> Automatic captions and AI assistance are still planned.
+>
+> **Every bit of feedback is appreciated.** Did something work especially
+> well? Was a control confusing? Did setup stop you before your first edit?
+> A sentence or two in [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues)
+> helps us choose what to improve next. Please leave out private files,
+> personal details and raw logs.
 
 Before publication:
 
@@ -83,10 +96,33 @@ Before publication:
    `powershell -ExecutionPolicy Bypass -File scripts\start-app.ps1`.
    Check import, split, save, reopen, MP4 export, close and restart.
    Record working versions, setup failures and evidence before claiming support.
-3. Add verified setup instructions, known limitations and demo links.
+3. Add verified setup instructions and known limitations. Link demos when available.
    Obtain approval for tag and publication. Mark as a
    [GitHub prerelease](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository),
    leave Latest off and attach no packaged app, dependencies or project data.
+
+### First real-project feedback round
+
+After publication, welcome feedback from anyone who tries the preview.
+These prompts are optional, including for people who never finish setup.
+Ask open questions before suggesting a cause. Record the build and setup
+method when known. Silence gives no evidence of success or failure.
+
+1. What were you trying to make? Where did you get stuck or need help?
+2. Could you save, close, reopen and export? Did the result match Preview?
+3. What would keep you from using the editor for another project?
+
+If a tester reports an audio issue, ask for a timestamp, what they heard,
+whether replay repeats it, which tracks have audible audio and whether
+the same sound occurs in the original and exported MP4. If convenient,
+compare with just the visual clips' audio muted while leaving the continuous
+track playing. Record observations without assuming a cause.
+
+Use voluntary, redacted reports through [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues).
+No footage, private paths or raw logs are needed. Count only reported attempts,
+reopens and exports. Distinguish setup failures from editing failures.
+Voluntary reports cannot establish an overall success rate.
+Route repeatable problems to the [backlog](10-future-features.md).
 
 ### Recording order
 

@@ -6,6 +6,31 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**January 2, 2027 · Version decision.** Target `0.2.0-alpha.1` for the
+first Windows source preview. The minor increment recognizes the editing
+and delivery capabilities added since the internal baseline. See the
+[version log](23-patch-notes.md) for milestones and release status.
+No saved-project format change, release tag or publication is implied.
+
+**January 2, 2027 · Public feedback decision.** Prepare the
+[source preview](14-content-and-marketing.md#source-preview-and-demo-plan)
+to invite voluntary feedback. This supersedes the earlier suggestion to
+recruit independent testers before launch. Keep the Windows binary hold
+separate. No release tag or upload is authorized by this planning decision.
+
+**January 2, 2027 · Owner acceptance.** Current editing experience accepted
+with room for polish. [D31](28-release-review.md#evidence-log) updates the
+audio report to static near cuts, with no confirmed speed change. Prepare
+[real-project feedback](14-content-and-marketing.md#first-real-project-feedback-round)
+while completing the applicable release checks. No further playback tuning
+without new evidence.
+
+**January 2, 2027 · Consolidated acceptance.** PR #15 merged at
+`7bf44d4`. See [D26–30](28-release-review.md#evidence-log) and the
+[manual scenarios](28-release-review.md#consolidated-user-acceptance).
+Source and staged tests do not certify a Windows ZIP. The first engineering
+priority after readiness is the [long-term FFmpeg plan](10-future-features.md#ffmpeg-strategy-after-release-readiness).
+
 **January 2, 2027 · Review workflow.** Route updates through the
 [documentation map](README.md#where-to-read-and-update). At the next major
 checkpoint use the [critical review](16-review-plan-and-system-status.md#critical-checkpoint-review)
@@ -138,7 +163,7 @@ Separate local acceptance from public distribution.
   EXPORT_FAILED group, five occurrences on November 19. Preserve the
   December 2 deferral unless a new occurrence supplies fresh evidence.
   On recurrence capture the build, settings, stage and diagnostic ID.
-- **Playback:** retain the dense-cut audio speed report for tester feedback.
+- **Playback:** track the updated report of brief static near visual cuts (D31).
   Escalate a repeatable interruption or export mismatch. Do not reopen
   broad playback tuning on the strength of the resolved timeout.
 - **Distribution hold:** [R3 inventory](22-third-party-inventory.md)

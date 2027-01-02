@@ -50,6 +50,13 @@ the release/compliance gates or authorize publication.
 
 ## Versions and releases
 
+- At each user-visible milestone, update [Unreleased](docs/23-patch-notes.md#unreleased)
+  with the change, compatibility impact and evidence. At the checkpoint,
+  record whether it warrants a minor, patch or prerelease increment, or
+  explain why the version stays unchanged. Use commits to identify daily builds.
+- When publishing, move the shipped changes under the actual tag and date.
+  Leave deferred changes in Unreleased. Keep the historical commit links.
+
 - Use `0.x.y` for early development. As a project convention, increment the
   minor version for a new feature or compatibility-changing milestone and the
   patch version for compatible fixes. Before 1.0, compatibility can change;

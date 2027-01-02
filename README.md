@@ -9,7 +9,7 @@ Editing and export run locally. Setup downloads dependencies, and the engine can
 **Developer preview · Source only.** The GitHub ZIP requires setup. There is
 no public Windows installer or portable build yet.
 
-[Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Documentation](docs/README.md)
+[Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Version log](docs/23-patch-notes.md) · [Documentation](docs/README.md)
 
 ![Ube Studio editing the Meet Ube Pao title, with the media bin on the left, title properties on the right and three timeline tracks below](docs/images/ube-studio-editor.png)
 
@@ -27,8 +27,8 @@ no public Windows installer or portable build yet.
 
 Use copies of important projects and media. Older builds may be unable to
 open newer projects. During sustained playback the preview can drift from
-the playhead, and rapid cuts can cause brief changes in perceived audio
-speed. Check the exported file before sharing.
+the playhead. Brief static has been reported around visual cuts in Preview.
+If you hear it, compare the same moment in the exported file before sharing.
 
 Text animations are unavailable. Automatic captions, transitions between clips, AI guidance and suggested
 jump cuts are planned. The assistant panel is a placeholder. See the
@@ -92,9 +92,13 @@ tracks to burn in, deliver as plain SRT, or both. SRT files do not carry text co
 
 ## Feedback and support
 
-For ordinary bug reports, use
+Ube Studio is a work in progress. Every bit of feedback is appreciated,
+even if you only tried setup or made one cut. Tell us what you wanted to
+do, what worked and where you got stuck in
 [GitHub Issues](https://github.com/tombeng027/video-editor-prototype/issues).
-Check for an existing report first. Include the app version/build (or say
+A short note is enough.
+
+For bugs, check for an existing report first. If you can, include the app version/build (or say
 unknown), Windows version, reproduction steps, expected behavior and actual
 behavior. Help > Report a problem creates a **local-only** report: review/redact
 its sharing text and manually copy it into an issue. Saving does not submit it.
