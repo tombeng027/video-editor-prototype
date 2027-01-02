@@ -27,10 +27,10 @@ async function run() {
   const exporter = new Exporter(session, { ffmpegPath: "ffmpeg", ffprobePath: "ffprobe" });
   const review = new DeliveryReview(session);
   const dialog = review.reopen();
-  const settings = { ...DEFAULT_EXPORT_SETTINGS, burnCaptions: true };
   let revision = 0;
   let originalSrt;
-  for (const mode of ["cancel", "loss", "combined", "per-track", "only", "color"]) {
+  for (const mode of ["cancel", "loss", "combined", "per-track", "only", "color", "clean"]) {
+    const settings = { ...DEFAULT_EXPORT_SETTINGS, burnCaptions: mode !== "clean" };
     if (mode === "color") {
       project.dialogueTracks[0].cues[0].style = { color: "#00ff00" };
       session.version++;
@@ -54,6 +54,7 @@ async function run() {
     assert.equal(state, "done", message);
     assert.equal(outputPaths.length, mode === "per-track" ? 3 : mode === "only" ? 1 : 2);
     assert.match(await readFile(outputPaths.at(-1), "utf8"), /Second/);
+    if (mode === "clean") assert.deepEqual(await readFile(outputPaths.at(-1)), originalSrt);
     if (mode === "combined") originalSrt = await readFile(outputPaths.at(-1));
     if (mode === "color") {
       assert.deepEqual(await readFile(outputPaths.at(-1)), originalSrt);
@@ -73,11 +74,11 @@ async function run() {
       const size = 640 * 360;
       assert.equal(pixels.length, size * 30);
       for (let i = 0; i < 30; i++) {
-        assert.equal(pixels.subarray(i * size, (i + 1) * size).some(value => value > 120), i >= 5 && i < 20, "Frame " + i);
+        assert.equal(pixels.subarray(i * size, (i + 1) * size).some(value => value > 120), mode !== "clean" && i >= 5 && i < 20, "Frame " + i);
       }
     }
   }
-  assert.equal((await readdir("exports")).length, 8);
+  assert.equal((await readdir("exports")).length, 10);
 }
 run().catch(error => { process.stderr.write(error.stack + "\n"); process.exitCode = 1; })
   .finally(() => { if (process.connected) process.disconnect(); });

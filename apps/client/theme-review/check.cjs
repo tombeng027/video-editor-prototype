@@ -16,7 +16,9 @@ function fail(error) {
 dialog.showErrorBox = (title, msg) => fail(title + " " + msg);
 process.on("uncaughtException", fail);
 process.on("unhandledRejection", fail);
-const watchdog = setTimeout(() => fail("Renderer check timed out"), 75000);
+// Bound each suite independently. Individual UI waits still fail after 10 seconds.
+const deadline = phase => setTimeout(() => fail(phase + " timed out"), 75000);
+let watchdog = deadline("Editor layout and theme checks");
 
 async function check() {
   const { contrast } = await import("./contrast.mjs");
@@ -385,6 +387,8 @@ async function check() {
     await run("document.querySelector('.help-dialog .row button').click()");
     await wait("!document.querySelector('.help-dialog')");
   }
+  clearTimeout(watchdog);
+  watchdog = deadline("Motion Lab and preset checks");
   await run("document.querySelector('.shell-menu').click()");
   await wait("document.querySelector('[role=menuitem]')");
   await run("[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent==='Motion Lab').click()");
@@ -455,8 +459,21 @@ async function check() {
   };
   await choose("#creator-entrance","entrance.zoom");
   await wait("document.querySelector('.motion-effects select')");
-  await run(`document.querySelector('[aria-label="Next preview frame"]').click()`);
+  // Zoom starts near zero. At frame 1 the sun is entirely outside the
+  // fixed sample. Step into the active effect and verify the geometry.
+  for (let frame = 1; frame <= 5; frame++) {
+    await run(`document.querySelector('[aria-label="Next preview frame"]').click()`);
+    await wait(`document.querySelector('.animation-creator [aria-label="Preview frame"]').valueAsNumber === ${frame}`);
+  }
   await paint();
+  const regionVisible = await run(`(() => {
+    const stage = document.querySelector('.animation-sample').getBoundingClientRect();
+    const region = document.querySelectorAll('.animation-sample-piece')[1].getBoundingClientRect();
+    const x = stage.x + 0.81 * stage.width;
+    const y = stage.y + stage.height / 4;
+    return region.left < x && x < region.right && region.top < y && y < region.bottom;
+  })()`);
+  assert.ok(regionVisible, "Zoomed region 2 must cover the Tint and Shake sample center");
   const samples = async () => {
     const box=await run("document.querySelector('.animation-sample').getBoundingClientRect().toJSON()");
     // Include the sun's right edge. Its solid center cannot reveal translation.
