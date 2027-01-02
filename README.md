@@ -6,7 +6,7 @@ A free, open-source video editor for Windows. Cut clips on a multitrack
 timeline, style titles, animate visual clips and export an MP4 with optional subtitles.
 Editing and export run locally. Setup downloads dependencies, and the engine can check configured services such as Ollama.
 
-**Developer preview · Source only.** The GitHub ZIP requires setup. There is
+**[v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1) · Windows source preview.** The GitHub ZIP requires setup. There is
 no public Windows installer or portable build yet.
 
 [Run on Windows](#run-the-github-source-zip-on-windows) · [Make your first edit](#make-your-first-edit) · [Report a problem](#feedback-and-support) · [Version log](docs/23-patch-notes.md) · [Documentation](docs/README.md)

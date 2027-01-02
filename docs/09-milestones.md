@@ -6,6 +6,12 @@ Each milestone should leave the app in a working state.
 
 ## Current handoff
 
+**January 2, 2027 · Published [v0.2.0-alpha.1](https://github.com/tombeng027/video-editor-prototype/releases/tag/v0.2.0-alpha.1).** The source-only prerelease points
+to `2211e32`. Both public archive formats passed [verification](28-release-review.md#evidence-log).
+Collect voluntary feedback. Next engineering topic is the
+[long-term FFmpeg assessment](10-future-features.md#ffmpeg-strategy-after-release-readiness).
+Windows binary distribution remains on hold.
+
 **January 2, 2027 · Version decision.** Target `0.2.0-alpha.1` for the
 first Windows source preview. The minor increment recognizes the editing
 and delivery capabilities added since the internal baseline. See the
